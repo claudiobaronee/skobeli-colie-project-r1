@@ -1,9 +1,8 @@
 class_name Fila
 extends RefCounted
-## Fila de espera na entrada. Os grupos ficam em duas colunas, perdem
+## Fila de espera na entrada. Os grupos ficam um atrás do outro, perdem
 ## paciência enquanto esperam e vão embora quando ela acaba.
 
-const ESPACO_ENTRE_COLUNAS := 0.58
 const ESPACO_ENTRE_LINHAS := 0.75
 
 var capacidade: int
@@ -35,13 +34,20 @@ func entrar(grupo: GrupoDeClientes) -> void:
 	_reposicionar()
 
 
-## Tira o primeiro grupo da fila para acomodá-lo numa mesa.
-func chamar_proximo() -> GrupoDeClientes:
-	if _grupos.is_empty():
-		return null
-	var grupo: GrupoDeClientes = _grupos.pop_front()
+## O primeiro grupo da fila para o qual cabe_em devolve true. Grupos
+## pequenos podem passar à frente de um grupo grande que não cabe em
+## nenhuma mesa livre.
+func primeiro_que(cabe_em: Callable) -> GrupoDeClientes:
+	for grupo in _grupos:
+		if cabe_em.call(grupo):
+			return grupo
+	return null
+
+
+## Tira um grupo específico da fila para acomodá-lo numa mesa.
+func chamar(grupo: GrupoDeClientes) -> void:
+	_grupos.erase(grupo)
 	_reposicionar()
-	return grupo
 
 
 ## Gasta a paciência de quem espera. Devolve quantos grupos desistiram.
@@ -66,6 +72,4 @@ func esvaziar() -> void:
 
 func _reposicionar() -> void:
 	for indice in range(_grupos.size()):
-		var x_offset := -ESPACO_ENTRE_COLUNAS if indice % 2 == 0 else ESPACO_ENTRE_COLUNAS
-		var linha := floori(float(indice) / 2.0)
-		_grupos[indice].posicionar(origem + Vector3(x_offset, 0.0, float(linha) * ESPACO_ENTRE_LINHAS))
+		_grupos[indice].posicionar(origem + Vector3(0.0, 0.0, float(indice) * ESPACO_ENTRE_LINHAS))

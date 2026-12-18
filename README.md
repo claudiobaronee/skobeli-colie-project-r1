@@ -16,13 +16,29 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 
 ## Ciclo do turno
 
-1. Clientes entram na fila; os perfis têm paciência diferente.
-2. Acomode um grupo numa mesa livre.
-3. Anote o pedido na mesa. A cozinha prepara automaticamente em cinco segundos.
-4. Retire o pedido no balcão com a animação de pegar; o hambúrguer acompanha a mão do atendente.
-5. Leve à mesa e interaja para usar a animação de serviço; o hambúrguer vai da mão para o prato.
+1. Grupos de uma a quatro pessoas entram na fila; os perfis têm paciência diferente.
+2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro; o jogo escolhe a menor mesa que serve. Se o primeiro grupo da fila não cabe em nenhuma mesa livre, um grupo menor atrás dele pode ser acomodado antes.
+3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
+4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente.
+5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
 6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja para limpeza.
-7. O turno termina em dois minutos e mostra caixa, grupos atendidos, clientes perdidos e mesas limpas.
+7. O turno termina em dois minutos e mostra caixa, gorjetas, grupos atendidos, clientes perdidos e mesas limpas.
+
+### Cardápio
+
+| Prato | Preparo | Preço por pessoa |
+| --- | --- | --- |
+| Hambúrguer | 4 s | $10 |
+| Prato executivo | 7 s | $16 |
+| Jantar especial | 11 s | $24 |
+
+A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio fica em `scripts/salao/cardapio.gd`.
+
+### Paciência e gorjeta
+
+A paciência do grupo enche ao sentar e enche de novo ao fazer o pedido, com um tempo extra igual ao preparo do prato. Ela gasta enquanto o grupo espera o pedido ser anotado e enquanto espera a comida; o marcador da mesa mostra quanto resta e fica vermelho quando está acabando. Se acabar, o grupo vai embora sem pagar e o pedido é descartado, mesmo que já esteja na mão do atendente.
+
+Ao servir, o grupo paga a conta mais uma gorjeta de até 30% dela, proporcional à paciência que sobrou: servir logo rende a gorjeta cheia, servir no limite não rende nada.
 
 O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações de espera, caminhada, pegar e interagir. Os clientes usam personagens KayKit com animações de sentar, levantar e interagir; a comida e o prato aparecem na mesa. A cozinha é representada por um temporizador, sem minijogo de preparo.
 
