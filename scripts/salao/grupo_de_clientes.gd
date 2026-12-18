@@ -13,6 +13,13 @@ const ESCALA_PERSONAGEM := Vector3(0.55, 0.55, 0.55)
 ## Fração da conta que vira gorjeta quando o grupo não perdeu paciência nenhuma.
 const GORJETA_MAXIMA := 0.3
 const ESPACO_NA_FILA := 0.45
+## Marcador sobre o grupo na fila: número, segundos de paciência e uma barra.
+const ALTURA_DO_MARCADOR := 1.55
+const LARGURA_DA_BARRA := 1.0
+const COR_PACIENCIA_CHEIA := Color("7ee08a")
+const COR_PACIENCIA_MEDIA := Color("ffd166")
+const COR_PACIENCIA_ACABANDO := Color("ff6a5c")
+const COR_DESTAQUE := Color("fff8e9")
 ## Lugares à mesa, na ordem em que são ocupados: posição em relação ao
 ## centro da mesa e para onde o cliente fica virado (igual à cadeira).
 const LUGARES := [
@@ -40,6 +47,9 @@ var visual: Node3D
 var _personagens: Array[String]
 var _animacoes: Dictionary
 var _membros: Array[Dictionary] = []
+var _rotulo_fila: Label3D
+var _barra_fila: MeshInstance3D
+var _fundo_barra_fila: MeshInstance3D
 
 
 func _init(p_id: int, p_perfil: String, p_tamanho: int, personagens: Array[String], animacoes: Dictionary) -> void:
@@ -85,6 +95,33 @@ func sentar(pai: Node3D, posicao_mesa: Vector3) -> void:
 ## um tempo extra para pratos demorados.
 func esperar_comida(tempo_de_preparo: float) -> void:
 	_renovar_paciencia(tempo_de_preparo)
+
+
+## Mostra sobre o grupo na fila sua posição, a paciência que resta e se é o
+## grupo escolhido para sentar.
+func mostrar_espera(posicao: int, destacado: bool) -> void:
+	if _rotulo_fila == null or not is_instance_valid(_rotulo_fila):
+		return
+	var fracao := fracao_de_paciencia()
+	var cor := cor_da_paciencia(fracao)
+	var texto := "%d · %dp · %ds" % [posicao, tamanho, ceili(maxf(paciencia, 0.0))]
+	_rotulo_fila.text = ("» %s «" % texto) if destacado else texto
+	_rotulo_fila.modulate = cor
+	_rotulo_fila.outline_modulate = COR_DESTAQUE if destacado else Color(0.0, 0.0, 0.0, 0.85)
+	_rotulo_fila.outline_size = 14 if destacado else 8
+	_barra_fila.scale.x = maxf(fracao, 0.001)
+	# A câmera olha o salão de frente, com a direita da tela no -X do mundo:
+	# prender a barra no +X faz ela esvaziar da direita para a esquerda.
+	_barra_fila.position.x = LARGURA_DA_BARRA * (1.0 - fracao) * 0.5
+	(_barra_fila.material_override as StandardMaterial3D).albedo_color = cor
+	(_fundo_barra_fila.material_override as StandardMaterial3D).albedo_color = COR_DESTAQUE if destacado else Color("1f2a2e")
+
+
+## Verde com paciência sobrando, amarelo pela metade, vermelho no fim.
+static func cor_da_paciencia(fracao: float) -> Color:
+	if fracao >= 0.5:
+		return COR_PACIENCIA_MEDIA.lerp(COR_PACIENCIA_CHEIA, (fracao - 0.5) / 0.5)
+	return COR_PACIENCIA_ACABANDO.lerp(COR_PACIENCIA_MEDIA, fracao / 0.5)
 
 
 func fracao_de_paciencia() -> float:
@@ -164,6 +201,38 @@ func _criar_visual(pai: Node3D, posicao: Vector3, sentado: bool) -> void:
 		var membro := {"character": personagem, "animation_player": animation_player, "eat_timer": randf_range(0.8, 2.5)}
 		_membros.append(membro)
 		_tocar_animacao_do_membro(membro, "Sit_Chair_Down" if sentado else "Idle_A")
+	if not sentado:
+		_criar_marcador_da_fila()
+
+
+func _criar_marcador_da_fila() -> void:
+	_rotulo_fila = Label3D.new()
+	_rotulo_fila.name = "PacienciaNaFila"
+	_rotulo_fila.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_rotulo_fila.font_size = 40
+	_rotulo_fila.pixel_size = 0.006
+	_rotulo_fila.outline_size = 8
+	_rotulo_fila.no_depth_test = true
+	_rotulo_fila.position = Vector3(0.0, ALTURA_DO_MARCADOR + 0.2, 0.0)
+	visual.add_child(_rotulo_fila)
+	_fundo_barra_fila = _criar_barra(visual, Vector3(LARGURA_DA_BARRA + 0.08, 0.03, 0.2), Vector3(0.0, ALTURA_DO_MARCADOR, 0.0))
+	_barra_fila = _criar_barra(_fundo_barra_fila, Vector3(LARGURA_DA_BARRA, 0.04, 0.14), Vector3(0.0, 0.02, 0.0))
+	mostrar_espera(0, false)
+
+
+## Uma caixa achatada, sem sombra e sem luz, que lida bem de cima pela câmera.
+func _criar_barra(pai: Node3D, tamanho_caixa: Vector3, posicao: Vector3) -> MeshInstance3D:
+	var malha := BoxMesh.new()
+	malha.size = tamanho_caixa
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var barra := MeshInstance3D.new()
+	barra.mesh = malha
+	barra.material_override = material
+	barra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	barra.position = posicao
+	pai.add_child(barra)
+	return barra
 
 
 func _remover_visual() -> void:
@@ -171,6 +240,9 @@ func _remover_visual() -> void:
 		visual.queue_free()
 	visual = null
 	_membros = []
+	_rotulo_fila = null
+	_barra_fila = null
+	_fundo_barra_fila = null
 
 
 func _tem_visual() -> bool:

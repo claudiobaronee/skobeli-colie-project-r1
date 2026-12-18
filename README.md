@@ -12,12 +12,13 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 
 - `W A S D`: andar pela sala.
 - `E`: executar a ação indicada no HUD.
+- `Q` ou `Tab`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
 - `R`: começar outro turno depois do resumo final.
 
 ## Ciclo do turno
 
 1. Grupos de uma a quatro pessoas entram na fila; os perfis têm paciência diferente.
-2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro; o jogo escolhe a menor mesa que serve. Se o primeiro grupo da fila não cabe em nenhuma mesa livre, um grupo menor atrás dele pode ser acomodado antes.
+2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro; o jogo escolhe a menor mesa que serve. Sobre cada grupo da fila aparecem sua posição, o número de pessoas, os segundos de paciência que restam e uma barra que vai do verde ao vermelho; o HUD repete a fila com o perfil de cada grupo e marca com "(sem mesa)" quem não cabe em nenhuma mesa livre. Escolha com `Q`/`Tab` ou `1`-`3` qual grupo sentar: o escolhido aparece entre » « e é o que `E` acomoda. Sem escolha, `E` acomoda o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente.
 5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
