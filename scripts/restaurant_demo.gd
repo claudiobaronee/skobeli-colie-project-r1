@@ -331,7 +331,9 @@ func _build_tables() -> void:
 
 
 func _add_chair(position: Vector3, yaw: float, _variation: int) -> void:
-	_make_dungeon_static("chair", position, yaw, Vector3.ONE * CHAIR_SCALE)
+	# The KayKit Dungeon chair faces -X (backrest on +X); turned a quarter so
+	# it faces +Z like the seats in GuestGroup.SEATS.
+	_make_dungeon_static("chair", position, yaw, Vector3.ONE * CHAIR_SCALE, PI * 0.5)
 
 
 ## The pickup counter is two long tavern tables end to end in front of the
@@ -1162,7 +1164,7 @@ func _restart_shift() -> void:
 
 
 ## A KayKit Dungeon model with a box collider the size of what it shows.
-func _make_dungeon_static(asset_name: String, position: Vector3, yaw: float, model_scale: Vector3) -> StaticBody3D:
+func _make_dungeon_static(asset_name: String, position: Vector3, yaw: float, model_scale: Vector3, model_yaw := 0.0) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = asset_name
 	body.position = position
@@ -1170,8 +1172,9 @@ func _make_dungeon_static(asset_name: String, position: Vector3, yaw: float, mod
 	add_child(body)
 	var model := DungeonTavern._load(asset_name)
 	model.scale = model_scale
+	model.rotation.y = model_yaw
 	body.add_child(model)
-	var bounds := DungeonTavern.mesh_bounds(model)
+	var bounds := Transform3D(Basis(Vector3.UP, model_yaw), Vector3.ZERO) * DungeonTavern.mesh_bounds(model)
 	_add_collision_box(body, bounds.get_center(), bounds.size)
 	return body
 
