@@ -125,6 +125,7 @@ var washing_time_left := 0.0
 var washing_total := 0.0
 var sink_splash: CPUParticles3D
 var _sink_water: ShaderMaterial
+var _sink_foam: Node3D
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -344,63 +345,124 @@ func _build_service_counter() -> void:
 	_make_dungeon_static("plate_stack", SINK_SPOT + Vector3(-1.1, 0.0, 1.9), 0.0, Vector3.ONE * 0.5)
 
 
-## The sink is a wooden tub (a short barrel) full of soapy water, with a
-## splash of droplets while the waiter washes.
+## The sink is an open wooden tub with iron hoops, full of water. While the
+## waiter washes, soap foam floats on it and drops splash out.
 func _build_wash_tub(spot: Vector3) -> void:
-	var tub_height := 0.9
-	_make_dungeon_static("barrel_large", spot, 0.0, Vector3(0.75, tub_height * 0.5, 0.75))
+	var height := 0.72
+	var radius := 0.6
+	var body := StaticBody3D.new()
+	body.name = "WashTub"
+	body.position = spot
+	add_child(body)
+	var collider := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = radius + 0.05
+	cylinder.height = height
+	collider.shape = cylinder
+	collider.position.y = height * 0.5
+	body.add_child(collider)
+
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("9a6640")
+	wood.roughness = 0.9
+	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wall := MeshInstance3D.new()
+	var wall_mesh := CylinderMesh.new()
+	wall_mesh.top_radius = radius
+	wall_mesh.bottom_radius = radius * 0.88
+	wall_mesh.height = height
+	wall_mesh.radial_segments = 12
+	wall_mesh.cap_top = false
+	wall_mesh.material = wood
+	wall.mesh = wall_mesh
+	wall.position.y = height * 0.5
+	body.add_child(wall)
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color("5d6168")
+	iron.roughness = 0.5
+	iron.metallic = 0.6
+	for hoop_height in [0.16, height - 0.12]:
+		var hoop := MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		var hoop_radius := lerpf(radius * 0.88, radius, hoop_height / height)
+		ring.inner_radius = hoop_radius - 0.01
+		ring.outer_radius = hoop_radius + 0.045
+		ring.rings = 12
+		ring.ring_segments = 4
+		ring.material = iron
+		hoop.mesh = ring
+		hoop.position.y = hoop_height
+		body.add_child(hoop)
+	var rim := MeshInstance3D.new()
+	var rim_ring := TorusMesh.new()
+	rim_ring.inner_radius = radius - 0.05
+	rim_ring.outer_radius = radius + 0.03
+	rim_ring.rings = 12
+	rim_ring.ring_segments = 4
+	var rim_wood := wood.duplicate() as StandardMaterial3D
+	rim_wood.albedo_color = Color("7a4e30")
+	rim_ring.material = rim_wood
+	rim.mesh = rim_ring
+	rim.position.y = height
+	body.add_child(rim)
+
 	var water := MeshInstance3D.new()
 	water.name = "SinkWater"
 	var surface := PlaneMesh.new()
-	surface.size = Vector2(1.12, 1.12)
+	surface.size = Vector2.ONE * (radius - 0.03) * 2.0
 	water.mesh = surface
-	var water_material := ShaderMaterial.new()
-	water_material.shader = WATER_SHADER
-	water.material_override = water_material
-	# O barril é fechado em cima: a água fica rente à borda, como uma tina cheia.
-	water.position = spot + Vector3(0.0, tub_height + 0.015, 0.0)
-	add_child(water)
-	_sink_water = water_material
-	# Bubbles of soap floating on the water.
-	var bubble_material := StandardMaterial3D.new()
-	bubble_material.albedo_color = Color(1.0, 1.0, 1.0, 0.85)
-	bubble_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bubble_material.roughness = 0.1
-	for index in range(7):
-		var bubble := MeshInstance3D.new()
+	_sink_water = ShaderMaterial.new()
+	_sink_water.shader = WATER_SHADER
+	water.material_override = _sink_water
+	water.position.y = height - 0.1
+	body.add_child(water)
+
+	# Espuma: alguns montinhos brancos que só aparecem enquanto ele lava.
+	var foam_material := StandardMaterial3D.new()
+	foam_material.albedo_color = Color("f4f8fb")
+	foam_material.roughness = 0.8
+	_sink_foam = Node3D.new()
+	_sink_foam.name = "Foam"
+	_sink_foam.position.y = water.position.y
+	_sink_foam.visible = false
+	body.add_child(_sink_foam)
+	for index in range(6):
+		var blob := MeshInstance3D.new()
 		var ball := SphereMesh.new()
-		ball.radius = randf_range(0.04, 0.08)
-		ball.height = ball.radius * 1.4
-		bubble.mesh = ball
-		bubble.material_override = bubble_material
-		var angle := TAU * float(index) / 7.0 + randf() * 0.4
-		var distance := randf_range(0.15, 0.42)
-		bubble.position = water.position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
-		add_child(bubble)
+		ball.radius = 0.09 + 0.03 * float(index % 3)
+		ball.height = ball.radius * 1.2
+		ball.radial_segments = 8
+		ball.rings = 4
+		ball.material = foam_material
+		blob.mesh = ball
+		var angle := TAU * float(index) / 6.0
+		var distance := 0.18 + 0.12 * float(index % 2)
+		blob.position = Vector3(cos(angle) * distance, 0.02, sin(angle) * distance)
+		_sink_foam.add_child(blob)
+
 	sink_splash = CPUParticles3D.new()
 	sink_splash.name = "SinkSplash"
-	sink_splash.position = water.position + Vector3(0.0, 0.05, 0.0)
+	sink_splash.position = Vector3(0.0, height, 0.0)
 	sink_splash.emitting = false
-	sink_splash.amount = 24
-	sink_splash.lifetime = 0.6
+	sink_splash.amount = 10
+	sink_splash.lifetime = 0.5
 	sink_splash.direction = Vector3.UP
-	sink_splash.spread = 35.0
-	sink_splash.initial_velocity_min = 1.2
-	sink_splash.initial_velocity_max = 2.2
-	sink_splash.gravity = Vector3(0.0, -9.0, 0.0)
+	sink_splash.spread = 30.0
+	sink_splash.initial_velocity_min = 1.4
+	sink_splash.initial_velocity_max = 2.0
+	sink_splash.gravity = Vector3(0.0, -9.8, 0.0)
 	sink_splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	sink_splash.emission_sphere_radius = 0.3
-	sink_splash.scale_amount_min = 0.5
-	sink_splash.scale_amount_max = 1.0
+	sink_splash.emission_sphere_radius = 0.25
 	var drop := SphereMesh.new()
-	drop.radius = 0.035
-	drop.height = 0.07
+	drop.radius = 0.045
+	drop.height = 0.09
+	drop.radial_segments = 6
+	drop.rings = 3
 	var drop_material := StandardMaterial3D.new()
-	drop_material.albedo_color = Color(0.75, 0.9, 1.0, 0.8)
-	drop_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop_material.albedo_color = Color("8fd3e3")
 	drop.material = drop_material
 	sink_splash.mesh = drop
-	add_child(sink_splash)
+	body.add_child(sink_splash)
 
 
 func _build_player() -> void:
@@ -881,6 +943,8 @@ func _start_washing() -> void:
 	player.rotation.y = atan2(tub.x, tub.z)
 	if sink_splash != null:
 		sink_splash.emitting = true
+	if _sink_foam != null:
+		_sink_foam.visible = true
 	if _sink_water != null:
 		_sink_water.set_shader_parameter("agitation", 1.0)
 
@@ -901,6 +965,8 @@ func _drop_dishes_in_sink() -> void:
 	washing_time_left = 0.0
 	if sink_splash != null:
 		sink_splash.emitting = false
+	if _sink_foam != null:
+		_sink_foam.visible = false
 	if _sink_water != null:
 		_sink_water.set_shader_parameter("agitation", 0.0)
 
