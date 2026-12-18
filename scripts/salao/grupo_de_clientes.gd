@@ -187,8 +187,11 @@ func _criar_visual(pai: Node3D, posicao: Vector3, sentado: bool) -> void:
 			personagem.position = lugar["posicao"]
 			personagem.rotation.y = lugar["rotacao"]
 		else:
-			var x_offset := (float(indice_membro) - (float(tamanho) - 1.0) * 0.5) * ESPACO_NA_FILA
-			personagem.position = Vector3(x_offset, 0.0, 0.0)
+			# Na fila o grupo fica em coluna, um atrás do outro, virado para a
+			# frente da fila (para baixo na tela, onde fica a porta).
+			var z_offset := (float(indice_membro) - (float(tamanho) - 1.0) * 0.5) * ESPACO_NA_FILA
+			personagem.position = Vector3(0.0, 0.0, z_offset)
+			personagem.rotation.y = PI
 		visual.add_child(personagem)
 		var animation_player := AnimationPlayer.new()
 		animation_player.name = "CustomerAnimationPlayer"

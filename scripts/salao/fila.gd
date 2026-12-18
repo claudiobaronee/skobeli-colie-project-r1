@@ -1,13 +1,16 @@
 class_name Fila
 extends RefCounted
-## Fila de espera na entrada. Os grupos ficam um atrás do outro, perdem
+## Fila de espera do lado de fora da porta lateral. Os grupos ficam um atrás do outro, perdem
 ## paciência enquanto esperam e vão embora quando ela acaba. O jogador pode
 ## escolher qual grupo da fila será acomodado.
 
-const ESPACO_ENTRE_LINHAS := 0.75
+## Distância entre um grupo e o seguinte, da porta em direção ao fundo do
+## salão (para cima na tela). Cabe a coluna de um grupo de quatro pessoas.
+const ESPACO_ENTRE_GRUPOS := 2.4
+const DIRECAO := Vector3(0.0, 0.0, 1.0)
 
 var capacidade: int
-## Ponto da entrada onde começa a primeira linha da fila.
+## Ponto da entrada onde fica o primeiro grupo da fila.
 var origem: Vector3
 
 ## Grupo que o jogador escolheu acomodar, ou null se ele ainda não escolheu.
@@ -116,4 +119,4 @@ func atualizar_marcadores(destacado: GrupoDeClientes) -> void:
 
 func _reposicionar() -> void:
 	for indice in range(_grupos.size()):
-		_grupos[indice].posicionar(origem + Vector3(0.0, 0.0, float(indice) * ESPACO_ENTRE_LINHAS))
+		_grupos[indice].posicionar(origem + DIRECAO * float(indice) * ESPACO_ENTRE_GRUPOS)

@@ -37,7 +37,10 @@ var held_food: Node3D
 var counter_food: Node3D
 var hud_label: Label
 var mesas: Array[Mesa] = []
-var fila := Fila.new(MAX_QUEUE_SIZE, Vector3(ROOM_SIZE * 0.5, 0.0, 0.65))
+## The entrance is on the side wall near the front; the queue waits outside it.
+const ENTRANCE_Z := ROOM_SIZE / 6.0
+const CAMERA_SHIFT := 1.8
+var fila := Fila.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z))
 var cardapio := Cardapio.padrao()
 var customer_animations: Dictionary = {}
 var customer_character_paths: Array[String] = [
@@ -209,12 +212,12 @@ func _build_room() -> void:
 	_add_box(
 		self,
 		"Welcome mat",
-		Vector3(ROOM_SIZE * 0.5, 0.025, 0.5),
-		Vector3(3.0, 0.05, 1.0),
+		Vector3(0.5, 0.025, ENTRANCE_Z),
+		Vector3(1.0, 0.05, 3.0),
 		Color("71968b"),
 		false
 	)
-	_add_furniture_model(self, "cactus_medium_A", Vector3(1.25, 0.0, 1.7), Vector3.ONE, 0.0)
+	_add_furniture_model(self, "cactus_medium_A", Vector3(1.25, 0.0, 0.9), Vector3.ONE, 0.0)
 	_add_furniture_model(self, "cactus_medium_B", Vector3(14.75, 0.0, 1.7), Vector3.ONE, 0.0)
 	_add_furniture_model(self, "cactus_medium_B", Vector3(1.25, 0.0, 12.4), Vector3.ONE, 0.0)
 	_add_furniture_model(self, "cactus_medium_A", Vector3(14.75, 0.0, 12.4), Vector3.ONE, 0.0)
@@ -222,21 +225,21 @@ func _build_room() -> void:
 	_add_furniture_model(self, "lamp_standing", Vector3(14.6, 0.0, 6.0), Vector3.ONE, 0.0)
 	_add_furniture_model(self, "shelf_B_large_decorated", Vector3(3.0, 0.0, 15.15), Vector3.ONE, 0.0)
 
-	# The back wall and sides frame the restaurant; the front has a proper entrance.
+	# The back and front walls frame the restaurant; the entrance is on the side wall
+	# at the screen's right, near the front, so the queue can wait outside it.
 	for x in [ROOM_SIZE / 6.0, ROOM_SIZE / 2.0, ROOM_SIZE * 5.0 / 6.0]:
 		var back_piece := "wall"
 		if is_equal_approx(x, ROOM_SIZE * 0.5):
 			back_piece = "wall_window_open"
 		_add_wall(back_piece, Vector3(x, 0.0, ROOM_SIZE), 0.0)
-		var front_piece := "wall"
-		if is_equal_approx(x, ROOM_SIZE * 0.5):
-			front_piece = "wall_doorway"
-		_add_wall(front_piece, Vector3(x, 0.0, 0.0), 0.0)
+		_add_wall("wall", Vector3(x, 0.0, 0.0), 0.0)
 
 	for z in [ROOM_SIZE / 6.0, ROOM_SIZE / 2.0, ROOM_SIZE * 5.0 / 6.0]:
 		var side_piece := "wall"
 		if is_equal_approx(z, ROOM_SIZE * 0.5):
 			side_piece = "wall_decorated"
+		elif is_equal_approx(z, ENTRANCE_Z):
+			side_piece = "wall_doorway"
 		_add_wall(side_piece, Vector3(0.0, 0.0, z), PI * 0.5)
 		_add_wall("wall", Vector3(ROOM_SIZE, 0.0, z), PI * 0.5)
 
@@ -431,11 +434,12 @@ func _play_waiter_action(animation_name: String) -> void:
 func _build_camera() -> void:
 	var camera := Camera3D.new()
 	camera.name = "ObliqueOverviewCamera"
-	camera.position = Vector3(ROOM_SIZE * 0.5, 18.0, -4.0)
+	# Shifted toward the entrance side so the queue outside the door fits on screen.
+	camera.position = Vector3(ROOM_SIZE * 0.5 - CAMERA_SHIFT, 18.0, -4.0)
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.fov = 70.0
 	add_child(camera)
-	camera.look_at(Vector3(ROOM_SIZE * 0.5, 0.6, ROOM_SIZE * 0.5), Vector3.UP)
+	camera.look_at(Vector3(ROOM_SIZE * 0.5 - CAMERA_SHIFT, 0.6, ROOM_SIZE * 0.5), Vector3.UP)
 	camera.current = true
 
 
@@ -517,7 +521,7 @@ func _get_available_action() -> Dictionary:
 
 	var selected_group := _selected_group()
 	if selected_group != null:
-		var queue_distance := _distance_to(Vector3(ROOM_SIZE * 0.5, 0.0, 0.8))
+		var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
 		if queue_distance < best_distance:
 			best_distance = queue_distance
 			var slot := fila.posicao_de(selected_group)
