@@ -168,6 +168,11 @@ func _create_visual(parent: Node3D, position: Vector3, seated: bool) -> void:
 			push_error("Could not load customer character: " + path)
 			continue
 		var character := scene.instantiate() as Node3D
+		# Os esqueletos do KayKit chamam o rig de "Rig"; as animações procuram
+		# "Rig_Medium", como nos aventureiros. O esqueleto de ossos é o mesmo.
+		var rig := character.get_node_or_null("Rig")
+		if rig != null:
+			rig.name = "Rig_Medium"
 		character.name = "Customer_%02d" % member_index
 		character.scale = CHARACTER_SCALE
 		if seated:

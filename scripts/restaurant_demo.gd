@@ -1,9 +1,10 @@
 extends Node3D
 
 const ASSET_DIR := "res://assets/kaykit_restaurant/"
-const FURNITURE_DIR := "res://assets/kaykit_furniture/"
+const DUNGEON_DIR := DungeonTavern.DIR
 const CUSTOMER_CHARACTER_DIR := "res://assets/kaykit_customers/characters/"
 const CUSTOMER_ANIMATION_DIR := "res://assets/kaykit_customers/animations/"
+const SKELETON_CHARACTER_DIR := "res://assets/kaykit_skeletons/"
 const ROOM_SIZE := 16.0
 const SHIFT_DURATION := 120.0
 const INTERACTION_RANGE := 2.0
@@ -44,28 +45,30 @@ var hands: Array[Dictionary] = []
 var counter_foods: Array[Node3D] = []
 var hud: Hud
 var tables: Array[Table] = []
-## The entrance is on the side wall near the front; the queue waits outside it.
-const ENTRANCE_Z := ROOM_SIZE / 6.0
-## Outside the building: a sidewalk all around and a street beyond it.
-const SIDEWALK_WIDTH := 3.2
-const ROAD_WIDTH := 6.0
-const GRASS_COLOR := Color("47783a")
-const ROAD_COLOR := Color("4b4f57")
-const LANE_COLOR := Color("f2e6c2")
-const SIDEWALK_COLOR := Color("b3ada2")
-const CURB_COLOR := Color("85807a")
+## The entrance is on the side wall near the front; the queue waits outside it,
+## in the dungeon hall.
+const ENTRANCE_Z := 3.0
 ## Where the waiter stands to drop dirty dishes in the sink.
 const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 ## Altura, acima da mesa, da ponta do balão que mostra o que ela precisa.
 const TABLE_BUBBLE_HEIGHT := 2.0
-const CAMERA_SHIFT := 1.0
 ## Os pratos prontos ficam enfileirados no balcão de retirada, centralizados nele.
 const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, 1.08, 14.15)
 const COUNTER_FOOD_SPACING := 0.85
-## How far from the screen edges the waiter must stay, in pixels.
-const SCREEN_EDGE_MARGIN := 24.0
-## Roughly how tall the waiter is, so his head stays on screen too.
+## Where the waiter starts each shift, between the two rows of tables.
+const WAITER_START := Vector3(ROOM_SIZE * 0.5, 0.0, 6.0)
+## Roughly how tall the waiter is, for the action icon over his head.
 const WAITER_HEIGHT := 1.4
+## How close to the walls the waiter can walk (the door has no wall to stop him).
+const WALL_CLEARANCE := 0.4
+## How quickly the waiter turns to face where he walks (higher is snappier).
+const WAITER_TURN_SPEED := 10.0
+## How quickly the waiter reaches walking speed and stops again.
+const WALK_EASE := 12.0
+## Space a bubble keeps from the screen edges when its table is off screen.
+const BUBBLE_EDGE_MARGIN := 70.0
+## Height of the bottom panel with the hands, which bubbles stay above.
+const BOTTOM_PANEL_HEIGHT := 140.0
 var guest_queue := GuestQueue.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z))
 var menu := Menu.create_default()
 var customer_animations: Dictionary = {}
@@ -76,6 +79,10 @@ var customer_character_paths: Array[String] = [
 	CUSTOMER_CHARACTER_DIR + "Ranger.glb",
 	CUSTOMER_CHARACTER_DIR + "Rogue.glb",
 	CUSTOMER_CHARACTER_DIR + "Rogue_Hooded.glb",
+	SKELETON_CHARACTER_DIR + "Skeleton_Minion.glb",
+	SKELETON_CHARACTER_DIR + "Skeleton_Warrior.glb",
+	SKELETON_CHARACTER_DIR + "Skeleton_Mage.glb",
+	SKELETON_CHARACTER_DIR + "Skeleton_Rogue.glb",
 ]
 var shift_time_left := SHIFT_DURATION
 var spawn_timer := 2.0
@@ -92,14 +99,17 @@ var closing := false
 var closing_time := 0.0
 var sent_home_groups := 0
 var walk_speed := 4.0
+var follow_camera: FollowCamera
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
 func _ready() -> void:
 	_setup_input()
-	_build_world()
+	# Only the waiter is drawn between physics steps (see _build_player); the
+	# rest of the scene moves in _process and must not be interpolated.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(DungeonTavern.new(ROOM_SIZE, ENTRANCE_Z))
 	_load_customer_animations()
-	_build_room()
 	_build_tables()
 	_build_service_counter()
 	_build_player()
@@ -173,61 +183,46 @@ func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 
-	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	# Map movement to screen directions for the camera at the open front of the room.
-	# The camera's screen-right points toward world -X, and screen-up toward world +Z.
-	var direction := Vector3(-input_vector.x, 0.0, -input_vector.y)
+	# Third-person controls: W A S D walk relative to the camera (the mouse or
+	# the arrow keys turn the camera), and the waiter turns smoothly to face
+	# where he is walking.
+	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	var direction := Vector3.ZERO
+	if follow_camera != null:
+		direction = follow_camera.ground_right() * input.x + follow_camera.ground_forward() * input.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
+	var moving := direction.length_squared() > 0.001
+	if moving:
+		var facing := atan2(direction.x, direction.z)
+		player.rotation.y = lerp_angle(player.rotation.y, facing, 1.0 - exp(-WAITER_TURN_SPEED * delta))
 
-	player.velocity.x = direction.x * walk_speed
-	player.velocity.z = direction.z * walk_speed
-	if direction.length_squared() > 0.001:
-		player.rotation.y = atan2(direction.x, direction.z)
+	# Speeds up and slows down over a fraction of a second instead of snapping.
+	var step := 1.0 - exp(-WALK_EASE * delta)
+	player.velocity.x = lerpf(player.velocity.x, direction.x * walk_speed, step)
+	player.velocity.z = lerpf(player.velocity.z, direction.z * walk_speed, step)
 	if waiter_action_lock > 0.0:
 		waiter_action_lock = maxf(waiter_action_lock - delta, 0.0)
 		if waiter_action_lock <= 0.0:
-			_set_waiter_animation("walk" if direction.length_squared() > 0.001 else "idle")
+			_set_waiter_animation("walk" if moving else "idle")
 	else:
-		_set_waiter_animation("walk" if direction.length_squared() > 0.001 else "idle")
+		_set_waiter_animation("walk" if moving else "idle")
 
 	if not player.is_on_floor():
 		player.velocity.y -= gravity * delta
 	else:
 		player.velocity.y = 0.0
-	var before := player.global_position
 	player.move_and_slide()
-	_keep_player_on_screen(before)
+	_keep_player_in_room()
 
 
-## Keeps the waiter inside what the camera shows and out from under the top
-## bar of the HUD. If a step would take him off screen, he keeps only the part of the
-## step that stays on it, so he slides along the edge.
-func _keep_player_on_screen(before: Vector3) -> void:
-	var after := player.global_position
-	if _on_screen(after):
-		return
-	for candidate in [Vector3(before.x, after.y, after.z), Vector3(after.x, after.y, before.z), before]:
-		if _on_screen(candidate):
-			player.global_position = candidate
-			return
-
-
-func _on_screen(spot: Vector3) -> bool:
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return true
-	var area := get_viewport().get_visible_rect()
-	area.position.y += Hud.TOP_BAR_HEIGHT
-	area.size.y -= Hud.TOP_BAR_HEIGHT
-	area = area.grow(-SCREEN_EDGE_MARGIN)
-	if area.size.x <= 0.0 or area.size.y <= 0.0:
-		return true  # Window too small to judge (e.g. headless runs).
-	for height in [0.0, WAITER_HEIGHT]:
-		var point := spot + Vector3(0.0, height, 0.0)
-		if camera.is_position_behind(point) or not area.has_point(camera.unproject_position(point)):
-			return false
-	return true
+## The walls stop the waiter, but the door has no wall: this keeps him inside
+## the tavern (the queue comes to him at the door).
+func _keep_player_in_room() -> void:
+	var spot := player.global_position
+	spot.x = clampf(spot.x, WALL_CLEARANCE, ROOM_SIZE - WALL_CLEARANCE)
+	spot.z = clampf(spot.z, WALL_CLEARANCE, ROOM_SIZE - WALL_CLEARANCE)
+	player.global_position = spot
 
 
 func _setup_input() -> void:
@@ -254,136 +249,6 @@ func _add_key_action(action_name: String, key: Key) -> void:
 	InputMap.action_add_event(action_name, event)
 
 
-func _build_world() -> void:
-	var world := WorldEnvironment.new()
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	# Blend the far ground with the grass outside so no blue-gray void frames the scene.
-	environment.background_color = GRASS_COLOR
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("fff0d8")
-	environment.ambient_light_energy = 0.65
-	world.environment = environment
-	add_child(world)
-
-	var sunlight := DirectionalLight3D.new()
-	sunlight.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sunlight.light_color = Color("fff0db")
-	sunlight.light_energy = 1.15
-	sunlight.shadow_enabled = true
-	add_child(sunlight)
-	_add_restaurant_lights()
-
-
-func _add_restaurant_lights() -> void:
-	for light_position in [Vector3(4.0, 3.5, 5.5), Vector3(8.0, 3.5, 5.5), Vector3(12.0, 3.5, 5.5), Vector3(8.0, 3.5, 10.5)]:
-		var light := OmniLight3D.new()
-		light.position = light_position
-		light.light_color = Color("ffe2b6")
-		light.light_energy = 1.0
-		light.omni_range = 8.0
-		light.shadow_enabled = false
-		add_child(light)
-
-
-func _build_room() -> void:
-	_add_box(
-		self,
-		"Warm tile floor",
-		Vector3(ROOM_SIZE * 0.5, -0.15, ROOM_SIZE * 0.5),
-		Vector3(ROOM_SIZE, 0.3, ROOM_SIZE),
-		Color("dfc99e")
-	)
-	_build_street()
-	_add_box(
-		self,
-		"Welcome mat",
-		Vector3(0.5, 0.025, ENTRANCE_Z),
-		Vector3(1.0, 0.05, 3.0),
-		Color("71968b"),
-		false
-	)
-	_add_solid(_add_furniture_model(self, "cactus_medium_A", Vector3(1.25, 0.0, 1.3), Vector3.ONE, 0.0))
-	_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(14.75, 0.0, 1.3), Vector3.ONE, 0.0))
-	_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(1.25, 0.0, 12.4), Vector3.ONE, 0.0))
-	_add_solid(_add_furniture_model(self, "cactus_medium_A", Vector3(14.75, 0.0, 12.4), Vector3.ONE, 0.0))
-	_add_furniture_model(self, "shelf_B_large_decorated", Vector3(3.0, 0.0, 15.15), Vector3.ONE, 0.0)
-
-	# The back and front walls frame the restaurant; the entrance is on the side wall
-	# at the screen's right, near the front, so the queue can wait outside it.
-	for x in [ROOM_SIZE / 6.0, ROOM_SIZE / 2.0, ROOM_SIZE * 5.0 / 6.0]:
-		var back_piece := "wall"
-		if is_equal_approx(x, ROOM_SIZE * 0.5):
-			back_piece = "wall_window_open"
-		_add_wall(back_piece, Vector3(x, 0.0, ROOM_SIZE), 0.0)
-		_add_wall("wall", Vector3(x, 0.0, 0.0), 0.0)
-
-	for z in [ROOM_SIZE / 6.0, ROOM_SIZE / 2.0, ROOM_SIZE * 5.0 / 6.0]:
-		var side_piece := "wall"
-		if is_equal_approx(z, ENTRANCE_Z):
-			side_piece = "wall_doorway"
-		_add_wall(side_piece, Vector3(0.0, 0.0, z), PI * 0.5)
-		_add_wall("wall", Vector3(ROOM_SIZE, 0.0, z), PI * 0.5)
-
-
-## The outside of the restaurant: grass, a sidewalk all around the building
-## (where the queue waits) and a street with lane markings and a crosswalk on
-## the entrance side and in front. Made of plain boxes and the KayKit plants
-## already in the project, so it needs no new assets.
-func _build_street() -> void:
-	var outer := ROOM_SIZE + 2.0 * (SIDEWALK_WIDTH + ROAD_WIDTH)
-	_add_box(
-		self,
-		"Grass",
-		Vector3(ROOM_SIZE * 0.5, -0.151, ROOM_SIZE * 0.5),
-		Vector3(ROOM_SIZE + 80.0, 0.3, ROOM_SIZE + 80.0),
-		GRASS_COLOR
-	)
-	# Roads: one along the entrance side, one along the front.
-	var road_center := -SIDEWALK_WIDTH - ROAD_WIDTH * 0.5
-	_add_box(self, "Side road", Vector3(road_center, 0.0, ROOM_SIZE * 0.5), Vector3(ROAD_WIDTH, 0.02, outer + 40.0), ROAD_COLOR, false)
-	_add_box(self, "Front road", Vector3(ROOM_SIZE * 0.5, 0.0, road_center), Vector3(outer + 40.0, 0.02, ROAD_WIDTH), ROAD_COLOR, false)
-	# Dashed center lines.
-	var dash := 1.4
-	var z := -SIDEWALK_WIDTH - ROAD_WIDTH
-	while z < ROOM_SIZE + 24.0:
-		_add_box(self, "Side lane dash", Vector3(road_center, 0.015, z), Vector3(0.14, 0.02, dash), LANE_COLOR, false)
-		z += dash * 2.2
-	var x := -SIDEWALK_WIDTH - ROAD_WIDTH
-	while x < ROOM_SIZE + 24.0:
-		_add_box(self, "Front lane dash", Vector3(x, 0.015, road_center), Vector3(dash, 0.02, 0.14), LANE_COLOR, false)
-		x += dash * 2.2
-	# Crosswalk across the side road, a little behind the queue.
-	var crosswalk_z := ENTRANCE_Z + 7.0
-	for stripe in range(-3, 4):
-		_add_box(self, "Crosswalk stripe", Vector3(road_center, 0.016, crosswalk_z + float(stripe) * 0.5), Vector3(ROAD_WIDTH * 0.8, 0.02, 0.26), LANE_COLOR, false)
-	# Sidewalk ring around the building.
-	var walk := SIDEWALK_WIDTH
-	var span := ROOM_SIZE + 2.0 * walk
-	_add_box(self, "Sidewalk side", Vector3(-walk * 0.5, 0.02, ROOM_SIZE * 0.5), Vector3(walk, 0.04, span), SIDEWALK_COLOR, false)
-	_add_box(self, "Sidewalk far side", Vector3(ROOM_SIZE + walk * 0.5, 0.02, ROOM_SIZE * 0.5), Vector3(walk, 0.04, span), SIDEWALK_COLOR, false)
-	_add_box(self, "Sidewalk front", Vector3(ROOM_SIZE * 0.5, 0.02, -walk * 0.5), Vector3(ROOM_SIZE, 0.04, walk), SIDEWALK_COLOR, false)
-	_add_box(self, "Sidewalk back", Vector3(ROOM_SIZE * 0.5, 0.02, ROOM_SIZE + walk * 0.5), Vector3(ROOM_SIZE, 0.04, walk), SIDEWALK_COLOR, false)
-	# Curbs: a thin darker edge where the sidewalk meets the road.
-	_add_box(self, "Curb side", Vector3(-walk, 0.03, ROOM_SIZE * 0.5), Vector3(0.12, 0.06, span), CURB_COLOR, false)
-	_add_box(self, "Curb front", Vector3(ROOM_SIZE * 0.5, 0.03, -walk), Vector3(span, 0.06, 0.12), CURB_COLOR, false)
-	# Plants along the sidewalk on the entrance side, clear of the queue.
-	for plant_z in [14.0, 16.0]:
-		_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(-walk + 0.45, 0.04, plant_z), Vector3.ONE, 0.0))
-
-
-func _add_wall(asset_name: String, position: Vector3, yaw: float) -> void:
-	var body := StaticBody3D.new()
-	body.name = "Wall_" + asset_name
-	body.position = position
-	body.rotation.y = yaw
-	body.scale = Vector3(ROOM_SIZE / 12.0, 0.65, 1.0)
-	add_child(body)
-	_add_model(body, asset_name)
-	if asset_name != "wall_doorway":
-		_add_collision_box(body, Vector3(0.0, 2.0, 0.0), Vector3(4.0, 4.0, 0.5))
-
-
 func _build_tables() -> void:
 	var table_spots: Array[Vector2] = [
 		Vector2(4.0, 3.3),
@@ -396,16 +261,16 @@ func _build_tables() -> void:
 
 	for index in range(table_spots.size()):
 		var spot := table_spots[index]
-		var table_model := _make_static_model(
-			"table_round_A_small",
-			Vector3(spot.x, 0.0, spot.y),
-			0.0,
-			Vector3(1.0, 1.0, 1.0),
-			Vector3(1.45, 1.0, 1.45),
-			Vector3(0.0, 0.5, 0.0)
-		)
-		table_model.name = "DiningTable_%02d" % (index + 1)
 		var capacity := TABLE_CAPACITIES[index]
+		# Mesa quadrada de madeira com toalha (quatro lugares) ou mesinha
+		# simples (dois lugares), do KayKit Dungeon Remastered.
+		var table_model: StaticBody3D
+		if capacity >= 4:
+			table_model = _make_dungeon_static("table_medium_tablecloth", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(0.7, 1.0, 0.7))
+		else:
+			table_model = _make_dungeon_static("table_small", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(1.2, 1.0, 1.2))
+		DungeonTavern.add_table_candle(self, Vector3(spot.x, 1.0, spot.y), capacity >= 4)
+		table_model.name = "DiningTable_%02d" % (index + 1)
 		var table := Table.new(index, spot, capacity)
 		table.group_gave_up.connect(_on_table_group_gave_up)
 		table.order_ready.connect(_on_table_order_ready)
@@ -418,57 +283,39 @@ func _build_tables() -> void:
 			_add_chair(Vector3(spot.x + 1.05, 0.0, spot.y), -PI * 0.5, index)
 
 
-func _add_chair(position: Vector3, yaw: float, variation: int) -> void:
-	var chair_name := "chair_A"
-	if variation % 2 == 1:
-		chair_name = "chair_B"
-	_make_static_model(
-		chair_name,
-		position,
-		yaw,
-		Vector3.ONE,
-		Vector3(0.72, 1.15, 0.72),
-		Vector3(0.0, 0.58, 0.0)
-	)
+func _add_chair(position: Vector3, yaw: float, _variation: int) -> void:
+	_make_dungeon_static("chair", position, yaw, Vector3.ONE)
 
 
+## The pickup counter is two long tavern tables end to end in front of the
+## kitchen wall; a keg stands where the fridge was and a water barrel is the sink.
 func _build_service_counter() -> void:
-	_add_box(
-		self,
-		"Kitchen floor",
-		Vector3(ROOM_SIZE * 0.5, 0.035, 14.35),
-		Vector3(ROOM_SIZE, 0.07, 3.3),
-		Color("9aa6a4"),
-		false
-	)
-	for x in [5.0, 7.0, 9.0, 11.0]:
-		_make_static_model(
-			"kitchencounter_straight_A",
-			Vector3(x, 0.0, 14.4),
-			0.0,
-			Vector3.ONE,
-			Vector3(2.0, 1.0, 1.55),
-			Vector3(0.0, 0.5, 0.0)
-		)
-
-	# The far end reads as a kitchen, while the center remains the pickup station.
-	_add_model(self, "menu", Vector3(5.0, 1.05, 14.25), Vector3(1.0, 1.0, 1.0), 0.0)
-	# The collider follows the fridge's real size, so the waiter can't walk into it.
-	_add_solid(_add_model(self, "fridge_A", Vector3(2.1, 0.0, 14.5), Vector3(1.2, 1.2, 1.2), 0.0))
-	_make_static_model(
-		"kitchencounter_sink",
-		Vector3(13.9, 0.0, 14.5),
-		0.0,
-		Vector3.ONE,
-		Vector3(2.0, 1.0, 1.55),
-		Vector3(0.0, 0.5, 0.0)
-	)
+	for x in [ROOM_SIZE * 0.5 - 2.0, ROOM_SIZE * 0.5 + 2.0]:
+		_make_dungeon_static("table_long", Vector3(x, 0.0, 14.4), PI * 0.5, Vector3(0.78, 1.0, 1.0))
+	DungeonTavern.add_table_candle(self, Vector3(ROOM_SIZE * 0.5 - 3.6, 1.0, 14.6), false)
+	_make_dungeon_static("keg_decorated", Vector3(2.1, 0.0, 14.6), PI, Vector3.ONE * 0.6)
+	_make_dungeon_static("barrel_large", SINK_SPOT + Vector3(0.0, 0.0, 1.9), 0.0, Vector3(0.75, 0.5, 0.75))
+	var water := MeshInstance3D.new()
+	water.name = "SinkWater"
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.55
+	disc.bottom_radius = 0.55
+	disc.height = 0.02
+	water.mesh = disc
+	var water_material := StandardMaterial3D.new()
+	water_material.albedo_color = Color("3d6f8a")
+	water_material.roughness = 0.15
+	water.material_override = water_material
+	water.position = SINK_SPOT + Vector3(0.0, 0.98, 1.9)
+	add_child(water)
+	_make_dungeon_static("plate_stack", SINK_SPOT + Vector3(-1.1, 0.0, 1.9), 0.0, Vector3.ONE * 0.5)
 
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Walkable_Test_Character"
-	player.position = Vector3(ROOM_SIZE * 0.5, 0.0, 1.9)
+	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	player.position = WAITER_START
 	add_child(player)
 
 	var capsule_shape := CapsuleShape3D.new()
@@ -542,15 +389,9 @@ func _play_waiter_action(animation_name: String) -> void:
 
 
 func _build_camera() -> void:
-	var camera := Camera3D.new()
-	camera.name = "ObliqueOverviewCamera"
-	# Shifted toward the entrance side so the queue outside the door fits on screen.
-	camera.position = Vector3(ROOM_SIZE * 0.5 - CAMERA_SHIFT, 18.0, -4.0)
-	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.fov = 70.0
-	add_child(camera)
-	camera.look_at(Vector3(ROOM_SIZE * 0.5 - CAMERA_SHIFT, 0.6, ROOM_SIZE * 0.5), Vector3.UP)
-	camera.current = true
+	follow_camera = FollowCamera.new(player)
+	follow_camera.name = "FollowCamera"
+	add_child(follow_camera)
 
 
 func _build_hud() -> void:
@@ -631,7 +472,29 @@ func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
 		bubble.highlighted = target == table
 		bubble.show_state(icon, badge, progress, patience)
 		bubble.visible = true
-		bubble.place_at(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)))
+		bubble.place_at(_bubble_point(camera, table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0), bubble.size))
+
+
+## Onde desenhar o balão de algo no mundo. Com a câmera atrás do garçom,
+## muita coisa fica fora da tela: aí o balão fica preso na borda, do lado
+## em que a coisa está, e serve de seta.
+func _bubble_point(camera: Camera3D, point: Vector3, bubble_size: Vector2) -> Vector2:
+	var area := get_viewport().get_visible_rect()
+	var screen: Vector2
+	if camera.is_position_behind(point):
+		# Atrás da câmera: vai para a borda de baixo, do lado certo.
+		var local := camera.global_transform.affine_inverse() * point
+		screen = Vector2(area.get_center().x + signf(local.x) * area.size.x, area.end.y)
+	else:
+		screen = camera.unproject_position(point)
+	var half := bubble_size.x * 0.5
+	var left := area.position.x + BUBBLE_EDGE_MARGIN + half
+	var right := area.end.x - BUBBLE_EDGE_MARGIN - half
+	var top := area.position.y + Hud.TOP_BAR_HEIGHT + bubble_size.y + 10.0
+	var bottom := area.end.y - BOTTOM_PANEL_HEIGHT
+	if left > right or top > bottom:
+		return screen
+	return Vector2(clampf(screen.x, left, right), clampf(screen.y, top, bottom))
 
 
 ## Sobre cada grupo da fila: um bonequinho por pessoa, a posição, a
@@ -650,7 +513,7 @@ func _update_queue_bubbles(camera: Camera3D) -> void:
 		var bubble := hud.bubble(key)
 		bubble.show_group(group.size, guest_queue.position_of(group), group.patience_fraction(), group == selected, badge)
 		bubble.visible = true
-		bubble.place_at(camera.unproject_position(point))
+		bubble.place_at(_bubble_point(camera, point, bubble.size))
 	hud.prune_bubbles("group_", keep)
 
 
@@ -1061,27 +924,29 @@ func _restart_shift() -> void:
 	closing_time = 0.0
 	sent_home_groups = 0
 	waiter_action_lock = 0.0
-	player.position = Vector3(ROOM_SIZE * 0.5, 0.0, 1.9)
+	player.position = WAITER_START
+	player.rotation.y = 0.0
+	player.reset_physics_interpolation()
+	if follow_camera != null:
+		follow_camera.snap()
 	player.velocity = Vector3.ZERO
 	_set_waiter_animation("idle")
 	if hud != null:
 		hud.hide_summary()
 
 
-func _make_static_model(
-	asset_name: String,
-	position: Vector3,
-	yaw: float,
-	model_scale: Vector3,
-	collider_size: Vector3,
-	collider_position: Vector3
-) -> StaticBody3D:
+## A KayKit Dungeon model with a box collider the size of what it shows.
+func _make_dungeon_static(asset_name: String, position: Vector3, yaw: float, model_scale: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
+	body.name = asset_name
 	body.position = position
 	body.rotation.y = yaw
 	add_child(body)
-	_add_model(body, asset_name, Vector3.ZERO, model_scale, 0.0)
-	_add_collision_box(body, collider_position, collider_size)
+	var model := DungeonTavern._load(asset_name)
+	model.scale = model_scale
+	body.add_child(model)
+	var bounds := DungeonTavern.mesh_bounds(model)
+	_add_collision_box(body, bounds.get_center(), bounds.size)
 	return body
 
 
@@ -1132,26 +997,6 @@ func _visual_bounds(model: Node3D) -> AABB:
 		else:
 			bounds = bounds.merge(box)
 	return bounds
-
-
-func _add_furniture_model(
-	parent: Node3D,
-	asset_name: String,
-	position: Vector3,
-	model_scale: Vector3,
-	yaw: float
-) -> Node3D:
-	var path := FURNITURE_DIR + asset_name + ".gltf"
-	var packed_scene := load(path) as PackedScene
-	if packed_scene == null:
-		push_error("Could not load furniture asset: " + path)
-		return Node3D.new()
-	var model := packed_scene.instantiate() as Node3D
-	model.position = position
-	model.scale = model_scale
-	model.rotation.y = yaw
-	parent.add_child(model)
-	return model
 
 
 func _add_collision_box(parent: Node3D, position: Vector3, size: Vector3) -> void:
