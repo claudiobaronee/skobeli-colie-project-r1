@@ -1,7 +1,20 @@
-# Projeto Godot
+# Restaurante Pequeno
 
-Jogo em **Godot 4.7** (renderizador GL Compatibility), escrito em **GDScript**. A ideia do
-jogo ainda está em aberto; o `README.md` descreve o protótipo atual.
+Jogo de gerenciamento de salão de restaurante em **Godot 4.7** (3D, renderizador GL
+Compatibility), escrito em **GDScript**. O jogador é o garçom: acomoda os grupos da fila
+nas mesas, anota os pedidos, leva os pratos do balcão, recolhe a louça e a deixa na pia,
+num turno de dois minutos que termina com o resumo de caixa e gorjetas. O `README.md`
+descreve as regras, os controles e o cardápio.
+
+## Código
+
+- `main.tscn` + `scripts/restaurant_demo.gd`: a cena e o script principal (montagem do
+  salão, garçom, turno e interações).
+- `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
+  paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
+- `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`) e os ícones
+  (`UiIcons`).
+- `assets/`: modelos KayKit (CC0), creditados em `ASSET_CREDITS.md`.
 
 ## Skills
 
