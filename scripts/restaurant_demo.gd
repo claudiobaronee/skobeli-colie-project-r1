@@ -39,9 +39,10 @@ var player: CharacterBody3D
 var waiter_animation_player: AnimationPlayer
 var waiter_action_lock := 0.0
 ## The waiter's two hands, right first. Each hand carries one thing at a time:
-## an order to deliver or the dirty dishes from a table, which go to the sink.
-## {"attachment": BoneAttachment3D or null, "pedido": Pedido or null,
-##  "louca": bool, "food": Node3D or null (what the hand shows)}.
+## an order to deliver, a mug of beer or the dirty dishes from a table, which
+## go to the sink.
+## {"attachment": BoneAttachment3D or null, "order": Order or null,
+##  "dishes": bool, "beer": bool, "food": Node3D or null (what the hand shows)}.
 var hands: Array[Dictionary] = []
 ## Pratos prontos esperando no balcão, lado a lado, do mais antigo ao mais
 ## novo. Cada um guarda o seu Order no meta "order".
@@ -80,6 +81,27 @@ const RUN_MULTIPLIER := 1.8
 const DASH_SPEED := 13.0
 const DASH_TIME := 0.2
 const DASH_COOLDOWN := 0.7
+## Chopp: o garçom enche canecas no barril e as deixa prontas na ponta do
+## balcão, de onde as pega para levar às mesas que pediram cerveja.
+const KEG_SPOT := Vector3(2.1, 0.0, 13.4)
+const MUG_RACK_SPOT := Vector3(4.9, 0.0, 12.6)
+const MUG_RACK_START := Vector3(4.15, COUNTER_TOP, 14.15)
+const MUG_RACK_SPACING := 0.45
+const MAX_READY_MUGS := 4
+const FILL_TIME := 1.5
+## As canecas aparecem maiores que o natural, como os pratos.
+const MUG_DISPLAY_SCALE := 1.6
+const MUG_IN_HAND_SCALE := 1.2
+## Sujeira: chance de um grupo deixar migalhas ao sair e o máximo de manchas
+## no chão ao mesmo tempo. O garçom limpa a que está a CLEAN_RANGE dele.
+const CRUMBS_CHANCE := 0.5
+const MAX_MESSES := 8
+const CLEAN_RANGE := 1.0
+## Cada mancha perto de uma mesa: paciência gasta mais rápido e gorjeta menor.
+const MESS_PATIENCE_RATE := 0.5
+const MESS_TIP_CUT := 0.3
+## Velocidade do garçom em cima de uma poça.
+const SPILL_SLOWDOWN := 0.55
 ## Seconds of washing for each hand that brings dirty dishes to the sink.
 const WASH_TIME_PER_LOAD := 2.0
 ## Space a bubble keeps from the screen edges when its table is off screen.
@@ -122,9 +144,18 @@ var pause_menu: PauseMenu
 var dash_time_left := 0.0
 var dash_cooldown := 0.0
 var dash_direction := Vector3.ZERO
-## While above zero the waiter is washing dishes at the sink and can't move.
-var washing_time_left := 0.0
-var washing_total := 0.0
+## While above zero the waiter is busy with a chore and can't move: washing
+## dishes at the sink, filling a mug at the keg or scrubbing the floor.
+var task_time_left := 0.0
+var task_total := 0.0
+## "wash", "fill" or "scrub".
+var task_kind := ""
+var scrub_target: FloorMess
+## Canecas cheias na ponta do balcão, da primeira à última vaga.
+var ready_mugs: Array[Node3D] = []
+var messes: Array[FloorMess] = []
+var beers_served := 0
+var messes_cleaned := 0
 var sink_splash: CPUParticles3D
 var _sink_water: ShaderMaterial
 var _sink_foam: Node3D
@@ -163,6 +194,7 @@ func _process(delta: float) -> void:
 
 	lost_groups += guest_queue.update(delta)
 	for table in tables:
+		table.patience_rate = 1.0 + MESS_PATIENCE_RATE * float(_messes_near(table))
 		table.update(delta)
 	if not closing and shift_time_left <= 0.0:
 		_start_closing()
@@ -186,9 +218,9 @@ func _service_done() -> bool:
 		if table.state != Table.State.FREE:
 			return false
 	for hand in hands:
-		if hand["order"] != null or hand["dishes"]:
+		if hand["order"] != null or hand["dishes"] or hand["beer"]:
 			return false
-	return true
+	return messes.is_empty()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -225,12 +257,12 @@ func _physics_process(delta: float) -> void:
 		direction = follow_camera.ground_right() * input.x + follow_camera.ground_forward() * input.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
-	if washing_time_left > 0.0:
-		# Washing: the waiter stays at the sink until the dishes are clean.
+	if task_time_left > 0.0:
+		# Busy with a chore: the waiter stays put until it is done.
 		direction = Vector3.ZERO
-		_update_washing(delta)
+		_update_task(delta)
 	var moving := direction.length_squared() > 0.001
-	if follow_camera != null and follow_camera.first_person and washing_time_left <= 0.0 and dash_time_left <= 0.0:
+	if follow_camera != null and follow_camera.first_person and task_time_left <= 0.0 and dash_time_left <= 0.0:
 		# First person: the waiter looks where the camera looks, and A/D strafe.
 		player.rotation.y = follow_camera.facing_yaw()
 	elif moving:
@@ -238,6 +270,8 @@ func _physics_process(delta: float) -> void:
 		player.rotation.y = lerp_angle(player.rotation.y, facing, 1.0 - exp(-WAITER_TURN_SPEED * delta))
 	var running := moving and Input.is_action_pressed("run")
 	var speed := walk_speed * (RUN_MULTIPLIER if running else 1.0)
+	if _on_spill():
+		speed *= SPILL_SLOWDOWN
 
 	dash_cooldown = maxf(dash_cooldown - delta, 0.0)
 	if dash_time_left > 0.0:
@@ -252,7 +286,7 @@ func _physics_process(delta: float) -> void:
 	var gait := "idle"
 	if moving:
 		gait = "run" if running else "walk"
-	if washing_time_left > 0.0:
+	if task_time_left > 0.0:
 		gait = "wash"
 	if waiter_action_lock > 0.0:
 		waiter_action_lock = maxf(waiter_action_lock - delta, 0.0)
@@ -329,6 +363,7 @@ func _build_tables() -> void:
 		table_model.name = "DiningTable_%02d" % (index + 1)
 		var table := Table.new(index, spot, capacity)
 		table.group_gave_up.connect(_on_table_group_gave_up)
+		table.group_left.connect(_on_table_group_left)
 		table.order_ready.connect(_on_table_order_ready)
 		tables.append(table)
 
@@ -517,7 +552,7 @@ func _build_player() -> void:
 			skeleton.add_child(attachment)
 		else:
 			push_warning("Waiter hand bone not found: %s; food will float in front of the waiter." % bone_name)
-		hands.append({"attachment": attachment, "order": null, "dishes": false, "food": null})
+		hands.append({"attachment": attachment, "order": null, "dishes": false, "beer": false, "food": null})
 	waiter_animation_player = AnimationPlayer.new()
 	waiter_animation_player.name = "WaiterAnimationPlayer"
 	waiter_animation_player.root_node = NodePath("..")
@@ -603,6 +638,8 @@ func _update_hud() -> void:
 			"lost": lost_groups,
 			"sent_home": sent_home_groups,
 			"cleaned": cleaned_tables,
+			"beers": beers_served,
+			"messes": messes_cleaned,
 			"closing_time": closing_time,
 		})
 		return
@@ -619,11 +656,12 @@ func _update_hud() -> void:
 		# In first person the waiter's head is the camera: the action shows
 		# a little below the middle of the screen.
 		head = get_viewport().get_visible_rect().size * Vector2(0.5, 0.62)
-	if washing_time_left > 0.0:
-		# While washing: the sink icon over his head with how much is left.
+	if task_time_left > 0.0:
+		# Busy: the chore's icon over his head with how much is left.
 		hud.show_action(head, null)
 		var washing := hud.bubble("washing")
-		washing.show_state(UiIcons.SINK, null, 1.0 - washing_time_left / maxf(washing_total, 0.01))
+		var task_icon: Texture2D = {"wash": UiIcons.SINK, "fill": UiIcons.BEER, "scrub": UiIcons.MOP}.get(task_kind, UiIcons.SINK)
+		washing.show_state(task_icon, null, 1.0 - task_time_left / maxf(task_total, 0.01))
 		washing.visible = true
 		washing.place_at(head)
 	else:
@@ -638,6 +676,8 @@ func _hand_icons() -> Array:
 		var order: Order = hand["order"]
 		if order != null:
 			icons.append(order.dish.icon)
+		elif hand["beer"]:
+			icons.append(UiIcons.BEER)
 		elif hand["dishes"]:
 			icons.append(UiIcons.DIRTY)
 		else:
@@ -666,10 +706,15 @@ func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
 						badge = UiIcons.CHECK
 					Order.State.IN_HAND:
 						badge = UiIcons.HAND
+			Table.State.EATING:
+				if table.waiting_for_beer():
+					icon = UiIcons.BEER
 			Table.State.DIRTY:
 				icon = UiIcons.DIRTY
+		var beer_key := "beer_%d" % table.number()
 		if icon == null:
 			hud.hide_bubble(key)
+			hud.hide_bubble(beer_key)
 			continue
 		if table.group != null and table.state in [Table.State.WAITING_TO_ORDER, Table.State.WAITING_FOR_FOOD]:
 			patience = table.group.patience_fraction()
@@ -677,7 +722,21 @@ func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
 		bubble.highlighted = target == table
 		bubble.show_state(icon, badge, progress, patience)
 		bubble.visible = true
-		bubble.place_at(_bubble_point(camera, table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0), bubble.size))
+		var table_point := _bubble_point(camera, table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0), bubble.size)
+		bubble.place_at(table_point)
+		# A rodada de cerveja pedida aparece num balão menor ao lado.
+		if table.waiting_for_beer():
+			var beer_bubble := hud.bubble(beer_key)
+			beer_bubble.highlighted = target == table and _hand_with_beer() >= 0 and _hand_holding(table.order) < 0
+			beer_bubble.show_state(UiIcons.BEER, UiIcons.HAND if _hand_with_beer() >= 0 else null)
+			beer_bubble.visible = true
+			# Ao lado direito do balão da mesa; à esquerda quando ele está na borda.
+			var side := bubble.size.x * 0.5 + beer_bubble.size.x * 0.5 + 4.0
+			if table_point.x + side + beer_bubble.size.x * 0.5 > get_viewport().get_visible_rect().end.x - BUBBLE_EDGE_MARGIN:
+				side = -side
+			beer_bubble.place_at(table_point + Vector2(side, 0.0))
+		else:
+			hud.hide_bubble(beer_key)
 
 
 ## Onde desenhar o balão de algo no mundo. Com a câmera atrás do garçom,
@@ -724,7 +783,22 @@ func _update_queue_bubbles(camera: Camera3D) -> void:
 
 func _free_hand() -> int:
 	for index in range(hands.size()):
-		if hands[index]["order"] == null and not hands[index]["dishes"]:
+		if hands[index]["order"] == null and not hands[index]["dishes"] and not hands[index]["beer"]:
+			return index
+	return -1
+
+
+func _beers_in_hand() -> int:
+	var count := 0
+	for hand in hands:
+		if hand["beer"]:
+			count += 1
+	return count
+
+
+func _hand_with_beer() -> int:
+	for index in range(hands.size()):
+		if hands[index]["beer"]:
 			return index
 	return -1
 
@@ -764,6 +838,27 @@ func _get_available_action() -> Dictionary:
 				# O grupo escolhido não cabe em nenhuma mesa livre: Q troca de grupo.
 				best_action = {"kind": "blocked", "icon": UiIcons.PERSON}
 
+	# O barril: enche uma caneca enquanto houver vaga no balcão (contando as
+	# que estão na mão, para que sempre dê para devolvê-las).
+	if ready_mugs.size() + _beers_in_hand() < MAX_READY_MUGS:
+		var keg_distance := _distance_to(KEG_SPOT)
+		if keg_distance < best_distance:
+			best_distance = keg_distance
+			if _free_hand() >= 0:
+				best_action = {"kind": "fill", "icon": UiIcons.KEG}
+			else:
+				best_action = {"kind": "blocked", "icon": UiIcons.KEG}
+
+	# As canecas prontas: pega uma, ou devolve a que ninguém quer mais.
+	var rack_distance := _distance_to(MUG_RACK_SPOT)
+	if rack_distance < best_distance:
+		if not ready_mugs.is_empty() and _free_hand() >= 0:
+			best_distance = rack_distance
+			best_action = {"kind": "take_beer", "icon": UiIcons.BEER}
+		elif _hand_with_beer() >= 0 and _find_beer_table() == null:
+			best_distance = rack_distance
+			best_action = {"kind": "return_beer", "icon": UiIcons.BEER}
+
 	if _hands_with_dishes() > 0:
 		var sink_distance := _distance_to(SINK_SPOT)
 		if sink_distance < best_distance:
@@ -788,6 +883,8 @@ func _get_available_action() -> Dictionary:
 					icon = table.order.dish.icon
 			Table.State.DIRTY:
 				icon = UiIcons.DIRTY
+		if icon == null and table.waiting_for_beer() and _hand_with_beer() >= 0:
+			icon = UiIcons.BEER
 		if icon == null:
 			continue
 		var table_distance := _distance_to(table.position_3d())
@@ -798,6 +895,17 @@ func _get_available_action() -> Dictionary:
 				best_action = {"kind": "blocked", "mesa": table, "icon": UiIcons.DIRTY}
 			else:
 				best_action = {"kind": "table", "mesa": table, "icon": icon}
+
+	# Sujeira no chão: só quando o garçom está em cima dela.
+	var mess := _nearest_mess()
+	if mess != null:
+		var mess_distance := mess.ground_distance_to(player.global_position)
+		if mess_distance < CLEAN_RANGE and mess_distance < best_distance:
+			best_distance = mess_distance
+			if _free_hand() >= 0:
+				best_action = {"kind": "scrub", "mess": mess, "icon": UiIcons.MOP}
+			else:
+				best_action = {"kind": "blocked", "icon": UiIcons.MOP}
 	return best_action
 
 
@@ -838,7 +946,7 @@ func _find_ready_table() -> Table:
 
 
 func _perform_interaction() -> void:
-	if washing_time_left > 0.0:
+	if task_time_left > 0.0:
 		return
 	var action := _get_available_action()
 	if action.is_empty():
@@ -850,6 +958,15 @@ func _perform_interaction() -> void:
 			_pick_up_order(action["mesa"])
 		"sink":
 			_start_washing()
+		"fill":
+			_start_task("fill", FILL_TIME, KEG_SPOT + Vector3(0.0, 0.0, 1.2))
+		"take_beer":
+			_take_beer()
+		"return_beer":
+			_return_beer()
+		"scrub":
+			scrub_target = action["mess"]
+			_start_task("scrub", FloorMess.SCRUB_TIME, scrub_target.global_position)
 		"table":
 			_interact_with_table(action["mesa"])
 
@@ -881,30 +998,41 @@ func _pick_up_order(table: Table) -> void:
 func _interact_with_table(table: Table) -> void:
 	match table.state:
 		Table.State.WAITING_TO_ORDER:
-			table.take_order(menu.choose_for(table.group.profile))
+			table.take_order(menu.choose_for(table.group.profile), randf() < Table.BEER_CHANCE)
 		Table.State.WAITING_FOR_FOOD:
 			var hand := _hand_holding(table.order)
 			if hand < 0:
+				_serve_beer(table)
 				return
 			var dish := table.order.dish
 			var bill := table.order.total_price()
 			var meal := _create_table_meal(table.position)
 			_play_waiter_action("interact")
 			_deliver_held_food(hand, meal, table.position, dish)
-			var tip := table.serve(meal)
+			var tip := table.serve(meal, _tip_factor(table))
 			cash += bill + tip
 			tips += tip
 			served_groups += 1
 			var camera := get_viewport().get_camera_3d()
 			if hud != null and camera != null:
 				hud.pop_money(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)), bill, tip)
+		Table.State.EATING:
+			_serve_beer(table)
 		Table.State.DIRTY:
 			var hand := _free_hand()
 			if hand < 0:
 				return
-			# The dirty plate leaves the table in the waiter's free hand.
+			# The dirty plate leaves the table in the waiter's free hand,
+			# with the empty mug if the group had beer.
 			var dishes := table.meal_visual
 			table.meal_visual = null
+			var mug := table.beer_visual
+			table.beer_visual = null
+			if mug != null and is_instance_valid(mug):
+				if dishes != null and is_instance_valid(dishes):
+					mug.reparent(dishes, true)
+				else:
+					mug.queue_free()
 			table.clear()
 			cleaned_tables += 1
 			hands[hand]["dishes"] = true
@@ -949,12 +1077,13 @@ func _empty_hand(hand: int) -> void:
 	hands[hand]["food"] = null
 	hands[hand]["order"] = null
 	hands[hand]["dishes"] = false
+	hands[hand]["beer"] = false
 
 
 ## Space: a quick burst toward where the waiter is walking, or where he
 ## faces when standing still. Not while washing or in the middle of serving.
 func _start_dash() -> void:
-	if shift_finished or player == null or dash_cooldown > 0.0 or washing_time_left > 0.0 or waiter_action_lock > 0.0:
+	if shift_finished or player == null or dash_cooldown > 0.0 or task_time_left > 0.0 or waiter_action_lock > 0.0:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	var direction := Vector3.ZERO
@@ -964,6 +1093,11 @@ func _start_dash() -> void:
 		direction = Vector3(sin(player.rotation.y), 0.0, cos(player.rotation.y))
 	dash_direction = direction.normalized()
 	player.rotation.y = atan2(dash_direction.x, dash_direction.z)
+	# Dash com cerveja na mão derrama: a caneca se perde e fica uma poça.
+	var beer_hand := _hand_with_beer()
+	if beer_hand >= 0:
+		_empty_hand(beer_hand)
+		_spawn_mess(player.global_position + dash_direction * 0.6, FloorMess.Kind.SPILL)
 	dash_time_left = DASH_TIME
 	dash_cooldown = DASH_TIME + DASH_COOLDOWN
 	_play_waiter_action("dash")
@@ -976,13 +1110,7 @@ func _start_washing() -> void:
 	var loads := _hands_with_dishes()
 	if loads <= 0:
 		return
-	washing_total = WASH_TIME_PER_LOAD * float(loads)
-	washing_time_left = washing_total
-	dash_time_left = 0.0
-	player.velocity = Vector3.ZERO
-	# Face the tub while washing.
-	var tub := SINK_SPOT + Vector3(0.0, 0.0, 1.9) - player.global_position
-	player.rotation.y = atan2(tub.x, tub.z)
+	_start_task("wash", WASH_TIME_PER_LOAD * float(loads), SINK_SPOT + Vector3(0.0, 0.0, 1.9))
 	if sink_splash != null:
 		sink_splash.emitting = true
 	if _sink_foam != null:
@@ -991,20 +1119,176 @@ func _start_washing() -> void:
 		_sink_water.set_shader_parameter("agitation", 1.0)
 
 
-func _update_washing(delta: float) -> void:
-	washing_time_left = maxf(washing_time_left - delta, 0.0)
+## Starts a chore that keeps the waiter in place, facing `look_at`.
+func _start_task(kind: String, duration: float, look_at_point: Vector3) -> void:
+	task_kind = kind
+	task_total = duration
+	task_time_left = duration
+	dash_time_left = 0.0
+	player.velocity = Vector3.ZERO
+	var facing := look_at_point - player.global_position
+	if Vector2(facing.x, facing.z).length_squared() > 0.01:
+		player.rotation.y = atan2(facing.x, facing.z)
+
+
+func _update_task(delta: float) -> void:
+	task_time_left = maxf(task_time_left - delta, 0.0)
 	# Interact is a short gesture: repeat it so he keeps scrubbing.
 	if waiter_animation_player != null and not waiter_animation_player.is_playing():
 		waiter_animation_player.play(WAITER_ANIMATIONS["wash"])
-	if washing_time_left <= 0.0:
-		_drop_dishes_in_sink()
+	if task_kind == "scrub" and is_instance_valid(scrub_target):
+		scrub_target.show_scrub_progress(1.0 - task_time_left / maxf(task_total, 0.01))
+	if task_time_left > 0.0:
+		return
+	match task_kind:
+		"wash":
+			_drop_dishes_in_sink()
+		"fill":
+			_add_ready_mug()
+		"scrub":
+			_finish_scrub()
+	task_kind = ""
+
+
+func _add_ready_mug() -> void:
+	if ready_mugs.size() >= MAX_READY_MUGS:
+		return
+	var mug := BeerMug.create(self, _mug_slot(ready_mugs.size()))
+	mug.scale = Vector3.ONE * 0.3
+	create_tween().tween_property(mug, "scale", Vector3.ONE * MUG_DISPLAY_SCALE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	ready_mugs.append(mug)
+
+
+func _mug_slot(index: int) -> Vector3:
+	return MUG_RACK_START + Vector3(MUG_RACK_SPACING * float(index), 0.0, 0.0)
+
+
+## Pega a última caneca da fila do balcão com a mão livre.
+func _take_beer() -> void:
+	var hand := _free_hand()
+	if hand < 0 or ready_mugs.is_empty():
+		return
+	var mug: Node3D = ready_mugs.pop_back()
+	hands[hand]["beer"] = true
+	_play_waiter_action("pick_up")
+	_put_in_hand(hand, mug, MUG_IN_HAND_SCALE)
+
+
+## Devolve ao balcão a caneca que ninguém está esperando.
+func _return_beer() -> void:
+	var hand := _hand_with_beer()
+	if hand < 0:
+		return
+	var mug: Node3D = hands[hand]["food"]
+	hands[hand]["food"] = null
+	hands[hand]["beer"] = false
+	_play_waiter_action("pick_up")
+	if mug == null or not is_instance_valid(mug):
+		_add_ready_mug()
+		return
+	mug.reparent(self, true)
+	ready_mugs.append(mug)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(mug, "global_position", _mug_slot(ready_mugs.size() - 1), 0.3)
+	tween.tween_property(mug, "global_rotation", Vector3.ZERO, 0.3)
+	tween.tween_property(mug, "scale", Vector3.ONE * MUG_DISPLAY_SCALE, 0.3)
+
+
+## Uma mesa que espera a cerveja, se houver.
+func _find_beer_table() -> Table:
+	for table in tables:
+		if table.waiting_for_beer():
+			return table
+	return null
+
+
+## Leva a caneca da mão para a mesa e cobra a rodada.
+func _serve_beer(table: Table) -> void:
+	var hand := _hand_with_beer()
+	if hand < 0 or not table.waiting_for_beer():
+		return
+	var mug: Node3D = hands[hand]["food"]
+	hands[hand]["food"] = null
+	hands[hand]["beer"] = false
+	if mug == null or not is_instance_valid(mug):
+		mug = BeerMug.create(self, Vector3.ZERO)
+	mug.reparent(self, true)
+	var spot := table.position_3d() + Vector3(0.25, Table.TOP, -0.2)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(mug, "global_position", spot, 0.4)
+	tween.tween_property(mug, "global_rotation", Vector3.ZERO, 0.4)
+	tween.tween_property(mug, "scale", Vector3.ONE * MUG_DISPLAY_SCALE, 0.4)
+	_play_waiter_action("interact")
+	var bill := table.beer_bill()
+	table.serve_beer(mug)
+	cash += bill
+	beers_served += 1
+	var camera := get_viewport().get_camera_3d()
+	if hud != null and camera != null:
+		hud.pop_money(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)), bill, 0)
+
+
+func _spawn_mess(spot: Vector3, kind: FloorMess.Kind) -> void:
+	if messes.size() >= MAX_MESSES:
+		return
+	spot.x = clampf(spot.x, WALL_CLEARANCE + 0.3, ROOM_SIZE - WALL_CLEARANCE - 0.3)
+	spot.z = clampf(spot.z, WALL_CLEARANCE + 0.3, ROOM_SIZE - WALL_CLEARANCE - 0.3)
+	messes.append(FloorMess.spawn(self, spot, kind))
+
+
+## Quem sai às vezes deixa migalhas no chão, ao lado da mesa.
+func _on_table_group_left(table: Table) -> void:
+	if randf() >= CRUMBS_CHANCE:
+		return
+	var angle := randf() * TAU
+	var offset := Vector3(cos(angle), 0.0, sin(angle)) * randf_range(1.0, 1.5)
+	_spawn_mess(table.position_3d() + offset, FloorMess.Kind.CRUMBS)
+
+
+func _nearest_mess() -> FloorMess:
+	var best: FloorMess = null
+	var best_distance := INF
+	for mess in messes:
+		var distance := mess.ground_distance_to(player.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			best = mess
+	return best
+
+
+func _finish_scrub() -> void:
+	if scrub_target != null and is_instance_valid(scrub_target):
+		messes.erase(scrub_target)
+		scrub_target.wipe()
+		messes_cleaned += 1
+	scrub_target = null
+
+
+func _messes_near(table: Table) -> int:
+	var count := 0
+	for mess in messes:
+		if mess.ground_distance_to(table.position_3d()) < FloorMess.TABLE_REACH:
+			count += 1
+	return count
+
+
+## Sujeira perto da mesa corta a gorjeta.
+func _tip_factor(table: Table) -> float:
+	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0)
+
+
+func _on_spill() -> bool:
+	for mess in messes:
+		if mess.kind == FloorMess.Kind.SPILL and mess.ground_distance_to(player.global_position) < FloorMess.SLIP_RADIUS:
+			return true
+	return false
 
 
 func _drop_dishes_in_sink() -> void:
 	for hand in range(hands.size()):
 		if hands[hand]["dishes"]:
 			_empty_hand(hand)
-	washing_time_left = 0.0
+	task_time_left = 0.0
 	if sink_splash != null:
 		sink_splash.emitting = false
 	if _sink_foam != null:
@@ -1172,6 +1456,18 @@ func _restart_shift() -> void:
 		if is_instance_valid(food):
 			food.queue_free()
 	counter_foods.clear()
+	for mug in ready_mugs:
+		if is_instance_valid(mug):
+			mug.queue_free()
+	ready_mugs.clear()
+	for mess in messes:
+		if is_instance_valid(mess):
+			mess.queue_free()
+	messes.clear()
+	scrub_target = null
+	task_kind = ""
+	beers_served = 0
+	messes_cleaned = 0
 	guest_queue.clear()
 	for table in tables:
 		table.reset()
@@ -1187,7 +1483,7 @@ func _restart_shift() -> void:
 	closing_time = 0.0
 	sent_home_groups = 0
 	waiter_action_lock = 0.0
-	washing_time_left = 0.0
+	task_time_left = 0.0
 	dash_time_left = 0.0
 	dash_cooldown = 0.0
 	if sink_splash != null:

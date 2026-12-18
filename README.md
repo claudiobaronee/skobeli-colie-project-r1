@@ -28,11 +28,13 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
 5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
 6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja. Recolher a louça libera a mesa, mas ocupa uma mão até você lavá-la na pia, a tina de água na ponta da cozinha: com `E` o garçom fica lavando por 2 segundos para cada mão com louça (um anel sobre ele mostra quanto falta) e não pode andar enquanto lava. Com as duas mãos cheias, não dá para recolher louça nem retirar pedido.
-7. Depois de dois minutos o salão fecha: não entra mais ninguém e quem está na fila vai para casa (sem contar como perdido). O garçom termina as mesas ocupadas, serve os pratos, recolhe a louça e leva tudo à pia. Quando todas as mesas estão livres e as mãos vazias, o turno termina num cartão com até três estrelas (pela parte dos grupos atendida), caixa, gorjetas, grupos atendidos, clientes perdidos, grupos mandados para casa, mesas limpas e quanto tempo levou para fechar o salão.
+7. Cerveja: no barril, à direita do balcão, `E` enche uma caneca (1,5 s parado, com uma mão livre). As canecas cheias ficam na ponta do balcão perto do barril, até quatro contando as que estão na mão, então dá para deixar o chope pronto nos momentos calmos. Ao anotar o pedido, mais ou menos metade dos grupos pede também uma rodada de cerveja: um balão com a caneca aparece ao lado do balão da mesa. Pegue uma caneca na ponta do balcão (ocupa uma mão) e leve à mesa, antes ou depois da comida: a rodada paga $3 por pessoa e, se o grupo ainda espera a comida, devolve 40% da paciência. Uma caneca que ninguém quer volta para o balcão com `E`. Dar dash com cerveja na mão derrama: a caneca se perde e fica uma poça no chão. A caneca vazia volta junto com a louça.
+8. Sujeira: ao sair, metade dos grupos deixa migalhas no chão perto da mesa, e a cerveja derramada deixa uma poça. Cada mancha perto de uma mesa faz o grupo perder paciência 50% mais rápido e corta 30% da gorjeta; andar na poça deixa o garçom mais lento. Para limpar, pare em cima da mancha e aperte `E`: ele esfrega por 1 segundo (precisa de uma mão livre).
+9. Depois de dois minutos o salão fecha: não entra mais ninguém e quem está na fila vai para casa (sem contar como perdido). O garçom termina as mesas ocupadas, serve os pratos, recolhe a louça, leva tudo à pia e limpa o chão. Quando todas as mesas estão livres, as mãos vazias e o chão limpo, o turno termina num cartão com até três estrelas (pela parte dos grupos atendida), caixa, gorjetas, grupos atendidos, clientes perdidos, grupos mandados para casa, mesas limpas, rodadas de cerveja servidas, manchas limpas do chão e quanto tempo levou para fechar o salão.
 
 ### Interface
 
-A interface usa ícones em vez de texto. No topo ficam o relógio do turno, o caixa, as gorjetas e os grupos atendidos e perdidos; os números dão um pulinho quando mudam. Sobre cada mesa que precisa de algo aparece um balão: o bloquinho quando o grupo quer pedir, o ícone do prato com um anel azul enquanto a cozinha prepara, um ✓ quando o prato está pronto no balcão, uma mão quando ele já está com o atendente e a louça suja depois que o grupo sai. O balão da mesa em que `E` vai agir fica com contorno amarelo. Ao servir, sobem da mesa o valor da conta e a gorjeta. Como a câmera fica atrás do garçom, mesas e grupos fora da tela continuam com o balão, preso na borda do lado em que estão. O código fica em `scripts/ui/`, e os ícones, em `assets/ui_icons/`.
+A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto de cima fica só a dica `Esc` Menu, e as teclas ficam na aba **Controles** do menu; o balão de ação sobre o garçom mostra a tecla atual de interagir. No topo ficam o relógio do turno, o caixa, as gorjetas e os grupos atendidos e perdidos; os números dão um pulinho quando mudam. Sobre cada mesa que precisa de algo aparece um balão: o bloquinho quando o grupo quer pedir, o ícone do prato com um anel azul enquanto a cozinha prepara, um ✓ quando o prato está pronto no balcão, uma mão quando ele já está com o atendente e a louça suja depois que o grupo sai. O balão da mesa em que `E` vai agir fica com contorno amarelo. Ao servir, sobem da mesa o valor da conta e a gorjeta. Como a câmera fica atrás do garçom, mesas e grupos fora da tela continuam com o balão, preso na borda do lado em que estão. O código fica em `scripts/ui/`, e os ícones, em `assets/ui_icons/`.
 
 ### Cardápio
 
@@ -42,6 +44,8 @@ A interface usa ícones em vez de texto. No topo ficam o relógio do turno, o ca
 | Prato executivo | 7 s | $16 |
 | Jantar especial | 11 s | $24 |
 
+| Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
+
 A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio fica em `scripts/dining_room/menu.gd`.
 
 ### Paciência e gorjeta
@@ -50,7 +54,7 @@ A paciência do grupo enche ao sentar e enche de novo ao fazer o pedido, com um 
 
 Ao servir, o grupo paga a conta mais uma gorjeta de até 30% dela, proporcional à paciência que sobrou: servir logo rende a gorjeta cheia, servir no limite não rende nada.
 
-O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações de espera, caminhada, pegar e interagir. Os clientes usam personagens KayKit com animações de sentar, levantar e interagir; a comida e o prato aparecem na mesa. A cozinha é representada por um temporizador, sem minijogo de preparo.
+O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações de espera, caminhada, pegar e interagir. Os clientes usam personagens KayKit com animações de sentar, levantar e interagir; a comida e o prato aparecem na mesa. A cozinha é representada por um temporizador, sem minijogo de preparo; a cerveja é o garçom quem prepara, no barril. As canecas são montadas com formas simples em `scripts/dining_room/beer_mug.gd`, e a sujeira do chão fica em `scripts/dining_room/floor_mess.gd`.
 
 ## Cenário e câmera
 

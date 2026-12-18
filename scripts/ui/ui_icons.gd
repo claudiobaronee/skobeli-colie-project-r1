@@ -18,6 +18,9 @@ const SINK := preload("res://assets/ui_icons/sink.svg")
 const STAR := preload("res://assets/ui_icons/star.svg")
 const RUN := preload("res://assets/ui_icons/run.svg")
 const DASH := preload("res://assets/ui_icons/dash.svg")
+const BEER := preload("res://assets/ui_icons/beer.svg")
+const KEG := preload("res://assets/ui_icons/keg.svg")
+const MOP := preload("res://assets/ui_icons/mop.svg")
 
 ## Cores da interface, iguais às dos ícones.
 const INK := Color("3a2a22")
