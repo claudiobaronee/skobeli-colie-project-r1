@@ -8,9 +8,9 @@ var dishes: Array[Dish] = []
 
 static func create_default() -> Menu:
 	var menu := Menu.new()
-	menu.dishes.append(Dish.new("Hambúrguer", 4.0, 10, "food_burger", 0.22))
-	menu.dishes.append(Dish.new("Prato executivo", 7.0, 16, "food_dinner", 0.2))
-	menu.dishes.append(Dish.new("Jantar especial", 11.0, 24, "food_dinner", 0.26))
+	menu.dishes.append(Dish.new("Hambúrguer", 4.0, 10, "food_burger", 0.22, UiIcons.BURGER))
+	menu.dishes.append(Dish.new("Prato executivo", 7.0, 16, "food_dinner", 0.2, UiIcons.PLATE))
+	menu.dishes.append(Dish.new("Jantar especial", 11.0, 24, "food_dinner", 0.26, UiIcons.SPECIAL))
 	return menu
 
 

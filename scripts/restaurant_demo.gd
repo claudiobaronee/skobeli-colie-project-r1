@@ -42,7 +42,7 @@ var hands: Array[Dictionary] = []
 ## Pratos prontos esperando no balcão, lado a lado, do mais antigo ao mais
 ## novo. Cada um guarda o seu Order no meta "order".
 var counter_foods: Array[Node3D] = []
-var hud_label: Label
+var hud: Hud
 var tables: Array[Table] = []
 ## The entrance is on the side wall near the front; the queue waits outside it.
 const ENTRANCE_Z := ROOM_SIZE / 6.0
@@ -56,9 +56,8 @@ const SIDEWALK_COLOR := Color("b3ada2")
 const CURB_COLOR := Color("85807a")
 ## Where the waiter stands to drop dirty dishes in the sink.
 const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
-## The HUD is a column on the left edge of the screen.
-const HUD_WIDTH := 252.0
-const HUD_MARGIN := 16.0
+## Altura, acima da mesa, da ponta do balão que mostra o que ela precisa.
+const TABLE_BUBBLE_HEIGHT := 2.0
 const CAMERA_SHIFT := 1.0
 ## Os pratos prontos ficam enfileirados no balcão de retirada, centralizados nele.
 const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, 1.08, 14.15)
@@ -82,7 +81,6 @@ var shift_time_left := SHIFT_DURATION
 var spawn_timer := 2.0
 var cash := 0
 var tips := 0
-var last_tip := -1
 var served_groups := 0
 var lost_groups := 0
 var cleaned_tables := 0
@@ -125,7 +123,6 @@ func _process(delta: float) -> void:
 			spawn_timer = 12.0
 
 	lost_groups += guest_queue.update(delta)
-	guest_queue.update_markers(_selected_group())
 	for table in tables:
 		table.update(delta)
 	if not closing and shift_time_left <= 0.0:
@@ -203,8 +200,8 @@ func _physics_process(delta: float) -> void:
 	_keep_player_on_screen(before)
 
 
-## Keeps the waiter inside what the camera shows and out from under the side
-## panel. If a step would take him off screen, he keeps only the part of the
+## Keeps the waiter inside what the camera shows and out from under the top
+## bar of the HUD. If a step would take him off screen, he keeps only the part of the
 ## step that stays on it, so he slides along the edge.
 func _keep_player_on_screen(before: Vector3) -> void:
 	var after := player.global_position
@@ -221,8 +218,8 @@ func _on_screen(spot: Vector3) -> bool:
 	if camera == null:
 		return true
 	var area := get_viewport().get_visible_rect()
-	area.position.x += HUD_MARGIN + HUD_WIDTH
-	area.size.x -= HUD_MARGIN + HUD_WIDTH
+	area.position.y += Hud.TOP_BAR_HEIGHT
+	area.size.y -= Hud.TOP_BAR_HEIGHT
 	area = area.grow(-SCREEN_EDGE_MARGIN)
 	if area.size.x <= 0.0 or area.size.y <= 0.0:
 		return true  # Window too small to judge (e.g. headless runs).
@@ -411,16 +408,8 @@ func _build_tables() -> void:
 			Vector3(0.0, 0.5, 0.0)
 		)
 		table_model.name = "DiningTable_%02d" % (index + 1)
-		var marker := Label3D.new()
-		marker.name = "ServiceStatus"
-		marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		marker.font_size = 48
-		marker.pixel_size = 0.01
-		marker.outline_size = 8
-		marker.position = Vector3(spot.x, 2.15, spot.y)
-		add_child(marker)
 		var capacity := TABLE_CAPACITIES[index]
-		var table := Table.new(index, spot, capacity, marker)
+		var table := Table.new(index, spot, capacity)
 		table.group_gave_up.connect(_on_table_group_gave_up)
 		table.order_ready.connect(_on_table_order_ready)
 		tables.append(table)
@@ -571,74 +560,104 @@ func _build_camera() -> void:
 
 
 func _build_hud() -> void:
-	var canvas := CanvasLayer.new()
-	add_child(canvas)
-
-	# A column on the left edge, the side opposite the queue, so it never
-	# covers the queue, the counter or the sink.
-	var panel := PanelContainer.new()
-	panel.anchor_left = 0.0
-	panel.anchor_right = 0.0
-	panel.anchor_top = 0.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = HUD_MARGIN
-	panel.offset_right = HUD_MARGIN + HUD_WIDTH
-	panel.offset_top = HUD_MARGIN
-	panel.offset_bottom = -HUD_MARGIN
-	panel.add_theme_stylebox_override("panel", _hud_panel_style())
-	canvas.add_child(panel)
-
-	hud_label = Label.new()
-	hud_label.add_theme_color_override("font_color", Color("fff8e9"))
-	hud_label.add_theme_font_size_override("font_size", 20)
-	hud_label.add_theme_constant_override("line_spacing", 5)
-	hud_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud_label.size_flags_vertical = Control.SIZE_FILL
-	hud_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	panel.add_child(hud_label)
+	hud = Hud.new()
+	hud.name = "Hud"
+	add_child(hud)
 
 
 func _update_hud() -> void:
-	if hud_label == null:
+	if hud == null:
 		return
 	if shift_finished:
-		hud_label.text = "TURNO ENCERRADO\n\nCaixa: $%d\nGorjetas: $%d\nGrupos atendidos: %d\nClientes perdidos: %d\nMandados para casa no fechamento: %d\nMesas limpas: %d\nTempo para fechar o salão: %ds\n\nR — começar outro turno" % [cash, tips, served_groups, lost_groups, sent_home_groups, cleaned_tables, roundi(closing_time)]
+		hud.show_summary({
+			"cash": cash,
+			"tips": tips,
+			"served": served_groups,
+			"lost": lost_groups,
+			"sent_home": sent_home_groups,
+			"cleaned": cleaned_tables,
+			"closing_time": closing_time,
+		})
 		return
-
-	var total_seconds := int(ceil(shift_time_left))
-	var minutes := total_seconds / 60
-	var seconds := total_seconds % 60
-	var order_text := _hands_text()
+	hud.update_stats(shift_time_left, shift_time_left / SHIFT_DURATION, closing, closing_time, cash, tips, served_groups, lost_groups)
+	hud.update_hands(_hand_icons())
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or player == null:
+		return
 	var action := _get_available_action()
-	var prompt := "WASD mover\nE interagir\nQ ou 1-%d escolher grupo da fila" % MAX_QUEUE_SIZE
-	if not action.is_empty():
-		prompt = String(action["message"])
-	elif closing:
-		prompt = "Sirva, recolha a louça e leve tudo à pia para encerrar"
-	elif not guest_queue.is_empty() and _next_seatable_group() == null:
-		prompt = "Nenhuma mesa livre comporta a fila — limpe ou libere uma mesa"
-	var tip_text := "Gorjetas: $%d" % tips
-	if last_tip >= 0:
-		tip_text += " (última +$%d)" % last_tip
-	var header := "TURNO DE TESTE  %02d:%02d" % [minutes, seconds]
-	if closing:
-		header = "FECHANDO O SALÃO  +%ds\nSem novos clientes: termine as mesas" % roundi(closing_time)
-	hud_label.text = "%s\n\nCaixa: $%d\n%s\nAtendidos: %d  ·  Perdidos: %d\n\n%s\n\n%s\n\n%s\n\n%s" % [header, cash, tip_text, served_groups, lost_groups, order_text, _queue_text(), _menu_text(), prompt]
+	_update_table_bubbles(camera, action.get("mesa"))
+	_update_queue_bubbles(camera)
+	var head := camera.unproject_position(player.global_position + Vector3(0.0, WAITER_HEIGHT + 0.3, 0.0))
+	hud.show_action(head, action.get("icon"), action.get("kind") == "blocked")
 
 
-## O que cada mão carrega, por exemplo "Mão direita: Hambúrguer (mesa 2)  |  Mão esquerda: livre".
-func _hands_text() -> String:
-	var parts := PackedStringArray()
-	for index in range(hands.size()):
-		var order: Order = hands[index]["order"]
-		var label := "Mão direita" if index == 0 else "Mão esquerda"
-		var content := "livre"
+## O ícone do que cada mão carrega (o prato ou a louça suja), ou null se ela está livre.
+func _hand_icons() -> Array:
+	var icons := []
+	for hand in hands:
+		var order: Order = hand["order"]
 		if order != null:
-			content = "%s (mesa %d)" % [order.dish.name, order.table_number]
-		elif hands[index]["dishes"]:
-			content = "louça suja"
-		parts.append("%s: %s" % [label, content])
-	return "\n".join(parts)
+			icons.append(order.dish.icon)
+		elif hand["dishes"]:
+			icons.append(UiIcons.DIRTY)
+		else:
+			icons.append(null)
+	return icons
+
+
+## Um balão sobre cada mesa que precisa de algo; target é a mesa da ação
+## que E faria agora, e o balão dela ganha contorno.
+func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
+	for table in tables:
+		var key := "table_%d" % table.number()
+		var icon: Texture2D = null
+		var badge: Texture2D = null
+		var progress := -1.0
+		var patience := -1.0
+		match table.state:
+			Table.State.WAITING_TO_ORDER:
+				icon = UiIcons.NOTEPAD
+			Table.State.WAITING_FOR_FOOD:
+				icon = table.order.dish.icon
+				match table.order.state:
+					Order.State.PREPARING:
+						progress = 1.0 - table.order.prep_time_left / table.order.dish.prep_time
+					Order.State.READY:
+						badge = UiIcons.CHECK
+					Order.State.IN_HAND:
+						badge = UiIcons.HAND
+			Table.State.DIRTY:
+				icon = UiIcons.DIRTY
+		if icon == null:
+			hud.hide_bubble(key)
+			continue
+		if table.group != null and table.state in [Table.State.WAITING_TO_ORDER, Table.State.WAITING_FOR_FOOD]:
+			patience = table.group.patience_fraction()
+		var bubble := hud.bubble(key)
+		bubble.highlighted = target == table
+		bubble.show_state(icon, badge, progress, patience)
+		bubble.visible = true
+		bubble.place_at(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)))
+
+
+## Sobre cada grupo da fila: um bonequinho por pessoa, a posição, a
+## paciência e um X quando nenhuma mesa livre comporta o grupo. O grupo que E
+## vai acomodar fica destacado.
+func _update_queue_bubbles(camera: Camera3D) -> void:
+	var keep: Array[String] = []
+	var selected := _selected_group()
+	for group in guest_queue.groups():
+		var point: Variant = group.marker_position()
+		if point == null:
+			continue
+		var key := "group_%d" % group.id
+		keep.append(key)
+		var badge: Texture2D = UiIcons.LOST if _find_table_for(group) == null else null
+		var bubble := hud.bubble(key)
+		bubble.show_group(group.size, guest_queue.position_of(group), group.patience_fraction(), group == selected, badge)
+		bubble.visible = true
+		bubble.place_at(camera.unproject_position(point))
+	hud.prune_bubbles("group_", keep)
 
 
 func _free_hand() -> int:
@@ -665,34 +684,6 @@ func _hand_holding(order: Order) -> int:
 	return -1
 
 
-## Cada grupo da fila com posição, tamanho, perfil e segundos de paciência;
-## o grupo escolhido para sentar aparece entre » «.
-func _queue_text() -> String:
-	if guest_queue.is_empty():
-		return "Fila 0/%d: vazia" % MAX_QUEUE_SIZE
-	var selected := _selected_group()
-	var items := PackedStringArray()
-	for group in guest_queue.groups():
-		var item := "%d) %d %s, %s, %ds" % [
-			guest_queue.position_of(group),
-			group.size,
-			"pessoa" if group.size == 1 else "pessoas",
-			group.profile.to_lower(),
-			ceili(maxf(group.patience, 0.0)),
-		]
-		if _find_table_for(group) == null:
-			item += " (sem mesa)"
-		items.append(("» %s «" % item) if group == selected else item)
-	return "Fila %d/%d:\n%s" % [guest_queue.size(), MAX_QUEUE_SIZE, "\n".join(items)]
-
-
-func _menu_text() -> String:
-	var items := PackedStringArray()
-	for dish in menu.dishes:
-		items.append("%s %ds $%d" % [dish.name, roundi(dish.prep_time), dish.price])
-	return "Cardápio (por pessoa):\n" + "\n".join(items)
-
-
 func _get_available_action() -> Dictionary:
 	if shift_finished or player == null:
 		return {}
@@ -704,18 +695,18 @@ func _get_available_action() -> Dictionary:
 		var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
 		if queue_distance < best_distance:
 			best_distance = queue_distance
-			var slot := guest_queue.position_of(selected_group)
 			var target_table := _find_table_for(selected_group)
 			if target_table != null:
-				best_action = {"kind": "seat", "grupo": selected_group, "message": "E — acomodar o grupo %d (%d) na mesa %d  |  Q troca de grupo" % [slot, selected_group.size, target_table.number()]}
+				best_action = {"kind": "seat", "grupo": selected_group, "icon": UiIcons.PERSON}
 			else:
-				best_action = {"kind": "blocked", "message": "O grupo %d (%d) não cabe em nenhuma mesa livre  |  Q troca de grupo" % [slot, selected_group.size]}
+				# O grupo escolhido não cabe em nenhuma mesa livre: Q troca de grupo.
+				best_action = {"kind": "blocked", "icon": UiIcons.PERSON}
 
 	if _hands_with_dishes() > 0:
 		var sink_distance := _distance_to(SINK_SPOT)
 		if sink_distance < best_distance:
 			best_distance = sink_distance
-			best_action = {"kind": "sink", "message": "E — deixar a louça na pia"}
+			best_action = {"kind": "sink", "icon": UiIcons.SINK}
 
 	if _free_hand() >= 0:
 		var ready_table := _find_ready_table()
@@ -723,27 +714,28 @@ func _get_available_action() -> Dictionary:
 			var counter_distance := _distance_to(Vector3(ROOM_SIZE * 0.5, 0.0, 12.6))
 			if counter_distance < best_distance:
 				best_distance = counter_distance
-				best_action = {"kind": "pickup", "mesa": ready_table, "message": "E — retirar %s da mesa %d" % [ready_table.order.dish.name, ready_table.number()]}
+				best_action = {"kind": "pickup", "mesa": ready_table, "icon": ready_table.order.dish.icon}
 
 	for table in tables:
-		var message := ""
+		var icon: Texture2D = null
 		match table.state:
 			Table.State.WAITING_TO_ORDER:
-				message = "E — anotar pedido da mesa %d" % table.number()
+				icon = UiIcons.NOTEPAD
 			Table.State.WAITING_FOR_FOOD:
 				if _hand_holding(table.order) >= 0:
-					message = "E — servir %s à mesa %d" % [table.order.dish.name, table.number()]
+					icon = table.order.dish.icon
 			Table.State.DIRTY:
-				message = "E — recolher a louça da mesa %d" % table.number()
-		if message.is_empty():
+				icon = UiIcons.DIRTY
+		if icon == null:
 			continue
 		var table_distance := _distance_to(table.position_3d())
 		if table_distance < best_distance:
 			best_distance = table_distance
 			if table.state == Table.State.DIRTY and _free_hand() < 0:
-				best_action = {"kind": "blocked", "message": "Mãos cheias — entregue um pedido ou deixe a louça na pia para limpar a mesa %d" % table.number()}
+				# Mãos cheias: entregue um pedido ou deixe a louça na pia antes.
+				best_action = {"kind": "blocked", "mesa": table, "icon": UiIcons.DIRTY}
 			else:
-				best_action = {"kind": "table", "mesa": table, "message": message}
+				best_action = {"kind": "table", "mesa": table, "icon": icon}
 	return best_action
 
 
@@ -838,8 +830,10 @@ func _interact_with_table(table: Table) -> void:
 			var tip := table.serve(meal)
 			cash += bill + tip
 			tips += tip
-			last_tip = tip
 			served_groups += 1
+			var camera := get_viewport().get_camera_3d()
+			if hud != null and camera != null:
+				hud.pop_money(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)), bill, tip)
 		Table.State.DIRTY:
 			var hand := _free_hand()
 			if hand < 0:
@@ -1064,7 +1058,6 @@ func _restart_shift() -> void:
 	spawn_timer = 2.0
 	cash = 0
 	tips = 0
-	last_tip = -1
 	served_groups = 0
 	lost_groups = 0
 	cleaned_tables = 0
@@ -1076,20 +1069,8 @@ func _restart_shift() -> void:
 	player.position = Vector3(ROOM_SIZE * 0.5, 0.0, 1.9)
 	player.velocity = Vector3.ZERO
 	_set_waiter_animation("idle")
-
-
-func _hud_panel_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.18, 0.2, 0.86)
-	style.corner_radius_top_left = 12
-	style.corner_radius_top_right = 12
-	style.corner_radius_bottom_left = 12
-	style.corner_radius_bottom_right = 12
-	style.content_margin_left = 16.0
-	style.content_margin_right = 16.0
-	style.content_margin_top = 12.0
-	style.content_margin_bottom = 12.0
-	return style
+	if hud != null:
+		hud.hide_summary()
 
 
 func _make_static_model(
