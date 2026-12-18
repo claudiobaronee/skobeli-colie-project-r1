@@ -39,11 +39,11 @@ var waiter_action_lock := 0.0
 ## {"attachment": BoneAttachment3D or null, "pedido": Pedido or null,
 ##  "louca": bool, "food": Node3D or null (what the hand shows)}.
 var hands: Array[Dictionary] = []
-## Ready dishes waiting on the counter, side by side, oldest first. Each one
-## carries its Pedido in the "pedido" meta.
+## Pratos prontos esperando no balcão, lado a lado, do mais antigo ao mais
+## novo. Cada um guarda o seu Order no meta "order".
 var counter_foods: Array[Node3D] = []
 var hud_label: Label
-var mesas: Array[Mesa] = []
+var tables: Array[Table] = []
 ## The entrance is on the side wall near the front; the queue waits outside it.
 const ENTRANCE_Z := ROOM_SIZE / 6.0
 ## Outside the building: a sidewalk all around and a street beyond it.
@@ -60,15 +60,15 @@ const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 const HUD_WIDTH := 252.0
 const HUD_MARGIN := 16.0
 const CAMERA_SHIFT := 1.0
-## Ready dishes line up along the pickup counter, centered on it.
+## Os pratos prontos ficam enfileirados no balcão de retirada, centralizados nele.
 const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, 1.08, 14.15)
 const COUNTER_FOOD_SPACING := 0.85
 ## How far from the screen edges the waiter must stay, in pixels.
 const SCREEN_EDGE_MARGIN := 24.0
 ## Roughly how tall the waiter is, so his head stays on screen too.
 const WAITER_HEIGHT := 1.4
-var fila := Fila.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z))
-var cardapio := Cardapio.padrao()
+var guest_queue := GuestQueue.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z))
+var menu := Menu.create_default()
 var customer_animations: Dictionary = {}
 var customer_character_paths: Array[String] = [
 	CUSTOMER_CHARACTER_DIR + "Barbarian.glb",
@@ -124,10 +124,10 @@ func _process(delta: float) -> void:
 			_spawn_waiting_group()
 			spawn_timer = 12.0
 
-	lost_groups += fila.atualizar(delta)
-	fila.atualizar_marcadores(_selected_group())
-	for mesa in mesas:
-		mesa.atualizar(delta)
+	lost_groups += guest_queue.update(delta)
+	guest_queue.update_markers(_selected_group())
+	for table in tables:
+		table.update(delta)
 	if not closing and shift_time_left <= 0.0:
 		_start_closing()
 	if closing and _service_done():
@@ -140,17 +140,17 @@ func _process(delta: float) -> void:
 func _start_closing() -> void:
 	closing = true
 	closing_time = 0.0
-	sent_home_groups = fila.tamanho()
-	fila.esvaziar()
+	sent_home_groups = guest_queue.size()
+	guest_queue.clear()
 
 
 ## The service is over when every table is free and the waiter's hands are empty.
 func _service_done() -> bool:
-	for mesa in mesas:
-		if mesa.estado != Mesa.Estado.LIVRE:
+	for table in tables:
+		if table.state != Table.State.FREE:
 			return false
 	for hand in hands:
-		if hand["pedido"] != null or hand["louca"]:
+		if hand["order"] != null or hand["dishes"]:
 			return false
 	return true
 
@@ -162,13 +162,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key_event.is_action_pressed("interact"):
 		_perform_interaction()
 	elif key_event.is_action_pressed("select_next_group") and not shift_finished:
-		fila.selecionar_seguinte(_selected_group())
+		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
 		_restart_shift()
 	else:
 		for slot in range(1, MAX_QUEUE_SIZE + 1):
 			if key_event.is_action_pressed("select_group_%d" % slot) and not shift_finished:
-				fila.selecionar_posicao(slot)
+				guest_queue.select_position(slot)
 				return
 
 
@@ -402,7 +402,7 @@ func _build_tables() -> void:
 		var table_name := "table_round_A_small"
 		if index == 0 or index == 5:
 			table_name = "table_round_A_small_decorated"
-		var table := _make_static_model(
+		var table_model := _make_static_model(
 			table_name,
 			Vector3(spot.x, 0.0, spot.y),
 			0.0,
@@ -410,7 +410,7 @@ func _build_tables() -> void:
 			Vector3(1.45, 1.0, 1.45),
 			Vector3(0.0, 0.5, 0.0)
 		)
-		table.name = "DiningTable_%02d" % (index + 1)
+		table_model.name = "DiningTable_%02d" % (index + 1)
 		var marker := Label3D.new()
 		marker.name = "ServiceStatus"
 		marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -420,10 +420,10 @@ func _build_tables() -> void:
 		marker.position = Vector3(spot.x, 2.15, spot.y)
 		add_child(marker)
 		var capacity := TABLE_CAPACITIES[index]
-		var mesa := Mesa.new(index, spot, capacity, marker)
-		mesa.grupo_desistiu.connect(_on_mesa_grupo_desistiu)
-		mesa.pedido_ficou_pronto.connect(_on_mesa_pedido_ficou_pronto)
-		mesas.append(mesa)
+		var table := Table.new(index, spot, capacity, marker)
+		table.group_gave_up.connect(_on_table_group_gave_up)
+		table.order_ready.connect(_on_table_order_ready)
+		tables.append(table)
 
 		_add_chair(Vector3(spot.x, 0.0, spot.y - 1.05), 0.0, index)
 		_add_chair(Vector3(spot.x, 0.0, spot.y + 1.05), PI, index + 1)
@@ -522,7 +522,7 @@ func _build_player() -> void:
 			skeleton.add_child(attachment)
 		else:
 			push_warning("Waiter hand bone not found: %s; food will float in front of the waiter." % bone_name)
-		hands.append({"attachment": attachment, "pedido": null, "louca": false, "food": null})
+		hands.append({"attachment": attachment, "order": null, "dishes": false, "food": null})
 	waiter_animation_player = AnimationPlayer.new()
 	waiter_animation_player.name = "WaiterAnimationPlayer"
 	waiter_animation_player.root_node = NodePath("..")
@@ -615,7 +615,7 @@ func _update_hud() -> void:
 		prompt = String(action["message"])
 	elif closing:
 		prompt = "Sirva, recolha a louça e leve tudo à pia para encerrar"
-	elif not fila.esta_vazia() and _next_seatable_group() == null:
+	elif not guest_queue.is_empty() and _next_seatable_group() == null:
 		prompt = "Nenhuma mesa livre comporta a fila — limpe ou libere uma mesa"
 	var tip_text := "Gorjetas: $%d" % tips
 	if last_tip >= 0:
@@ -630,12 +630,12 @@ func _update_hud() -> void:
 func _hands_text() -> String:
 	var parts := PackedStringArray()
 	for index in range(hands.size()):
-		var pedido: Pedido = hands[index]["pedido"]
+		var order: Order = hands[index]["order"]
 		var label := "Mão direita" if index == 0 else "Mão esquerda"
 		var content := "livre"
-		if pedido != null:
-			content = "%s (mesa %d)" % [pedido.prato.nome, pedido.numero_mesa]
-		elif hands[index]["louca"]:
+		if order != null:
+			content = "%s (mesa %d)" % [order.dish.name, order.table_number]
+		elif hands[index]["dishes"]:
 			content = "louça suja"
 		parts.append("%s: %s" % [label, content])
 	return "\n".join(parts)
@@ -643,7 +643,7 @@ func _hands_text() -> String:
 
 func _free_hand() -> int:
 	for index in range(hands.size()):
-		if hands[index]["pedido"] == null and not hands[index]["louca"]:
+		if hands[index]["order"] == null and not hands[index]["dishes"]:
 			return index
 	return -1
 
@@ -651,16 +651,16 @@ func _free_hand() -> int:
 func _hands_with_dishes() -> int:
 	var count := 0
 	for hand in hands:
-		if hand["louca"]:
+		if hand["dishes"]:
 			count += 1
 	return count
 
 
-func _hand_holding(pedido: Pedido) -> int:
-	if pedido == null:
+func _hand_holding(order: Order) -> int:
+	if order == null:
 		return -1
 	for index in range(hands.size()):
-		if hands[index]["pedido"] == pedido:
+		if hands[index]["order"] == order:
 			return index
 	return -1
 
@@ -668,28 +668,28 @@ func _hand_holding(pedido: Pedido) -> int:
 ## Cada grupo da fila com posição, tamanho, perfil e segundos de paciência;
 ## o grupo escolhido para sentar aparece entre » «.
 func _queue_text() -> String:
-	if fila.esta_vazia():
+	if guest_queue.is_empty():
 		return "Fila 0/%d: vazia" % MAX_QUEUE_SIZE
 	var selected := _selected_group()
 	var items := PackedStringArray()
-	for grupo in fila.grupos():
+	for group in guest_queue.groups():
 		var item := "%d) %d %s, %s, %ds" % [
-			fila.posicao_de(grupo),
-			grupo.tamanho,
-			"pessoa" if grupo.tamanho == 1 else "pessoas",
-			grupo.perfil.to_lower(),
-			ceili(maxf(grupo.paciencia, 0.0)),
+			guest_queue.position_of(group),
+			group.size,
+			"pessoa" if group.size == 1 else "pessoas",
+			group.profile.to_lower(),
+			ceili(maxf(group.patience, 0.0)),
 		]
-		if _find_table_for(grupo) == null:
+		if _find_table_for(group) == null:
 			item += " (sem mesa)"
-		items.append(("» %s «" % item) if grupo == selected else item)
-	return "Fila %d/%d:\n%s" % [fila.tamanho(), MAX_QUEUE_SIZE, "\n".join(items)]
+		items.append(("» %s «" % item) if group == selected else item)
+	return "Fila %d/%d:\n%s" % [guest_queue.size(), MAX_QUEUE_SIZE, "\n".join(items)]
 
 
 func _menu_text() -> String:
 	var items := PackedStringArray()
-	for prato in cardapio.pratos:
-		items.append("%s %ds $%d" % [prato.nome, roundi(prato.tempo_de_preparo), prato.preco])
+	for dish in menu.dishes:
+		items.append("%s %ds $%d" % [dish.name, roundi(dish.prep_time), dish.price])
 	return "Cardápio (por pessoa):\n" + "\n".join(items)
 
 
@@ -704,12 +704,12 @@ func _get_available_action() -> Dictionary:
 		var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
 		if queue_distance < best_distance:
 			best_distance = queue_distance
-			var slot := fila.posicao_de(selected_group)
+			var slot := guest_queue.position_of(selected_group)
 			var target_table := _find_table_for(selected_group)
 			if target_table != null:
-				best_action = {"kind": "seat", "grupo": selected_group, "message": "E — acomodar o grupo %d (%d) na mesa %d  |  Q troca de grupo" % [slot, selected_group.tamanho, target_table.numero()]}
+				best_action = {"kind": "seat", "grupo": selected_group, "message": "E — acomodar o grupo %d (%d) na mesa %d  |  Q troca de grupo" % [slot, selected_group.size, target_table.number()]}
 			else:
-				best_action = {"kind": "blocked", "message": "O grupo %d (%d) não cabe em nenhuma mesa livre  |  Q troca de grupo" % [slot, selected_group.tamanho]}
+				best_action = {"kind": "blocked", "message": "O grupo %d (%d) não cabe em nenhuma mesa livre  |  Q troca de grupo" % [slot, selected_group.size]}
 
 	if _hands_with_dishes() > 0:
 		var sink_distance := _distance_to(SINK_SPOT)
@@ -723,27 +723,27 @@ func _get_available_action() -> Dictionary:
 			var counter_distance := _distance_to(Vector3(ROOM_SIZE * 0.5, 0.0, 12.6))
 			if counter_distance < best_distance:
 				best_distance = counter_distance
-				best_action = {"kind": "pickup", "mesa": ready_table, "message": "E — retirar %s da mesa %d" % [ready_table.pedido.prato.nome, ready_table.numero()]}
+				best_action = {"kind": "pickup", "mesa": ready_table, "message": "E — retirar %s da mesa %d" % [ready_table.order.dish.name, ready_table.number()]}
 
-	for mesa in mesas:
+	for table in tables:
 		var message := ""
-		match mesa.estado:
-			Mesa.Estado.AGUARDANDO_PEDIDO:
-				message = "E — anotar pedido da mesa %d" % mesa.numero()
-			Mesa.Estado.AGUARDANDO_COMIDA:
-				if _hand_holding(mesa.pedido) >= 0:
-					message = "E — servir %s à mesa %d" % [mesa.pedido.prato.nome, mesa.numero()]
-			Mesa.Estado.SUJA:
-				message = "E — recolher a louça da mesa %d" % mesa.numero()
+		match table.state:
+			Table.State.WAITING_TO_ORDER:
+				message = "E — anotar pedido da mesa %d" % table.number()
+			Table.State.WAITING_FOR_FOOD:
+				if _hand_holding(table.order) >= 0:
+					message = "E — servir %s à mesa %d" % [table.order.dish.name, table.number()]
+			Table.State.DIRTY:
+				message = "E — recolher a louça da mesa %d" % table.number()
 		if message.is_empty():
 			continue
-		var table_distance := _distance_to(mesa.posicao_3d())
+		var table_distance := _distance_to(table.position_3d())
 		if table_distance < best_distance:
 			best_distance = table_distance
-			if mesa.estado == Mesa.Estado.SUJA and _free_hand() < 0:
-				best_action = {"kind": "blocked", "message": "Mãos cheias — entregue um pedido ou deixe a louça na pia para limpar a mesa %d" % mesa.numero()}
+			if table.state == Table.State.DIRTY and _free_hand() < 0:
+				best_action = {"kind": "blocked", "message": "Mãos cheias — entregue um pedido ou deixe a louça na pia para limpar a mesa %d" % table.number()}
 			else:
-				best_action = {"kind": "table", "mesa": mesa, "message": message}
+				best_action = {"kind": "table", "mesa": table, "message": message}
 	return best_action
 
 
@@ -752,34 +752,34 @@ func _distance_to(point: Vector3) -> float:
 
 
 ## A menor mesa livre em que o grupo cabe, para guardar as grandes para grupos grandes.
-func _find_table_for(grupo: GrupoDeClientes) -> Mesa:
-	var best: Mesa = null
-	for mesa in mesas:
-		if mesa.cabe(grupo) and (best == null or mesa.capacidade < best.capacidade):
-			best = mesa
+func _find_table_for(group: GuestGroup) -> Table:
+	var best: Table = null
+	for table in tables:
+		if table.fits(group) and (best == null or table.capacity < best.capacity):
+			best = table
 	return best
 
 
 ## O primeiro grupo da fila que cabe numa mesa livre.
-func _next_seatable_group() -> GrupoDeClientes:
-	return fila.primeiro_que(func(grupo: GrupoDeClientes) -> bool: return _find_table_for(grupo) != null)
+func _next_seatable_group() -> GuestGroup:
+	return guest_queue.first_that(func(group: GuestGroup) -> bool: return _find_table_for(group) != null)
 
 
 ## O grupo que E vai acomodar: o que o jogador escolheu ou, se ele não
 ## escolheu nenhum, o primeiro que cabe numa mesa livre (ou o primeiro da fila).
-func _selected_group() -> GrupoDeClientes:
-	if fila.selecionado != null:
-		return fila.selecionado
+func _selected_group() -> GuestGroup:
+	if guest_queue.selected != null:
+		return guest_queue.selected
 	var seatable := _next_seatable_group()
 	if seatable != null:
 		return seatable
-	return fila.primeiro_que(func(_grupo: GrupoDeClientes) -> bool: return true)
+	return guest_queue.first_that(func(_group: GuestGroup) -> bool: return true)
 
 
-func _find_ready_table() -> Mesa:
-	for mesa in mesas:
-		if mesa.tem_pedido_pronto():
-			return mesa
+func _find_ready_table() -> Table:
+	for table in tables:
+		if table.has_ready_order():
+			return table
 	return null
 
 
@@ -798,58 +798,58 @@ func _perform_interaction() -> void:
 			_interact_with_table(action["mesa"])
 
 
-func _seat_group(grupo: GrupoDeClientes) -> void:
-	if grupo == null or fila.posicao_de(grupo) == 0:
+func _seat_group(group: GuestGroup) -> void:
+	if group == null or guest_queue.position_of(group) == 0:
 		return
-	var mesa := _find_table_for(grupo)
-	if mesa == null:
+	var table := _find_table_for(group)
+	if table == null:
 		return
-	fila.chamar(grupo)
-	grupo.sentar(self, mesa.posicao_3d())
-	mesa.acomodar(grupo)
+	guest_queue.admit(group)
+	group.sit_at(self, table.position_3d())
+	table.seat(group)
 
 
-func _pick_up_order(mesa: Mesa) -> void:
+func _pick_up_order(table: Table) -> void:
 	var hand := _free_hand()
-	if mesa == null or hand < 0:
+	if table == null or hand < 0:
 		return
-	if not mesa.tem_pedido_pronto():
+	if not table.has_ready_order():
 		return
-	hands[hand]["pedido"] = mesa.pedido
+	hands[hand]["order"] = table.order
 	_play_waiter_action("pick_up")
-	_move_counter_food_to_hand(hand, mesa.pedido)
-	mesa.retirar_pedido()
+	_move_counter_food_to_hand(hand, table.order)
+	table.pick_up_order()
 	_refresh_counter_food()
 
 
-func _interact_with_table(mesa: Mesa) -> void:
-	match mesa.estado:
-		Mesa.Estado.AGUARDANDO_PEDIDO:
-			mesa.anotar_pedido(cardapio.escolher_para(mesa.grupo.perfil))
-		Mesa.Estado.AGUARDANDO_COMIDA:
-			var hand := _hand_holding(mesa.pedido)
+func _interact_with_table(table: Table) -> void:
+	match table.state:
+		Table.State.WAITING_TO_ORDER:
+			table.take_order(menu.choose_for(table.group.profile))
+		Table.State.WAITING_FOR_FOOD:
+			var hand := _hand_holding(table.order)
 			if hand < 0:
 				return
-			var prato := mesa.pedido.prato
-			var bill := mesa.pedido.valor()
-			var meal := _create_table_meal(mesa.posicao)
+			var dish := table.order.dish
+			var bill := table.order.total_price()
+			var meal := _create_table_meal(table.position)
 			_play_waiter_action("interact")
-			_deliver_held_food(hand, meal, mesa.posicao, prato)
-			var tip := mesa.servir(meal)
+			_deliver_held_food(hand, meal, table.position, dish)
+			var tip := table.serve(meal)
 			cash += bill + tip
 			tips += tip
 			last_tip = tip
 			served_groups += 1
-		Mesa.Estado.SUJA:
+		Table.State.DIRTY:
 			var hand := _free_hand()
 			if hand < 0:
 				return
 			# The dirty plate leaves the table in the waiter's free hand.
-			var dishes := mesa.refeicao_visual
-			mesa.refeicao_visual = null
-			mesa.limpar()
+			var dishes := table.meal_visual
+			table.meal_visual = null
+			table.clear()
 			cleaned_tables += 1
-			hands[hand]["louca"] = true
+			hands[hand]["dishes"] = true
 			_play_waiter_action("pick_up")
 			if dishes != null and is_instance_valid(dishes):
 				# The plate sits at table height inside the meal; bring it down to the hand.
@@ -859,16 +859,16 @@ func _interact_with_table(mesa: Mesa) -> void:
 				_put_in_hand(hand, dishes, DISHES_IN_HAND_SCALE)
 
 
-func _on_mesa_grupo_desistiu(mesa: Mesa) -> void:
+func _on_table_group_gave_up(table: Table) -> void:
 	lost_groups += 1
 	# Quem desiste esperando a comida deixa o pedido para trás.
-	var hand := _hand_holding(mesa.pedido)
+	var hand := _hand_holding(table.order)
 	if hand >= 0:
 		_empty_hand(hand)
 	_refresh_counter_food()
 
 
-func _on_mesa_pedido_ficou_pronto(_mesa: Mesa) -> void:
+func _on_table_order_ready(_table: Table) -> void:
 	_refresh_counter_food()
 
 
@@ -888,24 +888,24 @@ func _empty_hand(hand: int) -> void:
 	if food != null and is_instance_valid(food):
 		food.queue_free()
 	hands[hand]["food"] = null
-	hands[hand]["pedido"] = null
-	hands[hand]["louca"] = false
+	hands[hand]["order"] = null
+	hands[hand]["dishes"] = false
 
 
 func _drop_dishes_in_sink() -> void:
 	for hand in range(hands.size()):
-		if hands[hand]["louca"]:
+		if hands[hand]["dishes"]:
 			_empty_hand(hand)
 	_play_waiter_action("interact")
 
 
-func _deliver_held_food(hand: int, meal: Node3D, spot: Vector2, prato: Prato) -> void:
-	var food_scale := Vector3.ONE * prato.escala_modelo * FOOD_DISPLAY_SCALE
+func _deliver_held_food(hand: int, meal: Node3D, spot: Vector2, dish: Dish) -> void:
+	var food_scale := Vector3.ONE * dish.model_scale * FOOD_DISPLAY_SCALE
 	var delivered_food: Node3D = hands[hand]["food"]
 	hands[hand]["food"] = null
-	hands[hand]["pedido"] = null
+	hands[hand]["order"] = null
 	if delivered_food == null or not is_instance_valid(delivered_food):
-		_add_model(meal, prato.modelo, Vector3(0.0, 1.10, 0.0), food_scale)
+		_add_model(meal, dish.model, Vector3(0.0, 1.10, 0.0), food_scale)
 		return
 	delivered_food.reparent(self, true)
 	var tween := create_tween().set_parallel(true)
@@ -925,43 +925,43 @@ func _deliver_held_food(hand: int, meal: Node3D, spot: Vector2, prato: Prato) ->
 ## Mostra no balcão um prato para cada pedido pronto, lado a lado, na ordem
 ## em que ficaram prontos.
 func _refresh_counter_food() -> void:
-	var ready_pedidos: Array[Pedido] = []
-	for mesa in mesas:
-		if mesa.tem_pedido_pronto():
-			ready_pedidos.append(mesa.pedido)
+	var ready_orders: Array[Order] = []
+	for table in tables:
+		if table.has_ready_order():
+			ready_orders.append(table.order)
 	var kept: Array[Node3D] = []
 	for food in counter_foods:
 		if not is_instance_valid(food):
 			continue
-		var pedido: Pedido = food.get_meta("pedido")
-		if ready_pedidos.has(pedido):
+		var order: Order = food.get_meta("order")
+		if ready_orders.has(order):
 			kept.append(food)
-			ready_pedidos.erase(pedido)
+			ready_orders.erase(order)
 		else:
 			food.queue_free()
 	counter_foods = kept
-	for pedido in ready_pedidos:
+	for order in ready_orders:
 		var food := _add_model(
 			self,
-			pedido.prato.modelo,
-			_counter_food_position(counter_foods.size(), counter_foods.size() + ready_pedidos.size()),
-			Vector3.ONE * pedido.prato.escala_modelo * FOOD_DISPLAY_SCALE,
+			order.dish.model,
+			_counter_food_position(counter_foods.size(), counter_foods.size() + ready_orders.size()),
+			Vector3.ONE * order.dish.model_scale * FOOD_DISPLAY_SCALE,
 			0.0
 		)
-		food.set_meta("pedido", pedido)
+		food.set_meta("order", order)
 		counter_foods.append(food)
 	_lay_out_counter_food()
 
 
-## Where slot `index` of `count` dishes sits. The first dish goes on the
-## screen's left, which is world +X for this camera.
+## Onde fica a vaga `index` de `count` pratos. O primeiro prato fica à
+## esquerda da tela, que é o +X do mundo para esta câmera.
 func _counter_food_position(index: int, count: int) -> Vector3:
 	var offset := (float(count - 1) * 0.5 - float(index)) * COUNTER_FOOD_SPACING
 	return COUNTER_FOOD_CENTER + Vector3(offset, 0.0, 0.0)
 
 
-## Slides the dishes on the counter into their slots, so a gap closes up
-## when one is picked up.
+## Desliza os pratos do balcão para as suas vagas, fechando o espaço
+## quando um deles é retirado.
 func _lay_out_counter_food() -> void:
 	for index in range(counter_foods.size()):
 		var food := counter_foods[index]
@@ -971,10 +971,10 @@ func _lay_out_counter_food() -> void:
 		create_tween().tween_property(food, "position", target, 0.25)
 
 
-func _move_counter_food_to_hand(hand: int, pedido: Pedido) -> void:
+func _move_counter_food_to_hand(hand: int, order: Order) -> void:
 	_refresh_counter_food()
 	for food in counter_foods:
-		if food.get_meta("pedido") == pedido:
+		if food.get_meta("order") == order:
 			counter_foods.erase(food)
 			_put_in_hand(hand, food, 0.18 * FOOD_DISPLAY_SCALE)
 			return
@@ -1000,15 +1000,15 @@ func _put_in_hand(hand: int, item: Node3D, item_scale: float) -> void:
 
 
 func _spawn_waiting_group() -> void:
-	if fila.esta_cheia():
+	if guest_queue.is_full():
 		lost_groups += 1
 		return
-	var profile := GrupoDeClientes.PERFIL_COM_PRESSA if randf() < 0.5 else GrupoDeClientes.PERFIL_TRANQUILO
+	var profile := GuestGroup.PROFILE_HURRIED if randf() < 0.5 else GuestGroup.PROFILE_RELAXED
 	var party_size := _random_party_size()
-	var grupo := GrupoDeClientes.new(next_group_id, profile, party_size, customer_character_paths, customer_animations)
-	grupo.entrar_na_fila(self)
+	var group := GuestGroup.new(next_group_id, profile, party_size, customer_character_paths, customer_animations)
+	group.enter_queue(self)
 	next_group_id += 1
-	fila.entrar(grupo)
+	guest_queue.join(group)
 
 
 func _random_party_size() -> int:
@@ -1057,9 +1057,9 @@ func _restart_shift() -> void:
 		if is_instance_valid(food):
 			food.queue_free()
 	counter_foods.clear()
-	fila.esvaziar()
-	for mesa in mesas:
-		mesa.resetar()
+	guest_queue.clear()
+	for table in tables:
+		table.reset()
 	shift_time_left = SHIFT_DURATION
 	spawn_timer = 2.0
 	cash = 0
