@@ -7,3 +7,8 @@
 
 # Configurações pessoais do Claude Code
 .claude/settings.local.json
+
+# Gerados pelo Godot ao importar (recriados sozinhos)
+*.import
+/assets/kaykit_dungeon/*_dungeon_texture.png
+/assets/kaykit_skeletons/*_skeleton_texture.png

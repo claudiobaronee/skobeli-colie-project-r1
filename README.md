@@ -1,6 +1,6 @@
 # Restaurante Pequeno — MVP de salão
 
-Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 3D amplo, com entrada, salão de seis mesas, balcão e área de cozinha.
+Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna medieval no meio de uma masmorra: um salão de madeira com seis mesas, balcão e cozinha, cercado por um grande salão de pedra iluminado por tochas e velas. A câmera fica atrás do garçom, em terceira pessoa.
 
 ## Como abrir
 
@@ -10,24 +10,25 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 
 ## Controles
 
-- `W A S D`: andar pela sala.
+- `W` `A` `S` `D`: andar; o garçom vai para onde a câmera aponta e vira sozinho para o lado em que anda.
+- Mouse ou setas `←` / `→`: girar a câmera (clique na janela para prender o mouse; `Esc` solta).
 - `E`: executar a ação mostrada sobre a cabeça do atendente (a tecla E com o ícone do que ela faz).
 - `Q` ou `Tab`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
 - `R`: começar outro turno depois do resumo final.
 
 ## Ciclo do turno
 
-1. Grupos de uma a quatro pessoas esperam na fila do lado de fora da porta, que fica na parede lateral perto da frente do salão; o primeiro da fila é o que está mais perto da porta. Os perfis têm paciência diferente.
+1. Grupos de uma a quatro pessoas esperam na fila no salão da masmorra, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. Os perfis têm paciência diferente.
 2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares); o jogo escolhe a menor mesa que serve. Sobre cada grupo da fila aparece um balão com sua posição, um bonequinho por pessoa e uma barra de paciência que vai do verde ao vermelho; um X vermelho marca quem não cabe em nenhuma mesa livre. Escolha com `Q`/`Tab` ou `1`-`3` qual grupo sentar: o escolhido ganha contorno amarelo e é o que `E` acomoda. Sem escolha, `E` acomoda o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
 5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
-6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja. Recolher a louça libera a mesa, mas ocupa uma mão até você deixar a louça na pia, na ponta esquerda da cozinha. Com as duas mãos cheias, não dá para recolher louça nem retirar pedido.
+6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja. Recolher a louça libera a mesa, mas ocupa uma mão até você deixar a louça na pia, o barril de água na ponta da cozinha. Com as duas mãos cheias, não dá para recolher louça nem retirar pedido.
 7. Depois de dois minutos o salão fecha: não entra mais ninguém e quem está na fila vai para casa (sem contar como perdido). O garçom termina as mesas ocupadas, serve os pratos, recolhe a louça e leva tudo à pia. Quando todas as mesas estão livres e as mãos vazias, o turno termina num cartão com até três estrelas (pela parte dos grupos atendida), caixa, gorjetas, grupos atendidos, clientes perdidos, grupos mandados para casa, mesas limpas e quanto tempo levou para fechar o salão.
 
 ### Interface
 
-A interface usa ícones em vez de texto. No topo ficam o relógio do turno, o caixa, as gorjetas e os grupos atendidos e perdidos; os números dão um pulinho quando mudam. Sobre cada mesa que precisa de algo aparece um balão: o bloquinho quando o grupo quer pedir, o ícone do prato com um anel azul enquanto a cozinha prepara, um ✓ quando o prato está pronto no balcão, uma mão quando ele já está com o atendente e a louça suja depois que o grupo sai. O balão da mesa em que `E` vai agir fica com contorno amarelo. Ao servir, sobem da mesa o valor da conta e a gorjeta. O código fica em `scripts/ui/`, e os ícones, em `assets/ui_icons/`.
+A interface usa ícones em vez de texto. No topo ficam o relógio do turno, o caixa, as gorjetas e os grupos atendidos e perdidos; os números dão um pulinho quando mudam. Sobre cada mesa que precisa de algo aparece um balão: o bloquinho quando o grupo quer pedir, o ícone do prato com um anel azul enquanto a cozinha prepara, um ✓ quando o prato está pronto no balcão, uma mão quando ele já está com o atendente e a louça suja depois que o grupo sai. O balão da mesa em que `E` vai agir fica com contorno amarelo. Ao servir, sobem da mesa o valor da conta e a gorjeta. Como a câmera fica atrás do garçom, mesas e grupos fora da tela continuam com o balão, preso na borda do lado em que estão. O código fica em `scripts/ui/`, e os ícones, em `assets/ui_icons/`.
 
 ### Cardápio
 
@@ -47,12 +48,14 @@ Ao servir, o grupo paga a conta mais uma gorjeta de até 30% dela, proporcional 
 
 O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações de espera, caminhada, pegar e interagir. Os clientes usam personagens KayKit com animações de sentar, levantar e interagir; a comida e o prato aparecem na mesa. A cozinha é representada por um temporizador, sem minijogo de preparo.
 
+## Cenário e câmera
+
+A taverna e a masmorra em volta são montadas por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, pedra fora, paredes com colisão, pilares com tochas, entulho, luz fria e fraca de cima, luzes quentes de tochas e velas, névoa escura e brilho nas chamas. A câmera em terceira pessoa fica em `scripts/world/follow_camera.gd`; ela segue o garçom com suavidade e chega mais perto quando uma parede ficaria no meio.
+
 ## Assets e licença
 
-Os modelos do salão e da cozinha vêm do KayKit Restaurant Bits. A licença CC0 incluída no pacote está em `assets/kaykit_restaurant/License.txt`. Os GLTF e arquivos `.bin` associados foram mantidos juntos para que o Godot consiga importar as referências corretamente.
+O cenário, as mesas, as cadeiras, os barris e a decoração vêm do KayKit Dungeon Remastered (CC0, licença em `assets/kaykit_dungeon/License.txt`). A comida e os pratos vêm do KayKit Restaurant Bits (CC0, licença em `assets/kaykit_restaurant/License.txt`); os GLTF e os `.bin` ficam juntos para o Godot importar as referências.
 
-Plantas, luminárias e prateleira decorativa vêm do KayKit Furniture Bits, CC0. A licença está em `assets/kaykit_furniture/License.txt`.
-
-Os clientes e as animações vêm do KayKit Adventurers e KayKit Character Animations, ambos CC0. As licenças estão em `assets/kaykit_customers/`.
+Os clientes são aventureiros do KayKit Adventurers e esqueletos do KayKit Character Pack Skeletons, animados com o KayKit Character Animations, todos CC0. As licenças estão em `assets/kaykit_customers/` e `assets/kaykit_skeletons/`.
 
 O atendente usa o mesmo pacote dos clientes (`assets/kaykit_customers/characters/Knight.glb`, CC0), então todos os modelos do jogo estão no repositório. Consulte `ASSET_CREDITS.md`.
