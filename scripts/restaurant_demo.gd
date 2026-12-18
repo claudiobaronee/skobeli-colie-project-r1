@@ -39,7 +39,9 @@ var waiter_action_lock := 0.0
 ## {"attachment": BoneAttachment3D or null, "pedido": Pedido or null,
 ##  "louca": bool, "food": Node3D or null (what the hand shows)}.
 var hands: Array[Dictionary] = []
-var counter_food: Node3D
+## Ready dishes waiting on the counter, side by side, oldest first. Each one
+## carries its Pedido in the "pedido" meta.
+var counter_foods: Array[Node3D] = []
 var hud_label: Label
 var mesas: Array[Mesa] = []
 ## The entrance is on the side wall near the front; the queue waits outside it.
@@ -58,6 +60,9 @@ const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 const HUD_WIDTH := 252.0
 const HUD_MARGIN := 16.0
 const CAMERA_SHIFT := 1.0
+## Ready dishes line up along the pickup counter, centered on it.
+const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, 1.08, 14.15)
+const COUNTER_FOOD_SPACING := 0.85
 ## How far from the screen edges the waiter must stay, in pixels.
 const SCREEN_EDGE_MARGIN := 24.0
 ## Roughly how tall the waiter is, so his head stays on screen too.
@@ -301,8 +306,8 @@ func _build_room() -> void:
 		Color("71968b"),
 		false
 	)
-	_add_solid(_add_furniture_model(self, "cactus_medium_A", Vector3(1.25, 0.0, 0.9), Vector3.ONE, 0.0))
-	_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(14.75, 0.0, 1.7), Vector3.ONE, 0.0))
+	_add_solid(_add_furniture_model(self, "cactus_medium_A", Vector3(1.25, 0.0, 1.3), Vector3.ONE, 0.0))
+	_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(14.75, 0.0, 1.3), Vector3.ONE, 0.0))
 	_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(1.25, 0.0, 12.4), Vector3.ONE, 0.0))
 	_add_solid(_add_furniture_model(self, "cactus_medium_A", Vector3(14.75, 0.0, 12.4), Vector3.ONE, 0.0))
 	_add_furniture_model(self, "shelf_B_large_decorated", Vector3(3.0, 0.0, 15.15), Vector3.ONE, 0.0)
@@ -812,7 +817,7 @@ func _pick_up_order(mesa: Mesa) -> void:
 		return
 	hands[hand]["pedido"] = mesa.pedido
 	_play_waiter_action("pick_up")
-	_move_counter_food_to_hand(hand)
+	_move_counter_food_to_hand(hand, mesa.pedido)
 	mesa.retirar_pedido()
 	_refresh_counter_food()
 
@@ -917,36 +922,62 @@ func _deliver_held_food(hand: int, meal: Node3D, spot: Vector2, prato: Prato) ->
 	)
 
 
-## Mostra no balcão o prato do próximo pedido pronto (o mesmo que "retirar" pega).
+## Mostra no balcão um prato para cada pedido pronto, lado a lado, na ordem
+## em que ficaram prontos.
 func _refresh_counter_food() -> void:
-	var ready_table := _find_ready_table()
-	var counter_has_food := counter_food != null and is_instance_valid(counter_food)
-	if counter_has_food and ready_table != null and counter_food.get_meta("pedido") == ready_table.pedido:
-		return
-	if counter_has_food:
-		counter_food.queue_free()
-	counter_food = null
-	if ready_table == null:
-		return
-	var prato := ready_table.pedido.prato
-	counter_food = _add_model(
-		self,
-		prato.modelo,
-		Vector3(ROOM_SIZE * 0.5, 1.08, 14.15),
-		Vector3.ONE * prato.escala_modelo * FOOD_DISPLAY_SCALE,
-		0.0
-	)
-	counter_food.set_meta("pedido", ready_table.pedido)
+	var ready_pedidos: Array[Pedido] = []
+	for mesa in mesas:
+		if mesa.tem_pedido_pronto():
+			ready_pedidos.append(mesa.pedido)
+	var kept: Array[Node3D] = []
+	for food in counter_foods:
+		if not is_instance_valid(food):
+			continue
+		var pedido: Pedido = food.get_meta("pedido")
+		if ready_pedidos.has(pedido):
+			kept.append(food)
+			ready_pedidos.erase(pedido)
+		else:
+			food.queue_free()
+	counter_foods = kept
+	for pedido in ready_pedidos:
+		var food := _add_model(
+			self,
+			pedido.prato.modelo,
+			_counter_food_position(counter_foods.size(), counter_foods.size() + ready_pedidos.size()),
+			Vector3.ONE * pedido.prato.escala_modelo * FOOD_DISPLAY_SCALE,
+			0.0
+		)
+		food.set_meta("pedido", pedido)
+		counter_foods.append(food)
+	_lay_out_counter_food()
 
 
-func _move_counter_food_to_hand(hand: int) -> void:
-	if counter_food == null or not is_instance_valid(counter_food):
-		_refresh_counter_food()
-	if counter_food == null or not is_instance_valid(counter_food):
-		return
-	var food := counter_food
-	counter_food = null
-	_put_in_hand(hand, food, 0.18 * FOOD_DISPLAY_SCALE)
+## Where slot `index` of `count` dishes sits. The first dish goes on the
+## screen's left, which is world +X for this camera.
+func _counter_food_position(index: int, count: int) -> Vector3:
+	var offset := (float(count - 1) * 0.5 - float(index)) * COUNTER_FOOD_SPACING
+	return COUNTER_FOOD_CENTER + Vector3(offset, 0.0, 0.0)
+
+
+## Slides the dishes on the counter into their slots, so a gap closes up
+## when one is picked up.
+func _lay_out_counter_food() -> void:
+	for index in range(counter_foods.size()):
+		var food := counter_foods[index]
+		var target := _counter_food_position(index, counter_foods.size())
+		if food.position.is_equal_approx(target):
+			continue
+		create_tween().tween_property(food, "position", target, 0.25)
+
+
+func _move_counter_food_to_hand(hand: int, pedido: Pedido) -> void:
+	_refresh_counter_food()
+	for food in counter_foods:
+		if food.get_meta("pedido") == pedido:
+			counter_foods.erase(food)
+			_put_in_hand(hand, food, 0.18 * FOOD_DISPLAY_SCALE)
+			return
 
 
 ## Moves a model into one of the waiter's hands, shrinking it to scale.
@@ -1022,9 +1053,10 @@ func _load_customer_animations() -> void:
 func _restart_shift() -> void:
 	for hand in range(hands.size()):
 		_empty_hand(hand)
-	if counter_food != null and is_instance_valid(counter_food):
-		counter_food.queue_free()
-	counter_food = null
+	for food in counter_foods:
+		if is_instance_valid(food):
+			food.queue_free()
+	counter_foods.clear()
 	fila.esvaziar()
 	for mesa in mesas:
 		mesa.resetar()
