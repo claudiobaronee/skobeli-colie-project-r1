@@ -1,11 +1,10 @@
 class_name Pedido
 extends RefCounted
 ## Pedido de uma mesa: nasce quando o atendente anota, a cozinha prepara
-## sozinha, o atendente retira no balcão e entrega na mesa.
+## sozinha no tempo do prato, o atendente retira no balcão e entrega na mesa.
 
 enum Estado { PREPARANDO, PRONTO, EM_MAOS, ENTREGUE }
 
-const TEMPO_DE_PREPARO := 5.0
 const TRANSICOES := {
 	Estado.PREPARANDO: [Estado.PRONTO],
 	Estado.PRONTO: [Estado.EM_MAOS],
@@ -14,12 +13,22 @@ const TRANSICOES := {
 }
 
 var numero_mesa: int
+var prato: Prato
+## Quantas pessoas comem o prato; a conta é o preço vezes isso.
+var porcoes: int
 var estado: Estado = Estado.PREPARANDO
-var tempo_de_preparo_restante := TEMPO_DE_PREPARO
+var tempo_de_preparo_restante: float
 
 
-func _init(p_numero_mesa: int) -> void:
+func _init(p_numero_mesa: int, p_prato: Prato, p_porcoes: int) -> void:
 	numero_mesa = p_numero_mesa
+	prato = p_prato
+	porcoes = p_porcoes
+	tempo_de_preparo_restante = prato.tempo_de_preparo
+
+
+func valor() -> int:
+	return prato.preco * porcoes
 
 
 ## Avança o preparo na cozinha. Devolve true no quadro em que o pedido fica pronto.

@@ -10,6 +10,17 @@ const PERFIL_TRANQUILO := "Tranquilo"
 const PACIENCIA_COM_PRESSA := 22.0
 const PACIENCIA_TRANQUILO := 34.0
 const ESCALA_PERSONAGEM := Vector3(0.55, 0.55, 0.55)
+## Fração da conta que vira gorjeta quando o grupo não perdeu paciência nenhuma.
+const GORJETA_MAXIMA := 0.3
+const ESPACO_NA_FILA := 0.45
+## Lugares à mesa, na ordem em que são ocupados: posição em relação ao
+## centro da mesa e para onde o cliente fica virado (igual à cadeira).
+const LUGARES := [
+	{"posicao": Vector3(0.0, 0.0, 1.04), "rotacao": PI},
+	{"posicao": Vector3(0.0, 0.0, -1.04), "rotacao": 0.0},
+	{"posicao": Vector3(-1.04, 0.0, 0.0), "rotacao": PI * 0.5},
+	{"posicao": Vector3(1.04, 0.0, 0.0), "rotacao": -PI * 0.5},
+]
 const TRANSICOES := {
 	Estado.CHEGANDO: [Estado.NA_FILA],
 	Estado.NA_FILA: [Estado.NA_MESA, Estado.FOI_EMBORA],
@@ -21,6 +32,8 @@ var id: int
 var perfil: String
 var tamanho: int
 var paciencia: float
+## Paciência no começo da espera atual; serve de régua para a gorjeta.
+var paciencia_maxima: float
 var estado: Estado = Estado.CHEGANDO
 var visual: Node3D
 
@@ -33,7 +46,7 @@ func _init(p_id: int, p_perfil: String, p_tamanho: int, personagens: Array[Strin
 	id = p_id
 	perfil = p_perfil
 	tamanho = p_tamanho
-	paciencia = paciencia_do_perfil(perfil)
+	_renovar_paciencia(0.0)
 	_personagens = personagens
 	_animacoes = animacoes
 
@@ -64,8 +77,31 @@ func consumir_paciencia(delta: float) -> bool:
 func sentar(pai: Node3D, posicao_mesa: Vector3) -> void:
 	_mudar_estado(Estado.NA_MESA)
 	_remover_visual()
-	paciencia = paciencia_do_perfil(perfil)
+	_renovar_paciencia(0.0)
 	_criar_visual(pai, posicao_mesa, true)
+
+
+## Depois de pedir, o grupo espera a comida com a paciência cheia, mais
+## um tempo extra para pratos demorados.
+func esperar_comida(tempo_de_preparo: float) -> void:
+	_renovar_paciencia(tempo_de_preparo)
+
+
+func fracao_de_paciencia() -> float:
+	if paciencia_maxima <= 0.0:
+		return 0.0
+	return clampf(paciencia / paciencia_maxima, 0.0, 1.0)
+
+
+## Gorjeta proporcional à paciência que sobrou: servir rápido rende até
+## GORJETA_MAXIMA da conta; servir no limite não rende nada.
+func calcular_gorjeta(conta: int) -> int:
+	return roundi(float(conta) * GORJETA_MAXIMA * fracao_de_paciencia())
+
+
+func _renovar_paciencia(extra: float) -> void:
+	paciencia_maxima = paciencia_do_perfil(perfil) + extra
+	paciencia = paciencia_maxima
 
 
 func ir_embora() -> void:
@@ -110,14 +146,11 @@ func _criar_visual(pai: Node3D, posicao: Vector3, sentado: bool) -> void:
 		personagem.name = "Customer_%02d" % indice_membro
 		personagem.scale = ESCALA_PERSONAGEM
 		if sentado:
-			if indice_membro == 0:
-				personagem.position = Vector3(0.0, 0.0, 1.04)
-				personagem.rotation.y = PI
-			else:
-				personagem.position = Vector3(0.0, 0.0, -1.04)
-				personagem.rotation.y = 0.0
+			var lugar: Dictionary = LUGARES[indice_membro % LUGARES.size()]
+			personagem.position = lugar["posicao"]
+			personagem.rotation.y = lugar["rotacao"]
 		else:
-			var x_offset := (float(indice_membro) - (float(tamanho) - 1.0) * 0.5) * 0.55
+			var x_offset := (float(indice_membro) - (float(tamanho) - 1.0) * 0.5) * ESPACO_NA_FILA
 			personagem.position = Vector3(x_offset, 0.0, 0.0)
 		visual.add_child(personagem)
 		var animation_player := AnimationPlayer.new()
