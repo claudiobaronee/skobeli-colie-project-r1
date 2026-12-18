@@ -215,6 +215,12 @@ func _build_controls_hint() -> void:
 	row.add_child(_make_spacer(14))
 	row.add_child(_make_key("Q"))
 	row.add_child(_make_icon(UiIcons.PERSON, 36))
+	row.add_child(_make_spacer(14))
+	row.add_child(_make_key("Shift"))
+	row.add_child(_make_icon(UiIcons.RUN, 36))
+	row.add_child(_make_spacer(14))
+	row.add_child(_make_key("Espaço"))
+	row.add_child(_make_icon(UiIcons.DASH, 36))
 	_controls = row
 
 

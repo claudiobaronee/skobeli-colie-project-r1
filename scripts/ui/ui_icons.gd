@@ -16,6 +16,8 @@ const DIRTY := preload("res://assets/ui_icons/dirty.svg")
 const HAND := preload("res://assets/ui_icons/hand.svg")
 const SINK := preload("res://assets/ui_icons/sink.svg")
 const STAR := preload("res://assets/ui_icons/star.svg")
+const RUN := preload("res://assets/ui_icons/run.svg")
+const DASH := preload("res://assets/ui_icons/dash.svg")
 
 ## Cores da interface, iguais às dos ícones.
 const INK := Color("3a2a22")
