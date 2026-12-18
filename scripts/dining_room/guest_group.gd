@@ -15,13 +15,21 @@ const MAX_TIP := 0.3
 const QUEUE_MEMBER_SPACING := 0.45
 ## Altura do balão da fila sobre o grupo.
 const MARKER_HEIGHT := 1.55
+## A animação de sentar foi feita para o personagem em tamanho real; com ele
+## encolhido, o quadril fica abaixo do assento da cadeira (a 0,5 do chão).
+## Por isso o cliente sentado sobe até o assento.
+const SEATED_HEIGHT := 0.26
+## Distância do centro da mesa até o cliente sentado. A animação joga o
+## quadril para trás, então ele fica um pouco à frente da cadeira (a 1,05),
+## para o quadril cair no meio do assento.
+const SEAT_DISTANCE := 0.9
 ## Lugares à mesa, na ordem em que são ocupados: posição em relação ao
 ## centro da mesa e para onde o cliente fica virado (igual à cadeira).
 const SEATS := [
-	{"position": Vector3(0.0, 0.0, 1.04), "rotation": PI},
-	{"position": Vector3(0.0, 0.0, -1.04), "rotation": 0.0},
-	{"position": Vector3(-1.04, 0.0, 0.0), "rotation": PI * 0.5},
-	{"position": Vector3(1.04, 0.0, 0.0), "rotation": -PI * 0.5},
+	{"position": Vector3(0.0, SEATED_HEIGHT, SEAT_DISTANCE), "rotation": PI},
+	{"position": Vector3(0.0, SEATED_HEIGHT, -SEAT_DISTANCE), "rotation": 0.0},
+	{"position": Vector3(-SEAT_DISTANCE, SEATED_HEIGHT, 0.0), "rotation": PI * 0.5},
+	{"position": Vector3(SEAT_DISTANCE, SEATED_HEIGHT, 0.0), "rotation": -PI * 0.5},
 ]
 const TRANSITIONS := {
 	State.ARRIVING: [State.IN_QUEUE],

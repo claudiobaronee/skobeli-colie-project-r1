@@ -865,7 +865,8 @@ func _create_table_meal(spot: Vector2) -> Node3D:
 	meal.name = "ServedMeal"
 	meal.position = Vector3(spot.x, 0.0, spot.y)
 	add_child(meal)
-	_add_model(meal, "plate", Vector3(0.0, 1.01, 0.0), Vector3.ONE * 0.48 * PLATE_DISPLAY_SCALE)
+	var plate := _add_model(meal, "plate", Vector3(0.0, 1.01, 0.0), Vector3.ONE * 0.48 * PLATE_DISPLAY_SCALE)
+	plate.name = Leftovers.PLATE_NODE
 	return meal
 
 
