@@ -33,7 +33,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 | Prato executivo | 7 s | $16 |
 | Jantar especial | 11 s | $24 |
 
-A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio fica em `scripts/salao/cardapio.gd`.
+A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio fica em `scripts/dining_room/menu.gd`.
 
 ### Paciência e gorjeta
 

@@ -1,0 +1,63 @@
+class_name Order
+extends RefCounted
+## Pedido de uma mesa: nasce quando o atendente anota, a cozinha prepara
+## sozinha no tempo do prato, o atendente retira no balcão e entrega na mesa.
+
+enum State { PREPARING, READY, IN_HAND, DELIVERED }
+
+const TRANSITIONS := {
+	State.PREPARING: [State.READY],
+	State.READY: [State.IN_HAND],
+	State.IN_HAND: [State.DELIVERED],
+	State.DELIVERED: [],
+}
+
+var table_number: int
+var dish: Dish
+## Quantas pessoas comem o prato; a conta é o preço vezes isso.
+var portions: int
+var state: State = State.PREPARING
+var prep_time_left: float
+
+
+func _init(p_table_number: int, p_dish: Dish, p_portions: int) -> void:
+	table_number = p_table_number
+	dish = p_dish
+	portions = p_portions
+	prep_time_left = dish.prep_time
+
+
+func total_price() -> int:
+	return dish.price * portions
+
+
+## Avança o preparo na cozinha. Devolve true no quadro em que o pedido fica pronto.
+func update(delta: float) -> bool:
+	if state != State.PREPARING:
+		return false
+	prep_time_left -= delta
+	if prep_time_left <= 0.0:
+		_change_state(State.READY)
+		return true
+	return false
+
+
+func is_ready() -> bool:
+	return state == State.READY
+
+
+func pick_up() -> void:
+	_change_state(State.IN_HAND)
+
+
+func deliver() -> void:
+	_change_state(State.DELIVERED)
+
+
+func _change_state(new_state: State) -> void:
+	if new_state not in TRANSITIONS[state]:
+		push_error("Pedido da mesa %d: transição inválida %s -> %s" % [
+			table_number, State.keys()[state], State.keys()[new_state]
+		])
+		return
+	state = new_state
