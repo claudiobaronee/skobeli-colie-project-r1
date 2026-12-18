@@ -17,3 +17,11 @@ Os textos das licenças estão em `.claude/licenses/`.
 
 O Godot ignora pastas que começam com ponto, então os `.gd` de exemplo dentro de
 `.claude/skills/` não entram no projeto.
+
+## O que os scripts fazem
+
+- Os scripts das skills de Godot e de design (Python e `.gd` de exemplo) só leem
+  arquivos do projeto; não acessam a rede nem rodam comandos externos.
+- O `skill-creator` usa a rede de propósito: os scripts de avaliação chamam `claude -p`
+  para testar quando uma skill dispara, e o visualizador sobe um servidor HTTP local e abre
+  o navegador.
