@@ -8,6 +8,16 @@ const ROOM_SIZE := 16.0
 const SHIFT_DURATION := 120.0
 const INTERACTION_RANGE := 2.0
 const MAX_QUEUE_SIZE := 3
+const WAITER_CHARACTER := CUSTOMER_CHARACTER_DIR + "Knight.glb"
+const WAITER_SCALE := 0.55
+const WAITER_HIDDEN_PARTS: Array[String] = ["_Helmet", "_HelmetVisor", "_Cape"]
+## Game action name -> KayKit animation clip.
+const WAITER_ANIMATIONS := {
+	"idle": "Idle_A",
+	"walk": "Walking_A",
+	"pick_up": "PickUp",
+	"interact": "Interact",
+}
 
 var player: CharacterBody3D
 var waiter_animation_player: AnimationPlayer
@@ -330,19 +340,24 @@ func _build_player() -> void:
 	collider.shape = capsule_shape
 	player.add_child(collider)
 
-	var waiter_scene := load("res://assets/diner_waiter.glb") as PackedScene
+	# The waiter is a KayKit Adventurers character (CC0) without helmet and cape,
+	# animated with the same KayKit animation packs as the customers.
+	var waiter_scene := load(WAITER_CHARACTER) as PackedScene
 	if waiter_scene == null:
-		push_error("Could not load the diner waiter GLB.")
+		push_error("Could not load the waiter character: " + WAITER_CHARACTER)
 		return
 	var waiter := waiter_scene.instantiate() as Node3D
-	waiter.name = "DinerWaiter"
-	# Keep the imported forward axis aligned with the movement controller.
-	waiter.rotation.y = 0.0
+	waiter.name = "Waiter"
+	waiter.scale = Vector3.ONE * WAITER_SCALE
 	player.add_child(waiter)
+	for mesh in waiter.find_children("*", "MeshInstance3D", true, false):
+		for hidden_part in WAITER_HIDDEN_PARTS:
+			if String(mesh.name).ends_with(hidden_part):
+				mesh.visible = false
 	var skeleton_nodes := waiter.find_children("*", "Skeleton3D", true, false)
 	if not skeleton_nodes.is_empty():
 		var skeleton := skeleton_nodes[0] as Skeleton3D
-		var hand_bone_index := skeleton.find_bone("mixamorig:RightHand")
+		var hand_bone_index := skeleton.find_bone("handslot.r")
 		if hand_bone_index >= 0:
 			food_hand_attachment = BoneAttachment3D.new()
 			food_hand_attachment.name = "FoodHandAttachment"
@@ -350,23 +365,25 @@ func _build_player() -> void:
 			skeleton.add_child(food_hand_attachment)
 		else:
 			push_warning("The waiter right hand bone was not found; food will not attach to the hand.")
-	var animation_nodes := waiter.find_children("*", "AnimationPlayer", true, false)
-	if not animation_nodes.is_empty():
-		waiter_animation_player = animation_nodes[0] as AnimationPlayer
-		_set_waiter_animation("idle")
-	else:
-		push_warning("The waiter model loaded without an AnimationPlayer.")
+	waiter_animation_player = AnimationPlayer.new()
+	waiter_animation_player.name = "WaiterAnimationPlayer"
+	waiter_animation_player.root_node = NodePath("..")
+	var library := AnimationLibrary.new()
+	for clip_name in WAITER_ANIMATIONS.values():
+		if customer_animations.has(clip_name):
+			library.add_animation(clip_name, customer_animations[clip_name])
+		else:
+			push_warning("Waiter animation is missing: " + clip_name)
+	waiter_animation_player.add_animation_library("", library)
+	waiter.add_child(waiter_animation_player)
+	_set_waiter_animation("idle")
 
 
 func _set_waiter_animation(animation_name: String) -> void:
 	if waiter_animation_player == null:
 		return
-	var selected_animation := ""
-	for available_animation in waiter_animation_player.get_animation_list():
-		if available_animation.to_lower() == animation_name.to_lower() or available_animation.to_lower().ends_with("/" + animation_name.to_lower()):
-			selected_animation = available_animation
-			break
-	if selected_animation.is_empty():
+	var selected_animation := String(WAITER_ANIMATIONS.get(animation_name, ""))
+	if selected_animation.is_empty() or not waiter_animation_player.has_animation(selected_animation):
 		return
 	if waiter_animation_player.current_animation != selected_animation:
 		waiter_animation_player.play(selected_animation)
@@ -602,11 +619,13 @@ func _move_counter_food_to_hand() -> void:
 	counter_food = null
 	var target_parent: Node3D = food_hand_attachment if food_hand_attachment != null else player
 	held_food.reparent(target_parent, true)
-	var hand_position := Vector3(0.0, 0.02, 0.04) if food_hand_attachment != null else Vector3(0.0, 1.0, 0.28)
+	var hand_position := Vector3(0.0, 0.1, 0.0) if food_hand_attachment != null else Vector3(0.0, 1.0, 0.28)
+	# The hand bone sits inside the scaled waiter, so undo that scale for the food.
+	var hand_scale := 0.18 / WAITER_SCALE if food_hand_attachment != null else 0.18
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(held_food, "position", hand_position, 0.35)
 	tween.tween_property(held_food, "rotation", Vector3.ZERO, 0.35)
-	tween.tween_property(held_food, "scale", Vector3(0.18, 0.18, 0.18), 0.35)
+	tween.tween_property(held_food, "scale", Vector3.ONE * hand_scale, 0.35)
 
 
 func _spawn_waiting_group() -> void:

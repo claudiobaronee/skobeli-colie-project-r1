@@ -6,8 +6,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 
 1. Extraia esta pasta se ela estiver compactada.
 2. No Godot 4, escolha **Importar** e selecione `project.godot`.
-3. Baixe o personagem Diner Waiter da Poly Molly e coloque `diner_waiter.glb` em `assets/` (o arquivo não é redistribuído neste repositório por causa da licença do modelo).
-4. Aguarde a importação dos modelos GLTF e execute o projeto.
+3. Aguarde a importação dos modelos GLTF e execute o projeto.
 
 ## Controles
 
@@ -25,7 +24,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja para limpeza.
 7. O turno termina em dois minutos e mostra caixa, grupos atendidos, clientes perdidos e mesas limpas.
 
-O personagem é o atendente low-poly com animações de espera e caminhada. Os clientes usam personagens KayKit com animações de sentar, levantar e interagir; a comida e o prato aparecem na mesa. A cozinha é representada por um temporizador, sem minijogo de preparo.
+O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações de espera, caminhada, pegar e interagir. Os clientes usam personagens KayKit com animações de sentar, levantar e interagir; a comida e o prato aparecem na mesa. A cozinha é representada por um temporizador, sem minijogo de preparo.
 
 ## Assets e licença
 
@@ -35,4 +34,4 @@ Plantas, luminárias e prateleira decorativa vêm do KayKit Furniture Bits, CC0.
 
 Os clientes e as animações vêm do KayKit Adventurers e KayKit Character Animations, ambos CC0. As licenças estão em `assets/kaykit_customers/`.
 
-O atendente `assets/diner_waiter.glb` é da Poly Molly. A licença permite uso comercial e inclusão no jogo, mas não a redistribuição do GLB como asset separado; por isso, esse arquivo deve ser baixado separadamente pelo desenvolvedor. Consulte `ASSET_CREDITS.md`.
+O atendente usa o mesmo pacote dos clientes (`assets/kaykit_customers/characters/Knight.glb`, CC0), então todos os modelos do jogo estão no repositório. Consulte `ASSET_CREDITS.md`.
