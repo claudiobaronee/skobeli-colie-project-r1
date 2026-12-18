@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "awesome-gamedev-agent-skills": {
+      "source": {
+        "source": "github",
+        "repo": "gamedev-skills/awesome-gamedev-agent-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "godot@awesome-gamedev-agent-skills": true,
+    "disciplines@awesome-gamedev-agent-skills": true
+  }
+}
