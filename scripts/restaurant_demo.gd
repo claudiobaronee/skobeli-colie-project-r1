@@ -396,11 +396,8 @@ func _build_tables() -> void:
 
 	for index in range(table_spots.size()):
 		var spot := table_spots[index]
-		var table_name := "table_round_A_small"
-		if index == 0 or index == 5:
-			table_name = "table_round_A_small_decorated"
 		var table_model := _make_static_model(
-			table_name,
+			"table_round_A_small",
 			Vector3(spot.x, 0.0, spot.y),
 			0.0,
 			Vector3(1.0, 1.0, 1.0),
@@ -419,9 +416,6 @@ func _build_tables() -> void:
 		if capacity >= 4:
 			_add_chair(Vector3(spot.x - 1.05, 0.0, spot.y), PI * 0.5, index + 1)
 			_add_chair(Vector3(spot.x + 1.05, 0.0, spot.y), -PI * 0.5, index)
-		# Afastados do centro para não ficarem embaixo do prato servido.
-		_add_model(self, "ketchup", Vector3(spot.x - 0.6, 1.02, spot.y), Vector3(0.22, 0.22, 0.22))
-		_add_model(self, "mustard", Vector3(spot.x + 0.6, 1.02, spot.y), Vector3(0.22, 0.22, 0.22))
 
 
 func _add_chair(position: Vector3, yaw: float, variation: int) -> void:
