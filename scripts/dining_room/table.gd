@@ -111,6 +111,7 @@ func update(delta: float) -> void:
 		State.EATING:
 			_time_left -= delta
 			group.animate_meal(delta)
+			Leftovers.eat(meal_visual, _time_left / EATING_TIME)
 			if _time_left <= 0.0:
 				_time_left = LEAVING_TIME
 				_change_state(State.LEAVING)
