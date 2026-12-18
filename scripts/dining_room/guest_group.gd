@@ -13,13 +13,8 @@ const CHARACTER_SCALE := Vector3(0.55, 0.55, 0.55)
 ## Fração da conta que vira gorjeta quando o grupo não perdeu paciência nenhuma.
 const MAX_TIP := 0.3
 const QUEUE_MEMBER_SPACING := 0.45
-## Marcador sobre o grupo na fila: número, segundos de paciência e uma barra.
+## Altura do balão da fila sobre o grupo.
 const MARKER_HEIGHT := 1.55
-const BAR_WIDTH := 1.0
-const PATIENCE_FULL_COLOR := Color("7ee08a")
-const PATIENCE_MID_COLOR := Color("ffd166")
-const PATIENCE_LOW_COLOR := Color("ff6a5c")
-const HIGHLIGHT_COLOR := Color("fff8e9")
 ## Lugares à mesa, na ordem em que são ocupados: posição em relação ao
 ## centro da mesa e para onde o cliente fica virado (igual à cadeira).
 const SEATS := [
@@ -47,9 +42,6 @@ var visual: Node3D
 var _character_paths: Array[String]
 var _animations: Dictionary
 var _members: Array[Dictionary] = []
-var _queue_label: Label3D
-var _queue_bar: MeshInstance3D
-var _queue_bar_background: MeshInstance3D
 
 
 func _init(p_id: int, p_profile: String, p_size: int, character_paths: Array[String], animations: Dictionary) -> void:
@@ -97,31 +89,11 @@ func wait_for_food(prep_time: float) -> void:
 	_reset_patience(prep_time)
 
 
-## Mostra sobre o grupo na fila sua posição, a paciência que resta e se é o
-## grupo escolhido para sentar.
-func show_waiting(position: int, highlighted: bool) -> void:
-	if _queue_label == null or not is_instance_valid(_queue_label):
-		return
-	var fraction := patience_fraction()
-	var color := patience_color(fraction)
-	var text := "%d · %dp · %ds" % [position, size, ceili(maxf(patience, 0.0))]
-	_queue_label.text = ("» %s «" % text) if highlighted else text
-	_queue_label.modulate = color
-	_queue_label.outline_modulate = HIGHLIGHT_COLOR if highlighted else Color(0.0, 0.0, 0.0, 0.85)
-	_queue_label.outline_size = 14 if highlighted else 8
-	_queue_bar.scale.x = maxf(fraction, 0.001)
-	# A câmera olha o salão de frente, com a direita da tela no -X do mundo:
-	# prender a barra no +X faz ela esvaziar da direita para a esquerda.
-	_queue_bar.position.x = BAR_WIDTH * (1.0 - fraction) * 0.5
-	(_queue_bar.material_override as StandardMaterial3D).albedo_color = color
-	(_queue_bar_background.material_override as StandardMaterial3D).albedo_color = HIGHLIGHT_COLOR if highlighted else Color("1f2a2e")
-
-
-## Verde com paciência sobrando, amarelo pela metade, vermelho no fim.
-static func patience_color(fraction: float) -> Color:
-	if fraction >= 0.5:
-		return PATIENCE_MID_COLOR.lerp(PATIENCE_FULL_COLOR, (fraction - 0.5) / 0.5)
-	return PATIENCE_LOW_COLOR.lerp(PATIENCE_MID_COLOR, fraction / 0.5)
+## Ponto do mundo onde fica a ponta do balão sobre o grupo; null sem personagens.
+func marker_position() -> Variant:
+	if not _has_visual():
+		return null
+	return visual.global_position + Vector3(0.0, MARKER_HEIGHT, 0.0)
 
 
 func patience_fraction() -> float:
@@ -212,38 +184,6 @@ func _create_visual(parent: Node3D, position: Vector3, seated: bool) -> void:
 		var member := {"character": character, "animation_player": animation_player, "eat_timer": randf_range(0.8, 2.5)}
 		_members.append(member)
 		_play_member_animation(member, "Sit_Chair_Down" if seated else "Idle_A")
-	if not seated:
-		_create_queue_marker()
-
-
-func _create_queue_marker() -> void:
-	_queue_label = Label3D.new()
-	_queue_label.name = "QueuePatience"
-	_queue_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_queue_label.font_size = 40
-	_queue_label.pixel_size = 0.006
-	_queue_label.outline_size = 8
-	_queue_label.no_depth_test = true
-	_queue_label.position = Vector3(0.0, MARKER_HEIGHT + 0.2, 0.0)
-	visual.add_child(_queue_label)
-	_queue_bar_background = _create_bar(visual, Vector3(BAR_WIDTH + 0.08, 0.03, 0.2), Vector3(0.0, MARKER_HEIGHT, 0.0))
-	_queue_bar = _create_bar(_queue_bar_background, Vector3(BAR_WIDTH, 0.04, 0.14), Vector3(0.0, 0.02, 0.0))
-	show_waiting(0, false)
-
-
-## Uma caixa achatada, sem sombra e sem luz, que lida bem de cima pela câmera.
-func _create_bar(parent: Node3D, box_size: Vector3, position: Vector3) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = box_size
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var bar := MeshInstance3D.new()
-	bar.mesh = mesh
-	bar.material_override = material
-	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bar.position = position
-	parent.add_child(bar)
-	return bar
 
 
 func _remove_visual() -> void:
@@ -251,9 +191,6 @@ func _remove_visual() -> void:
 		visual.queue_free()
 	visual = null
 	_members = []
-	_queue_label = null
-	_queue_bar = null
-	_queue_bar_background = null
 
 
 func _has_visual() -> bool:

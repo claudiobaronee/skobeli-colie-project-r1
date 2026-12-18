@@ -33,16 +33,13 @@ var group: GuestGroup
 var order: Order
 var meal_visual: Node3D
 
-var _marker: Label3D
 var _time_left := 0.0
 
 
-func _init(p_index: int, p_position: Vector2, p_capacity: int, marker: Label3D) -> void:
+func _init(p_index: int, p_position: Vector2, p_capacity: int) -> void:
 	index = p_index
 	position = p_position
 	capacity = p_capacity
-	_marker = marker
-	_update_marker()
 
 
 func number() -> int:
@@ -80,7 +77,6 @@ func take_order(dish: Dish) -> Order:
 
 func pick_up_order() -> void:
 	order.pick_up()
-	_update_marker()
 
 
 ## Entrega a comida e devolve a gorjeta, calculada com a paciência que
@@ -106,14 +102,12 @@ func update(delta: float) -> void:
 			if group.consume_patience(delta):
 				_give_up()
 				return
-			_update_marker()
 		State.WAITING_FOR_FOOD:
 			if order.update(delta):
 				order_ready.emit(self)
 			if group.consume_patience(delta):
 				_give_up()
 				return
-			_update_marker()
 		State.EATING:
 			_time_left -= delta
 			group.animate_meal(delta)
@@ -134,7 +128,6 @@ func reset() -> void:
 	order = null
 	_time_left = 0.0
 	state = State.FREE
-	_update_marker()
 
 
 ## O grupo cansou de esperar e sai sem pagar. O pedido, se houver, é
@@ -144,7 +137,6 @@ func _give_up() -> void:
 	_change_state(State.FREE)
 	group_gave_up.emit(self)
 	order = null
-	_update_marker()
 
 
 func _change_state(new_state: State) -> void:
@@ -154,7 +146,6 @@ func _change_state(new_state: State) -> void:
 		])
 		return
 	state = new_state
-	_update_marker()
 	_on_enter_state(new_state)
 
 
@@ -180,44 +171,3 @@ func _remove_meal() -> void:
 	if meal_visual != null and is_instance_valid(meal_visual):
 		meal_visual.queue_free()
 	meal_visual = null
-
-
-func _update_marker() -> void:
-	var text := ""
-	var color := Color("ffffff")
-	match state:
-		State.FREE:
-			# Mesa livre não mostra nada.
-			text = ""
-		State.WAITING_TO_ORDER:
-			text = "PEDIDO"
-			color = Color("ffe08a")
-		State.WAITING_FOR_FOOD:
-			match order.state:
-				Order.State.PREPARING:
-					text = "PREPARANDO %ds" % ceili(order.prep_time_left)
-					color = Color("c5e6ff")
-				Order.State.READY:
-					text = "PRONTO"
-					color = Color("b5f0b0")
-				Order.State.IN_HAND:
-					text = "ENTREGAR"
-					color = Color("ffe08a")
-			text += "\n" + order.dish.name
-		State.EATING:
-			text = "COMENDO"
-			color = Color("b5f0b0")
-		State.LEAVING:
-			text = "SAINDO"
-			color = Color("b5f0b0")
-		State.DIRTY:
-			text = "LIMPAR"
-			color = Color("ffb09c")
-	if group != null and state in [State.WAITING_TO_ORDER, State.WAITING_FOR_FOOD]:
-		var fraction := group.patience_fraction()
-		text += "\npaciência %d%%" % roundi(fraction * 100.0)
-		if fraction < 0.35:
-			color = color.lerp(Color("ff6a5c"), 1.0 - fraction / 0.35)
-	_marker.text = text
-	_marker.modulate = color
-	_marker.visible = not text.is_empty()

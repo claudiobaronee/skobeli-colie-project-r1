@@ -110,13 +110,6 @@ func clear() -> void:
 	selected = null
 
 
-## Atualiza o número, a paciência e o destaque que aparecem sobre cada grupo.
-func update_markers(highlighted: GuestGroup) -> void:
-	for index in range(_groups.size()):
-		var group := _groups[index]
-		group.show_waiting(index + 1, group == highlighted)
-
-
 func _reposition() -> void:
 	for index in range(_groups.size()):
 		_groups[index].place_at(origin + DIRECTION * float(index) * GROUP_SPACING)

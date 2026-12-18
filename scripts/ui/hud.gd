@@ -1,0 +1,487 @@
+class_name Hud
+extends CanvasLayer
+## A interface do turno, feita de ícones em vez de texto:
+## - no topo, pílulas com o tempo, o caixa, as gorjetas, os atendidos e os perdidos;
+## - embaixo, as duas mãos do atendente com o que cada uma carrega;
+## - sobre o salão, balões nas mesas e na fila e a tecla da ação sobre o atendente;
+## - no fim do turno, um cartão com o resumo e as estrelas.
+
+## Altura reservada para as pílulas do topo; o atendente não anda por baixo delas.
+const TOP_BAR_HEIGHT := 96.0
+const MARGIN := 20.0
+const PILL_ICON := 44.0
+const PILL_FONT := 32
+const SLOT_SIZE := 104.0
+## Com menos tempo que isso, a barra do relógio fica vermelha.
+const TIME_WARNING := 20.0
+
+var _world_layer: Control
+var _bubbles: Dictionary = {}
+var _time_label: Label
+var _time_bar: ProgressBar
+var _time_fill: StyleBoxFlat
+var _time_pill: Control
+var _cash_label: Label
+var _cash_pill: Control
+var _tips_label: Label
+var _tips_pill: Control
+var _served_label: Label
+var _lost_label: Label
+var _score_pill: Control
+var _hand_slots: Array[Dictionary] = []
+var _prompt: PanelContainer
+var _prompt_icon: TextureRect
+var _prompt_badge: TextureRect
+var _controls: Control
+var _summary: Control
+var _last_values := {}
+
+
+func _ready() -> void:
+	_world_layer = Control.new()
+	_world_layer.name = "WorldBubbles"
+	_world_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_world_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_world_layer)
+	_build_prompt()
+	_build_top_bar()
+	_build_hands()
+	_build_controls_hint()
+
+
+# --- Topo ---------------------------------------------------------------
+
+func _build_top_bar() -> void:
+	var bar := HBoxContainer.new()
+	bar.name = "TopBar"
+	bar.position = Vector2(MARGIN, MARGIN)
+	bar.add_theme_constant_override("separation", 16)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bar)
+
+	var time_parts := _make_pill(UiIcons.CLOCK)
+	_time_pill = time_parts[0]
+	_time_label = time_parts[1]
+	_time_label.custom_minimum_size.x = 84.0
+	_time_bar = ProgressBar.new()
+	_time_bar.show_percentage = false
+	_time_bar.custom_minimum_size = Vector2(110, 14)
+	_time_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_time_bar.max_value = 1.0
+	_time_bar.step = 0.0
+	var background := StyleBoxFlat.new()
+	background.bg_color = UiIcons.INK
+	background.set_corner_radius_all(7)
+	_time_fill = StyleBoxFlat.new()
+	_time_fill.bg_color = WorldBubble.PATIENCE_FULL_COLOR
+	_time_fill.set_corner_radius_all(7)
+	_time_bar.add_theme_stylebox_override("background", background)
+	_time_bar.add_theme_stylebox_override("fill", _time_fill)
+	(time_parts[2] as HBoxContainer).add_child(_time_bar)
+	bar.add_child(_time_pill)
+
+	var cash_parts := _make_pill(UiIcons.COIN)
+	_cash_pill = cash_parts[0]
+	_cash_label = cash_parts[1]
+	bar.add_child(_cash_pill)
+
+	var tips_parts := _make_pill(UiIcons.TIP)
+	_tips_pill = tips_parts[0]
+	_tips_label = tips_parts[1]
+	bar.add_child(_tips_pill)
+
+	var score_parts := _make_pill(UiIcons.CHECK)
+	_score_pill = score_parts[0]
+	_served_label = score_parts[1]
+	var row := score_parts[2] as HBoxContainer
+	row.add_child(_make_icon(UiIcons.LOST, PILL_ICON))
+	_lost_label = _make_label(PILL_FONT)
+	row.add_child(_lost_label)
+	bar.add_child(_score_pill)
+
+
+## Devolve [pílula, rótulo, linha] para quem quiser pôr mais coisas na linha.
+func _make_pill(icon: Texture2D) -> Array:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_theme_stylebox_override("panel", _panel_style(UiIcons.PANEL, UiIcons.CREAM, 3, 32, Vector4(8, 4, 20, 4)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(row)
+	row.add_child(_make_icon(icon, PILL_ICON))
+	var label := _make_label(PILL_FONT)
+	row.add_child(label)
+	return [pill, label, row]
+
+
+func update_stats(time_left: float, time_fraction: float, closing: bool, closing_time: float, cash: int, tips: int, served: int, lost: int) -> void:
+	if closing:
+		_time_label.text = "+%ds" % roundi(closing_time)
+		_time_bar.value = 0.0
+	else:
+		var total_seconds := int(ceil(time_left))
+		_time_label.text = "%d:%02d" % [total_seconds / 60, total_seconds % 60]
+		_time_bar.value = time_fraction
+		_time_fill.bg_color = WorldBubble.PATIENCE_LOW_COLOR if time_left <= TIME_WARNING else WorldBubble.PATIENCE_FULL_COLOR
+	_set_value(_cash_label, _cash_pill, "cash", cash)
+	_set_value(_tips_label, _tips_pill, "tips", tips)
+	_set_value(_served_label, _score_pill, "served", served)
+	_set_value(_lost_label, _score_pill, "lost", lost)
+
+
+## Atualiza um número e, se ele mudou, dá um pulinho na pílula.
+func _set_value(label: Label, pill: Control, key: String, value: int) -> void:
+	label.text = str(value)
+	var previous: int = _last_values.get(key, value)
+	_last_values[key] = value
+	if value != previous:
+		_punch(pill)
+
+
+func _punch(control: Control) -> void:
+	control.pivot_offset = control.size * 0.5
+	control.scale = Vector2.ONE * 1.18
+	var tween := control.create_tween()
+	tween.tween_property(control, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# --- Mãos -----------------------------------------------------------------
+
+func _build_hands() -> void:
+	var row := HBoxContainer.new()
+	row.name = "Hands"
+	row.add_theme_constant_override("separation", 18)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.anchor_left = 0.5
+	row.anchor_right = 0.5
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.offset_bottom = -MARGIN
+	add_child(row)
+	for index in range(2):
+		var slot := Panel.new()
+		slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_theme_stylebox_override("panel", _panel_style(UiIcons.PANEL, UiIcons.CREAM, 4, 22))
+		var icon := TextureRect.new()
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 14
+		icon.offset_top = 14
+		icon.offset_right = -14
+		icon.offset_bottom = -14
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(icon)
+		row.add_child(slot)
+		_hand_slots.append({"slot": slot, "icon": icon, "content": null})
+
+
+## Cada item é o ícone do que a mão carrega, ou null se ela está livre.
+func update_hands(contents: Array) -> void:
+	for index in range(_hand_slots.size()):
+		var hand: Dictionary = _hand_slots[index]
+		var content: Texture2D = contents[index] if index < contents.size() else null
+		var icon: TextureRect = hand["icon"]
+		icon.texture = content if content != null else UiIcons.HAND
+		icon.modulate = Color.WHITE if content != null else Color(1, 1, 1, 0.3)
+		if content != hand["content"]:
+			hand["content"] = content
+			_punch(hand["slot"])
+
+
+# --- Dica de controles ----------------------------------------------------
+
+func _build_controls_hint() -> void:
+	var row := HBoxContainer.new()
+	row.name = "Controls"
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.offset_left = MARGIN
+	row.offset_bottom = -MARGIN
+	row.modulate = Color(1, 1, 1, 0.9)
+	add_child(row)
+	for key in ["W", "A", "S", "D"]:
+		row.add_child(_make_key(key))
+	row.add_child(_make_spacer(14))
+	row.add_child(_make_key("E"))
+	row.add_child(_make_icon(UiIcons.HAND, 36))
+	row.add_child(_make_spacer(14))
+	row.add_child(_make_key("Q"))
+	row.add_child(_make_icon(UiIcons.PERSON, 36))
+	_controls = row
+
+
+# --- Ação sobre o atendente -------------------------------------------------
+
+func _build_prompt() -> void:
+	_prompt = PanelContainer.new()
+	_prompt.name = "ActionPrompt"
+	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt.add_theme_stylebox_override("panel", _panel_style(UiIcons.PANEL, UiIcons.PANEL, 0, 16, Vector4(8, 6, 10, 6)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt.add_child(row)
+	row.add_child(_make_key("E"))
+	var icon_holder := Control.new()
+	icon_holder.custom_minimum_size = Vector2(48, 48)
+	icon_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_icon = _make_icon(null, 48)
+	icon_holder.add_child(_prompt_icon)
+	_prompt_badge = _make_icon(null, 26)
+	_prompt_badge.position = Vector2(30, -8)
+	icon_holder.add_child(_prompt_badge)
+	row.add_child(icon_holder)
+	_prompt.visible = false
+	add_child(_prompt)
+
+
+## Mostra sobre a cabeça do atendente a tecla E e o ícone do que ela faz.
+## Sem ação (icon null) o balão some. blocked marca a ação como impossível.
+func show_action(head: Vector2, icon: Texture2D, blocked := false) -> void:
+	if icon == null:
+		_prompt.visible = false
+		return
+	var changed := not _prompt.visible or _prompt_icon.texture != icon
+	_prompt_icon.texture = icon
+	_prompt_badge.texture = UiIcons.LOST if blocked else null
+	_prompt.modulate = Color(1, 1, 1, 0.75) if blocked else Color.WHITE
+	_prompt.visible = true
+	_prompt.reset_size()
+	_prompt.position = (head - Vector2(_prompt.size.x * 0.5, _prompt.size.y + 8.0)).round()
+	if changed:
+		_punch(_prompt)
+
+
+# --- Balões do salão ------------------------------------------------------
+
+## O balão com essa chave, criado na primeira vez que é pedido.
+func bubble(key: String) -> WorldBubble:
+	if not _bubbles.has(key):
+		var new_bubble := WorldBubble.new()
+		new_bubble.name = "Bubble_" + key.validate_node_name()
+		_world_layer.add_child(new_bubble)
+		_bubbles[key] = new_bubble
+	return _bubbles[key]
+
+
+## Esconde um balão sem perder o estado (a mesa pode voltar a precisar dele).
+func hide_bubble(key: String) -> void:
+	if _bubbles.has(key):
+		(_bubbles[key] as WorldBubble).visible = false
+
+
+## Apaga os balões cujas chaves começam com prefix e não estão em keep.
+func prune_bubbles(prefix: String, keep: Array[String]) -> void:
+	for key in _bubbles.keys():
+		if String(key).begins_with(prefix) and not keep.has(key):
+			(_bubbles[key] as WorldBubble).queue_free()
+			_bubbles.erase(key)
+
+
+## "+$26" com uma moeda subindo de onde o grupo pagou.
+func pop_money(point: Vector2, amount: int, tip: int) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	row.add_child(_make_icon(UiIcons.COIN, 40))
+	var label := _make_label(40)
+	label.text = "+%d" % amount
+	label.add_theme_color_override("font_color", UiIcons.ACCENT)
+	row.add_child(label)
+	if tip > 0:
+		row.add_child(_make_icon(UiIcons.TIP, 32))
+		var tip_label := _make_label(30)
+		tip_label.text = "+%d" % tip
+		tip_label.add_theme_color_override("font_color", Color("ff9aa8"))
+		row.add_child(tip_label)
+	add_child(row)
+	row.reset_size()
+	row.position = point - Vector2(row.size.x * 0.5, row.size.y)
+	row.pivot_offset = row.size * 0.5
+	row.scale = Vector2.ONE * 0.5
+	var tween := row.create_tween().set_parallel(true)
+	tween.tween_property(row, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(row, "position:y", row.position.y - 90.0, 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.tween_property(row, "modulate:a", 0.0, 0.4).set_delay(0.7)
+	tween.chain().tween_callback(row.queue_free)
+
+
+# --- Fim do turno -----------------------------------------------------------
+
+## Cartão do fim do turno. stats: cash, tips, served, lost, sent_home,
+## cleaned, closing_time.
+func show_summary(stats: Dictionary) -> void:
+	if _summary != null:
+		return
+	_prompt.visible = false
+	_world_layer.visible = false
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.35)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	_summary = shade
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.add_child(center)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _panel_style(UiIcons.CREAM, UiIcons.INK, 6, 28, Vector4(40, 28, 40, 28)))
+	center.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.add_child(column)
+
+	var title := _make_label(44, UiIcons.INK)
+	title.text = "Fim do turno"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
+
+	var stars_row := HBoxContainer.new()
+	stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stars_row.add_theme_constant_override("separation", 10)
+	column.add_child(stars_row)
+	var earned := star_count(int(stats["served"]), int(stats["lost"]))
+	var stars: Array[TextureRect] = []
+	for index in range(3):
+		var star := _make_icon(UiIcons.STAR, 72)
+		star.modulate = Color.WHITE if index < earned else Color(0.3, 0.3, 0.3, 0.35)
+		stars_row.add_child(star)
+		stars.append(star)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 40)
+	grid.add_theme_constant_override("v_separation", 10)
+	column.add_child(grid)
+	var rows := [
+		[UiIcons.COIN, "$%d" % int(stats["cash"])],
+		[UiIcons.TIP, "$%d" % int(stats["tips"])],
+		[UiIcons.CHECK, str(stats["served"])],
+		[UiIcons.LOST, str(stats["lost"])],
+		[UiIcons.DIRTY, str(stats["cleaned"])],
+		[UiIcons.CLOCK, "+%ds" % roundi(float(stats["closing_time"]))],
+	]
+	if int(stats["sent_home"]) > 0:
+		rows.insert(4, [UiIcons.PERSON, "%d para casa" % int(stats["sent_home"])])
+	for item in rows:
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 12)
+		cell.add_child(_make_icon(item[0], 48))
+		var value := _make_label(34, UiIcons.INK)
+		value.text = item[1]
+		cell.add_child(value)
+		grid.add_child(cell)
+
+	var again := HBoxContainer.new()
+	again.alignment = BoxContainer.ALIGNMENT_CENTER
+	again.add_theme_constant_override("separation", 10)
+	again.add_child(_make_key("R"))
+	var again_label := _make_label(28, UiIcons.INK)
+	again_label.text = "novo turno"
+	again.add_child(again_label)
+	column.add_child(again)
+
+	# O cartão entra com um pulo e as estrelas ganhas aparecem uma de cada vez.
+	card.pivot_offset = card.get_combined_minimum_size() * 0.5
+	card.scale = Vector2.ONE * 0.7
+	card.create_tween().tween_property(card, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for index in range(earned):
+		var star := stars[index]
+		star.pivot_offset = Vector2(36, 36)
+		star.scale = Vector2.ZERO
+		var tween := star.create_tween()
+		tween.tween_interval(0.35 + 0.25 * index)
+		tween.tween_property(star, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func hide_summary() -> void:
+	if _summary != null:
+		_summary.queue_free()
+		_summary = null
+	_world_layer.visible = true
+
+
+## Estrelas do turno pela parte dos grupos que foi atendida.
+static func star_count(served: int, lost: int) -> int:
+	if served <= 0:
+		return 0
+	var rate := float(served) / float(served + lost)
+	if rate >= 0.85:
+		return 3
+	if rate >= 0.6:
+		return 2
+	return 1
+
+
+# --- Peças --------------------------------------------------------------------
+
+func _make_icon(texture: Texture2D, icon_size: float) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(icon_size, icon_size)
+	icon.size = Vector2(icon_size, icon_size)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
+
+
+func _make_label(font_size: int, color: Color = UiIcons.CREAM) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	if color == UiIcons.CREAM or color == UiIcons.ACCENT:
+		label.add_theme_color_override("font_outline_color", UiIcons.INK)
+		label.add_theme_constant_override("outline_size", 6)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+## Uma tecla do teclado desenhada como um botãozinho.
+func _make_key(text: String) -> PanelContainer:
+	var key := PanelContainer.new()
+	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := _panel_style(UiIcons.CREAM, UiIcons.INK, 3, 10, Vector4(10, 2, 10, 2))
+	style.border_width_bottom = 7
+	key.add_theme_stylebox_override("panel", style)
+	key.custom_minimum_size = Vector2(44, 44)
+	key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var label := _make_label(26, UiIcons.INK)
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	key.add_child(label)
+	return key
+
+
+func _make_spacer(width: float) -> Control:
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(width, 0)
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return spacer
+
+
+## margins: esquerda, cima, direita, baixo.
+func _panel_style(fill: Color, border: Color, border_width: int, radius: int, margins := Vector4.ZERO) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = margins.x
+	style.content_margin_top = margins.y
+	style.content_margin_right = margins.z
+	style.content_margin_bottom = margins.w
+	return style
