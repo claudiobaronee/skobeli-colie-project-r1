@@ -1,0 +1,9 @@
+# Cache do editor Godot 4 (recriado ao importar o projeto)
+.godot/
+
+# Exportações locais
+/build/
+/export/
+
+# Configurações pessoais do Claude Code
+.claude/settings.local.json
