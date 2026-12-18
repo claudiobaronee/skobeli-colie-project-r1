@@ -5,8 +5,8 @@ extends RefCounted
 
 ## Nome do nó do prato dentro da refeição; tudo o que não for o prato é comida.
 const PLATE_NODE := "Plate"
-## Altura do fundo do prato (o prato fica a 1,01 do chão, na mesa).
-const PLATE_FLOOR_Y := 1.045
+## Altura do fundo do prato (o prato fica no tampo da mesa).
+const PLATE_FLOOR_Y := Table.TOP + 0.035
 const SAUCE_COLOR := Color("6e3b1e")
 const CRUMB_COLOR := Color("d9a55b")
 const CRUMB_COUNT := 6

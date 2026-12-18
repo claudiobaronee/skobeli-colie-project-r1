@@ -18,7 +18,7 @@ const MARKER_HEIGHT := 1.55
 ## A animação de sentar foi feita para o personagem em tamanho real; com ele
 ## encolhido, o quadril fica abaixo do assento da cadeira (a 0,5 do chão).
 ## Por isso o cliente sentado sobe até o assento.
-const SEATED_HEIGHT := 0.26
+const SEATED_HEIGHT := 0.16
 ## Distância do centro da mesa até o cliente sentado. A animação joga o
 ## quadril para trás, então ele fica um pouco à frente da cadeira (a 1,05),
 ## para o quadril cair no meio do assento.

@@ -13,6 +13,8 @@ signal order_ready(table: Table)
 
 enum State { FREE, WAITING_TO_ORDER, WAITING_FOR_FOOD, EATING, LEAVING, DIRTY }
 
+## Altura do tampo das mesas, onde ficam o prato e a comida.
+const TOP := 0.75
 const EATING_TIME := 8.0
 const LEAVING_TIME := 0.8
 const TRANSITIONS := {

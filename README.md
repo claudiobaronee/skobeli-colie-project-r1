@@ -13,6 +13,8 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `W` `A` `S` `D`: andar; o garçom vai para onde a câmera aponta e vira sozinho para o lado em que anda.
 - Mouse ou setas `←` / `→`: girar a câmera (clique na janela para prender o mouse; `Esc` solta).
 - `E`: executar a ação mostrada sobre a cabeça do atendente (a tecla E com o ícone do que ela faz).
+- `Shift` (segurando): correr.
+- `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.
 - `Q` ou `Tab`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
 - `R`: começar outro turno depois do resumo final.
 
@@ -23,7 +25,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
 5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
-6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja. Recolher a louça libera a mesa, mas ocupa uma mão até você deixar a louça na pia, o barril de água na ponta da cozinha. Com as duas mãos cheias, não dá para recolher louça nem retirar pedido.
+6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja. Recolher a louça libera a mesa, mas ocupa uma mão até você lavá-la na pia, a tina de água na ponta da cozinha: com `E` o garçom fica lavando por 2 segundos para cada mão com louça (um anel sobre ele mostra quanto falta) e não pode andar enquanto lava. Com as duas mãos cheias, não dá para recolher louça nem retirar pedido.
 7. Depois de dois minutos o salão fecha: não entra mais ninguém e quem está na fila vai para casa (sem contar como perdido). O garçom termina as mesas ocupadas, serve os pratos, recolhe a louça e leva tudo à pia. Quando todas as mesas estão livres e as mãos vazias, o turno termina num cartão com até três estrelas (pela parte dos grupos atendida), caixa, gorjetas, grupos atendidos, clientes perdidos, grupos mandados para casa, mesas limpas e quanto tempo levou para fechar o salão.
 
 ### Interface
