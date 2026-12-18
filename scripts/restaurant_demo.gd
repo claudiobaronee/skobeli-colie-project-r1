@@ -8,6 +8,16 @@ const ROOM_SIZE := 16.0
 const SHIFT_DURATION := 120.0
 const INTERACTION_RANGE := 2.0
 const MAX_QUEUE_SIZE := 3
+const WAITER_CHARACTER := CUSTOMER_CHARACTER_DIR + "Knight.glb"
+const WAITER_SCALE := 0.55
+const WAITER_HIDDEN_PARTS: Array[String] = ["_Helmet", "_HelmetVisor", "_Cape"]
+## Game action name -> KayKit animation clip.
+const WAITER_ANIMATIONS := {
+	"idle": "Idle_A",
+	"walk": "Walking_A",
+	"pick_up": "PickUp",
+	"interact": "Interact",
+}
 
 var player: CharacterBody3D
 var waiter_animation_player: AnimationPlayer
@@ -16,8 +26,8 @@ var food_hand_attachment: BoneAttachment3D
 var held_food: Node3D
 var counter_food: Node3D
 var hud_label: Label
-var table_data: Array[Dictionary] = []
-var waiting_groups: Array[Dictionary] = []
+var mesas: Array[Mesa] = []
+var fila := Fila.new(MAX_QUEUE_SIZE, Vector3(ROOM_SIZE * 0.5, 0.0, 0.65))
 var customer_animations: Dictionary = {}
 var customer_character_paths: Array[String] = [
 	CUSTOMER_CHARACTER_DIR + "Barbarian.glb",
@@ -29,7 +39,7 @@ var customer_character_paths: Array[String] = [
 ]
 var shift_time_left := SHIFT_DURATION
 var spawn_timer := 2.0
-var player_holds_order := -1
+var pedido_em_maos: Pedido
 var cash := 0
 var served_groups := 0
 var lost_groups := 0
@@ -64,8 +74,9 @@ func _process(delta: float) -> void:
 		_spawn_waiting_group()
 		spawn_timer = 12.0
 
-	_update_waiting_groups(delta)
-	_update_tables(delta)
+	lost_groups += fila.atualizar(delta)
+	for mesa in mesas:
+		mesa.atualizar(delta)
 	if shift_time_left <= 0.0:
 		shift_finished = true
 	_update_hud()
@@ -249,18 +260,10 @@ func _build_tables() -> void:
 		marker.outline_size = 8
 		marker.position = Vector3(spot.x, 2.15, spot.y)
 		add_child(marker)
-		table_data.append({
-			"position": spot,
-			"state": "free",
-			"profile": "",
-			"patience": 0.0,
-			"timer": 0.0,
-			"party_size": 1,
-			"guest_visual": null,
-			"meal_visual": null,
-			"marker": marker,
-		})
-		_update_table_marker(index)
+		var mesa := Mesa.new(index, spot, marker)
+		mesa.grupo_desistiu.connect(_on_mesa_grupo_desistiu)
+		mesa.pedido_ficou_pronto.connect(_on_mesa_pedido_ficou_pronto)
+		mesas.append(mesa)
 
 		_add_chair(Vector3(spot.x, 0.0, spot.y - 1.05), 0.0, index)
 		_add_chair(Vector3(spot.x, 0.0, spot.y + 1.05), PI, index + 1)
@@ -337,19 +340,24 @@ func _build_player() -> void:
 	collider.shape = capsule_shape
 	player.add_child(collider)
 
-	var waiter_scene := load("res://assets/diner_waiter.glb") as PackedScene
+	# The waiter is a KayKit Adventurers character (CC0) without helmet and cape,
+	# animated with the same KayKit animation packs as the customers.
+	var waiter_scene := load(WAITER_CHARACTER) as PackedScene
 	if waiter_scene == null:
-		push_error("Could not load the diner waiter GLB.")
+		push_error("Could not load the waiter character: " + WAITER_CHARACTER)
 		return
 	var waiter := waiter_scene.instantiate() as Node3D
-	waiter.name = "DinerWaiter"
-	# Keep the imported forward axis aligned with the movement controller.
-	waiter.rotation.y = 0.0
+	waiter.name = "Waiter"
+	waiter.scale = Vector3.ONE * WAITER_SCALE
 	player.add_child(waiter)
+	for mesh in waiter.find_children("*", "MeshInstance3D", true, false):
+		for hidden_part in WAITER_HIDDEN_PARTS:
+			if String(mesh.name).ends_with(hidden_part):
+				mesh.visible = false
 	var skeleton_nodes := waiter.find_children("*", "Skeleton3D", true, false)
 	if not skeleton_nodes.is_empty():
 		var skeleton := skeleton_nodes[0] as Skeleton3D
-		var hand_bone_index := skeleton.find_bone("mixamorig:RightHand")
+		var hand_bone_index := skeleton.find_bone("handslot.r")
 		if hand_bone_index >= 0:
 			food_hand_attachment = BoneAttachment3D.new()
 			food_hand_attachment.name = "FoodHandAttachment"
@@ -357,23 +365,25 @@ func _build_player() -> void:
 			skeleton.add_child(food_hand_attachment)
 		else:
 			push_warning("The waiter right hand bone was not found; food will not attach to the hand.")
-	var animation_nodes := waiter.find_children("*", "AnimationPlayer", true, false)
-	if not animation_nodes.is_empty():
-		waiter_animation_player = animation_nodes[0] as AnimationPlayer
-		_set_waiter_animation("idle")
-	else:
-		push_warning("The waiter model loaded without an AnimationPlayer.")
+	waiter_animation_player = AnimationPlayer.new()
+	waiter_animation_player.name = "WaiterAnimationPlayer"
+	waiter_animation_player.root_node = NodePath("..")
+	var library := AnimationLibrary.new()
+	for clip_name in WAITER_ANIMATIONS.values():
+		if customer_animations.has(clip_name):
+			library.add_animation(clip_name, customer_animations[clip_name])
+		else:
+			push_warning("Waiter animation is missing: " + clip_name)
+	waiter_animation_player.add_animation_library("", library)
+	waiter.add_child(waiter_animation_player)
+	_set_waiter_animation("idle")
 
 
 func _set_waiter_animation(animation_name: String) -> void:
 	if waiter_animation_player == null:
 		return
-	var selected_animation := ""
-	for available_animation in waiter_animation_player.get_animation_list():
-		if available_animation.to_lower() == animation_name.to_lower() or available_animation.to_lower().ends_with("/" + animation_name.to_lower()):
-			selected_animation = available_animation
-			break
-	if selected_animation.is_empty():
+	var selected_animation := String(WAITER_ANIMATIONS.get(animation_name, ""))
+	if selected_animation.is_empty() or not waiter_animation_player.has_animation(selected_animation):
 		return
 	if waiter_animation_player.current_animation != selected_animation:
 		waiter_animation_player.play(selected_animation)
@@ -429,15 +439,15 @@ func _update_hud() -> void:
 	var minutes := total_seconds / 60
 	var seconds := total_seconds % 60
 	var order_text := "Mãos livres"
-	if player_holds_order >= 0:
-		order_text = "Pedido da mesa %d" % (player_holds_order + 1)
+	if pedido_em_maos != null:
+		order_text = "Pedido da mesa %d" % pedido_em_maos.numero_mesa
 	var action := _get_available_action()
 	var prompt := "WASD mover  |  E interagir"
 	if not action.is_empty():
 		prompt = String(action["message"])
-	elif not waiting_groups.is_empty() and _find_free_table() < 0:
+	elif not fila.esta_vazia() and _find_free_table() == null:
 		prompt = "Salão cheio — limpe uma mesa para acomodar a fila"
-	hud_label.text = "TURNO DE TESTE  |  %02d:%02d\nCaixa: $%d  |  Atendidos: %d\nFila: %d/%d  |  Perdidos: %d  |  %s\n%s" % [minutes, seconds, cash, served_groups, waiting_groups.size(), MAX_QUEUE_SIZE, lost_groups, order_text, prompt]
+	hud_label.text = "TURNO DE TESTE  |  %02d:%02d\nCaixa: $%d  |  Atendidos: %d\nFila: %d/%d  |  Perdidos: %d  |  %s\n%s" % [minutes, seconds, cash, served_groups, fila.tamanho(), MAX_QUEUE_SIZE, lost_groups, order_text, prompt]
 
 
 func _get_available_action() -> Dictionary:
@@ -446,38 +456,36 @@ func _get_available_action() -> Dictionary:
 	var best_action: Dictionary = {}
 	var best_distance := INTERACTION_RANGE
 
-	if not waiting_groups.is_empty() and _find_free_table() >= 0:
+	if not fila.esta_vazia() and _find_free_table() != null:
 		var queue_distance := _distance_to(Vector3(ROOM_SIZE * 0.5, 0.0, 0.8))
 		if queue_distance < best_distance:
 			best_distance = queue_distance
 			best_action = {"kind": "seat", "message": "E — acomodar grupo na fila"}
 
-	if player_holds_order < 0:
+	if pedido_em_maos == null:
 		var ready_table := _find_ready_table()
-		if ready_table >= 0:
+		if ready_table != null:
 			var counter_distance := _distance_to(Vector3(ROOM_SIZE * 0.5, 0.0, 12.6))
 			if counter_distance < best_distance:
 				best_distance = counter_distance
-				best_action = {"kind": "pickup", "index": ready_table, "message": "E — retirar pedido da mesa %d" % (ready_table + 1)}
+				best_action = {"kind": "pickup", "mesa": ready_table, "message": "E — retirar pedido da mesa %d" % ready_table.numero()}
 
-	for index in range(table_data.size()):
-		var table: Dictionary = table_data[index]
+	for mesa in mesas:
 		var message := ""
-		match String(table["state"]):
-			"needs_order":
-				message = "E — anotar pedido da mesa %d" % (index + 1)
-			"carrying":
-				if player_holds_order == index:
-					message = "E — servir a mesa %d" % (index + 1)
-			"dirty":
-				message = "E — limpar a mesa %d" % (index + 1)
+		match mesa.estado:
+			Mesa.Estado.AGUARDANDO_PEDIDO:
+				message = "E — anotar pedido da mesa %d" % mesa.numero()
+			Mesa.Estado.AGUARDANDO_COMIDA:
+				if pedido_em_maos != null and mesa.pedido == pedido_em_maos:
+					message = "E — servir a mesa %d" % mesa.numero()
+			Mesa.Estado.SUJA:
+				message = "E — limpar a mesa %d" % mesa.numero()
 		if message.is_empty():
 			continue
-		var spot: Vector2 = table["position"]
-		var table_distance := _distance_to(Vector3(spot.x, 0.0, spot.y))
+		var table_distance := _distance_to(mesa.posicao_3d())
 		if table_distance < best_distance:
 			best_distance = table_distance
-			best_action = {"kind": "table", "index": index, "message": message}
+			best_action = {"kind": "table", "mesa": mesa, "message": message}
 	return best_action
 
 
@@ -485,18 +493,18 @@ func _distance_to(point: Vector3) -> float:
 	return Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(point.x, point.z))
 
 
-func _find_free_table() -> int:
-	for index in range(table_data.size()):
-		if table_data[index]["state"] == "free":
-			return index
-	return -1
+func _find_free_table() -> Mesa:
+	for mesa in mesas:
+		if mesa.esta_livre():
+			return mesa
+	return null
 
 
-func _find_ready_table() -> int:
-	for index in range(table_data.size()):
-		if table_data[index]["state"] == "ready":
-			return index
-	return -1
+func _find_ready_table() -> Mesa:
+	for mesa in mesas:
+		if mesa.tem_pedido_pronto():
+			return mesa
+	return null
 
 
 func _perform_interaction() -> void:
@@ -507,66 +515,57 @@ func _perform_interaction() -> void:
 		"seat":
 			_seat_next_group()
 		"pickup":
-			_pick_up_order(int(action["index"]))
+			_pick_up_order(action["mesa"])
 		"table":
-			_interact_with_table(int(action["index"]))
+			_interact_with_table(action["mesa"])
 
 
 func _seat_next_group() -> void:
-	var table_index := _find_free_table()
-	if table_index < 0 or waiting_groups.is_empty():
+	var mesa := _find_free_table()
+	if mesa == null or fila.esta_vazia():
 		return
-	var group: Dictionary = waiting_groups.pop_front()
-	_remove_guest_visual(group["visual"])
-	var table: Dictionary = table_data[table_index]
-	var spot: Vector2 = table["position"]
-	table["profile"] = group["profile"]
-	table["party_size"] = group["party_size"]
-	table["patience"] = 22.0 if group["profile"] == "Com pressa" else 34.0
-	table["guest_visual"] = _make_guest_group(
-		Vector3(spot.x, 0.0, spot.y),
-		String(group["profile"]),
-		true,
-		int(group["party_size"])
-	)
-	_set_table_state(table_index, "needs_order")
-	_refresh_queue_positions()
+	var grupo := fila.chamar_proximo()
+	grupo.sentar(self, mesa.posicao_3d())
+	mesa.acomodar(grupo)
 
 
-func _pick_up_order(table_index: int) -> void:
-	if table_index < 0 or table_index >= table_data.size() or player_holds_order >= 0:
+func _pick_up_order(mesa: Mesa) -> void:
+	if mesa == null or pedido_em_maos != null:
 		return
-	if table_data[table_index]["state"] != "ready":
+	if not mesa.tem_pedido_pronto():
 		return
-	player_holds_order = table_index
+	pedido_em_maos = mesa.pedido
 	_play_waiter_action("pick_up")
 	_move_counter_food_to_hand()
-	_set_table_state(table_index, "carrying")
+	mesa.retirar_pedido()
 	_ensure_counter_food_available()
 
 
-func _interact_with_table(table_index: int) -> void:
-	var table: Dictionary = table_data[table_index]
-	match String(table["state"]):
-		"needs_order":
-			table["timer"] = 5.0
-			_set_table_state(table_index, "preparing")
-		"carrying":
-			if player_holds_order != table_index:
+func _interact_with_table(mesa: Mesa) -> void:
+	match mesa.estado:
+		Mesa.Estado.AGUARDANDO_PEDIDO:
+			mesa.anotar_pedido()
+		Mesa.Estado.AGUARDANDO_COMIDA:
+			if pedido_em_maos == null or mesa.pedido != pedido_em_maos:
 				return
-			player_holds_order = -1
-			table["timer"] = 8.0
-			table["meal_visual"] = _create_table_meal(table["position"])
+			pedido_em_maos = null
+			var meal := _create_table_meal(mesa.posicao)
 			_play_waiter_action("interact")
-			_deliver_held_food(table["meal_visual"], table["position"])
+			_deliver_held_food(meal, mesa.posicao)
 			cash += 20
 			served_groups += 1
-			_set_table_state(table_index, "eating")
-		"dirty":
-			_remove_guest_visual(table["meal_visual"])
-			table["meal_visual"] = null
+			mesa.servir(meal)
+		Mesa.Estado.SUJA:
+			mesa.limpar()
 			cleaned_tables += 1
-			_set_table_state(table_index, "free")
+
+
+func _on_mesa_grupo_desistiu(_mesa: Mesa) -> void:
+	lost_groups += 1
+
+
+func _on_mesa_pedido_ficou_pronto(_mesa: Mesa) -> void:
+	_ensure_counter_food_available()
 
 
 func _create_table_meal(spot: Vector2) -> Node3D:
@@ -600,7 +599,7 @@ func _deliver_held_food(meal: Node3D, spot: Vector2) -> void:
 
 
 func _ensure_counter_food_available() -> void:
-	if _find_ready_table() < 0 or (counter_food != null and is_instance_valid(counter_food)):
+	if _find_ready_table() == null or (counter_food != null and is_instance_valid(counter_food)):
 		return
 	counter_food = _add_model(
 		self,
@@ -620,171 +619,25 @@ func _move_counter_food_to_hand() -> void:
 	counter_food = null
 	var target_parent: Node3D = food_hand_attachment if food_hand_attachment != null else player
 	held_food.reparent(target_parent, true)
-	var hand_position := Vector3(0.0, 0.02, 0.04) if food_hand_attachment != null else Vector3(0.0, 1.0, 0.28)
+	var hand_position := Vector3(0.0, 0.1, 0.0) if food_hand_attachment != null else Vector3(0.0, 1.0, 0.28)
+	# The hand bone sits inside the scaled waiter, so undo that scale for the food.
+	var hand_scale := 0.18 / WAITER_SCALE if food_hand_attachment != null else 0.18
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(held_food, "position", hand_position, 0.35)
 	tween.tween_property(held_food, "rotation", Vector3.ZERO, 0.35)
-	tween.tween_property(held_food, "scale", Vector3(0.18, 0.18, 0.18), 0.35)
+	tween.tween_property(held_food, "scale", Vector3.ONE * hand_scale, 0.35)
 
 
 func _spawn_waiting_group() -> void:
-	if waiting_groups.size() >= MAX_QUEUE_SIZE:
+	if fila.esta_cheia():
 		lost_groups += 1
 		return
-	var profile := "Com pressa" if randf() < 0.5 else "Tranquilo"
+	var profile := GrupoDeClientes.PERFIL_COM_PRESSA if randf() < 0.5 else GrupoDeClientes.PERFIL_TRANQUILO
 	var party_size := randi_range(1, 2)
-	var visual := _make_guest_group(Vector3.ZERO, profile, false, party_size)
-	var group := {
-		"id": next_group_id,
-		"profile": profile,
-		"party_size": party_size,
-		"patience": 22.0 if profile == "Com pressa" else 34.0,
-		"visual": visual,
-	}
+	var grupo := GrupoDeClientes.new(next_group_id, profile, party_size, customer_character_paths, customer_animations)
+	grupo.entrar_na_fila(self)
 	next_group_id += 1
-	waiting_groups.append(group)
-	_refresh_queue_positions()
-
-
-func _refresh_queue_positions() -> void:
-	for index in range(waiting_groups.size()):
-		var group: Dictionary = waiting_groups[index]
-		var visual: Node3D = group["visual"]
-		var x_offset := -0.58 if index % 2 == 0 else 0.58
-		var row := floori(float(index) / 2.0)
-		visual.position = Vector3(ROOM_SIZE * 0.5 + x_offset, 0.0, 0.65 + float(row) * 0.75)
-
-
-func _make_guest_group(position: Vector3, profile: String, seated: bool, party_size: int) -> Node3D:
-	var group_root := Node3D.new()
-	group_root.name = "GuestGroup"
-	group_root.position = position
-	add_child(group_root)
-	var members: Array[Dictionary] = []
-	for member_index in range(party_size):
-		var character_path := customer_character_paths[randi_range(0, customer_character_paths.size() - 1)]
-		var character_scene := load(character_path) as PackedScene
-		if character_scene == null:
-			push_error("Could not load customer character: " + character_path)
-			continue
-		var character := character_scene.instantiate() as Node3D
-		character.name = "Customer_%02d" % member_index
-		character.scale = Vector3(0.55, 0.55, 0.55)
-		if seated:
-			if member_index == 0:
-				character.position = Vector3(0.0, 0.0, 1.04)
-				character.rotation.y = PI
-			else:
-				character.position = Vector3(0.0, 0.0, -1.04)
-				character.rotation.y = 0.0
-		else:
-			var x_offset := (float(member_index) - (float(party_size) - 1.0) * 0.5) * 0.55
-			character.position = Vector3(x_offset, 0.0, 0.0)
-		group_root.add_child(character)
-		var animation_player := AnimationPlayer.new()
-		animation_player.name = "CustomerAnimationPlayer"
-		animation_player.root_node = NodePath("..")
-		var library := AnimationLibrary.new()
-		for animation_name in customer_animations:
-			library.add_animation(String(animation_name), customer_animations[animation_name])
-		animation_player.add_animation_library("", library)
-		character.add_child(animation_player)
-		var member := {"character": character, "animation_player": animation_player, "eat_timer": randf_range(0.8, 2.5)}
-		members.append(member)
-		_set_customer_animation(member, "Sit_Chair_Down" if seated else "Idle_A")
-	group_root.set_meta("members", members)
-	return group_root
-
-
-func _update_waiting_groups(delta: float) -> void:
-	var queue_changed := false
-	for index in range(waiting_groups.size() - 1, -1, -1):
-		var group: Dictionary = waiting_groups[index]
-		group["patience"] = float(group["patience"]) - delta
-		if float(group["patience"]) <= 0.0:
-			_remove_guest_visual(group["visual"])
-			waiting_groups.remove_at(index)
-			lost_groups += 1
-			queue_changed = true
-	if queue_changed:
-		_refresh_queue_positions()
-
-
-func _update_tables(delta: float) -> void:
-	for index in range(table_data.size()):
-		var table: Dictionary = table_data[index]
-		match String(table["state"]):
-			"needs_order":
-				table["patience"] = float(table["patience"]) - delta
-				if float(table["patience"]) <= 0.0:
-					_remove_guest_visual(table["guest_visual"])
-					table["guest_visual"] = null
-					lost_groups += 1
-					_set_table_state(index, "free")
-			"preparing", "eating", "leaving":
-				table["timer"] = float(table["timer"]) - delta
-				if table["state"] == "eating":
-					_animate_customer_meal(table["guest_visual"], delta)
-				if float(table["timer"]) <= 0.0:
-					if table["state"] == "preparing":
-						_set_table_state(index, "ready")
-						_ensure_counter_food_available()
-					elif table["state"] == "eating":
-						table["timer"] = 0.8
-						_set_table_state(index, "leaving")
-					else:
-						_remove_guest_visual(table["guest_visual"])
-						table["guest_visual"] = null
-						_set_table_state(index, "dirty")
-
-
-func _set_table_state(index: int, new_state: String) -> void:
-	var table: Dictionary = table_data[index]
-	table["state"] = new_state
-	_update_table_marker(index)
-	if new_state == "eating":
-		_set_guest_group_animation(table["guest_visual"], "Sit_Chair_Idle")
-	elif new_state == "leaving":
-		_set_guest_group_animation(table["guest_visual"], "Sit_Chair_StandUp")
-	elif new_state == "needs_order":
-		_set_guest_group_animation(table["guest_visual"], "Sit_Chair_Down")
-
-
-func _update_table_marker(index: int) -> void:
-	var table: Dictionary = table_data[index]
-	var marker: Label3D = table["marker"]
-	var text := ""
-	var color := Color("ffffff")
-	match String(table["state"]):
-		"needs_order":
-			text = "PEDIDO"
-			color = Color("ffe08a")
-		"preparing":
-			text = "PREPARANDO"
-			color = Color("c5e6ff")
-		"ready":
-			text = "PRONTO"
-			color = Color("b5f0b0")
-		"carrying":
-			text = "ENTREGAR"
-			color = Color("ffe08a")
-		"eating":
-			text = "COMENDO"
-			color = Color("b5f0b0")
-		"leaving":
-			text = "SAINDO"
-			color = Color("b5f0b0")
-		"dirty":
-			text = "LIMPAR"
-			color = Color("ffb09c")
-	marker.text = text
-	marker.modulate = color
-	marker.visible = not text.is_empty()
-
-
-func _remove_guest_visual(visual: Variant) -> void:
-	if visual is Node and is_instance_valid(visual):
-		visual.queue_free()
+	fila.entrar(grupo)
 
 
 func _load_customer_animations() -> void:
@@ -817,35 +670,6 @@ func _load_customer_animations() -> void:
 			push_warning("Customer animation is missing: " + required_animation)
 
 
-func _set_customer_animation(member: Dictionary, animation_name: String) -> void:
-	var animation_player: AnimationPlayer = member["animation_player"]
-	if animation_player.has_animation(animation_name):
-		animation_player.play(animation_name)
-
-
-func _set_guest_group_animation(guest_group: Variant, animation_name: String) -> void:
-	if not guest_group is Node3D or not is_instance_valid(guest_group):
-		return
-	if not guest_group.has_meta("members"):
-		return
-	for member in guest_group.get_meta("members"):
-		_set_customer_animation(member, animation_name)
-
-
-func _animate_customer_meal(guest_group: Variant, delta: float) -> void:
-	if not guest_group is Node3D or not is_instance_valid(guest_group) or not guest_group.has_meta("members"):
-		return
-	var members: Array = guest_group.get_meta("members")
-	for member in members:
-		member["eat_timer"] = float(member["eat_timer"]) - delta
-		if float(member["eat_timer"]) <= 0.0:
-			var player: AnimationPlayer = member["animation_player"]
-			if player.has_animation("Interact"):
-				player.play("Interact")
-				player.queue("Sit_Chair_Idle")
-			member["eat_timer"] = randf_range(2.0, 4.0)
-
-
 func _restart_shift() -> void:
 	if held_food != null and is_instance_valid(held_food):
 		held_food.queue_free()
@@ -853,21 +677,12 @@ func _restart_shift() -> void:
 	if counter_food != null and is_instance_valid(counter_food):
 		counter_food.queue_free()
 	counter_food = null
-	for group in waiting_groups:
-		_remove_guest_visual(group["visual"])
-	waiting_groups.clear()
-	for index in range(table_data.size()):
-		var table: Dictionary = table_data[index]
-		_remove_guest_visual(table["guest_visual"])
-		_remove_guest_visual(table["meal_visual"])
-		table["guest_visual"] = null
-		table["meal_visual"] = null
-		table["patience"] = 0.0
-		table["timer"] = 0.0
-		_set_table_state(index, "free")
+	fila.esvaziar()
+	for mesa in mesas:
+		mesa.resetar()
 	shift_time_left = SHIFT_DURATION
 	spawn_timer = 2.0
-	player_holds_order = -1
+	pedido_em_maos = null
 	cash = 0
 	served_groups = 0
 	lost_groups = 0
