@@ -32,7 +32,7 @@ var _hand_slots: Array[Dictionary] = []
 var _prompt: PanelContainer
 var _prompt_icon: TextureRect
 var _prompt_badge: TextureRect
-var _controls: Control
+var _prompt_key: PanelContainer
 var _summary: Control
 var _last_values := {}
 
@@ -46,7 +46,7 @@ func _ready() -> void:
 	_build_prompt()
 	_build_top_bar()
 	_build_hands()
-	_build_controls_hint()
+	_build_menu_hint()
 
 
 # --- Topo ---------------------------------------------------------------
@@ -193,23 +193,10 @@ func update_hands(contents: Array) -> void:
 			_punch(hand["slot"])
 
 
-# --- Dica de controles ----------------------------------------------------
+# --- Dica do menu ------------------------------------------------------
 
-func _build_controls_hint() -> void:
-	var row := HBoxContainer.new()
-	row.name = "Controls"
-	row.add_theme_constant_override("separation", 6)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.anchor_top = 1.0
-	row.anchor_bottom = 1.0
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.offset_left = MARGIN
-	row.offset_bottom = -MARGIN
-	row.modulate = Color(1, 1, 1, 0.9)
-	add_child(row)
-	_controls = row
-	refresh_controls()
-
+## Os atalhos ficam só no menu do Esc; na tela, só a dica de como abri-lo.
+func _build_menu_hint() -> void:
 	# Esc abre o menu de pausa, com as teclas e a câmera.
 	var menu_hint := HBoxContainer.new()
 	menu_hint.name = "MenuHint"
@@ -228,24 +215,13 @@ func _build_controls_hint() -> void:
 	add_child(menu_hint)
 
 
-## Redesenha a dica com as teclas atuais (o jogador pode trocá-las no menu).
+## Atualiza a tecla do balão de ação com a tecla atual de interagir (o
+## jogador pode trocá-la no menu).
 func refresh_controls() -> void:
-	if _controls == null:
+	if _prompt_key == null:
 		return
-	for child in _controls.get_children():
-		child.queue_free()
-	for action in ["move_forward", "move_left", "move_back", "move_right"]:
-		_controls.add_child(_make_key(_first_key(action)))
-	var hints := [["interact", UiIcons.HAND], ["select_next_group", UiIcons.PERSON], ["run", UiIcons.RUN], ["dash", UiIcons.DASH]]
-	for hint in hints:
-		_controls.add_child(_make_spacer(14))
-		_controls.add_child(_make_key(_first_key(hint[0])))
-		_controls.add_child(_make_icon(hint[1], 36))
-
-
-## Só a primeira tecla da ação, para a dica não ficar comprida.
-func _first_key(action: String) -> String:
-	return GameSettings.key_text(action).get_slice(" / ", 0)
+	var label := _prompt_key.get_child(0) as Label
+	label.text = GameSettings.key_text("interact").get_slice(" / ", 0)
 
 
 # --- Ação sobre o atendente -------------------------------------------------
@@ -259,7 +235,8 @@ func _build_prompt() -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.add_child(row)
-	row.add_child(_make_key("E"))
+	_prompt_key = _make_key("E")
+	row.add_child(_prompt_key)
 	var icon_holder := Control.new()
 	icon_holder.custom_minimum_size = Vector2(48, 48)
 	icon_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -347,7 +324,7 @@ func pop_money(point: Vector2, amount: int, tip: int) -> void:
 # --- Fim do turno -----------------------------------------------------------
 
 ## Cartão do fim do turno. stats: cash, tips, served, lost, sent_home,
-## cleaned, closing_time.
+## cleaned, beers, messes, closing_time.
 func show_summary(stats: Dictionary) -> void:
 	if _summary != null:
 		return
@@ -400,6 +377,8 @@ func show_summary(stats: Dictionary) -> void:
 		[UiIcons.CHECK, str(stats["served"])],
 		[UiIcons.LOST, str(stats["lost"])],
 		[UiIcons.DIRTY, str(stats["cleaned"])],
+		[UiIcons.BEER, str(stats.get("beers", 0))],
+		[UiIcons.MOP, str(stats.get("messes", 0))],
 		[UiIcons.CLOCK, "+%ds" % roundi(float(stats["closing_time"]))],
 	]
 	if int(stats["sent_home"]) > 0:

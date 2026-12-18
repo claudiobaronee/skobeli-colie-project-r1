@@ -116,6 +116,11 @@ func calculate_tip(bill: int) -> int:
 	return roundi(float(bill) * MAX_TIP * patience_fraction())
 
 
+## Devolve uma fração da paciência cheia, sem passar dela (uma cerveja enquanto espera).
+func restore_patience(fraction: float) -> void:
+	patience = minf(patience + max_patience * fraction, max_patience)
+
+
 func _reset_patience(extra: float) -> void:
 	max_patience = patience_for_profile(profile) + extra
 	patience = max_patience
