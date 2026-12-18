@@ -44,12 +44,24 @@ var hud_label: Label
 var mesas: Array[Mesa] = []
 ## The entrance is on the side wall near the front; the queue waits outside it.
 const ENTRANCE_Z := ROOM_SIZE / 6.0
+## Outside the building: a sidewalk all around and a street beyond it.
+const SIDEWALK_WIDTH := 3.2
+const ROAD_WIDTH := 6.0
+const GRASS_COLOR := Color("47783a")
+const ROAD_COLOR := Color("4b4f57")
+const LANE_COLOR := Color("f2e6c2")
+const SIDEWALK_COLOR := Color("b3ada2")
+const CURB_COLOR := Color("85807a")
 ## Where the waiter stands to drop dirty dishes in the sink.
 const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 ## The HUD is a column on the left edge of the screen.
-const HUD_WIDTH := 360.0
+const HUD_WIDTH := 252.0
 const HUD_MARGIN := 16.0
 const CAMERA_SHIFT := 1.0
+## How far from the screen edges the waiter must stay, in pixels.
+const SCREEN_EDGE_MARGIN := 24.0
+## Roughly how tall the waiter is, so his head stays on screen too.
+const WAITER_HEIGHT := 1.4
 var fila := Fila.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z))
 var cardapio := Cardapio.padrao()
 var customer_animations: Dictionary = {}
@@ -181,7 +193,39 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y -= gravity * delta
 	else:
 		player.velocity.y = 0.0
+	var before := player.global_position
 	player.move_and_slide()
+	_keep_player_on_screen(before)
+
+
+## Keeps the waiter inside what the camera shows and out from under the side
+## panel. If a step would take him off screen, he keeps only the part of the
+## step that stays on it, so he slides along the edge.
+func _keep_player_on_screen(before: Vector3) -> void:
+	var after := player.global_position
+	if _on_screen(after):
+		return
+	for candidate in [Vector3(before.x, after.y, after.z), Vector3(after.x, after.y, before.z), before]:
+		if _on_screen(candidate):
+			player.global_position = candidate
+			return
+
+
+func _on_screen(spot: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return true
+	var area := get_viewport().get_visible_rect()
+	area.position.x += HUD_MARGIN + HUD_WIDTH
+	area.size.x -= HUD_MARGIN + HUD_WIDTH
+	area = area.grow(-SCREEN_EDGE_MARGIN)
+	if area.size.x <= 0.0 or area.size.y <= 0.0:
+		return true  # Window too small to judge (e.g. headless runs).
+	for height in [0.0, WAITER_HEIGHT]:
+		var point := spot + Vector3(0.0, height, 0.0)
+		if camera.is_position_behind(point) or not area.has_point(camera.unproject_position(point)):
+			return false
+	return true
 
 
 func _setup_input() -> void:
@@ -212,8 +256,8 @@ func _build_world() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	# Blend the far ground with the restaurant floor so no blue-gray void frames the scene.
-	environment.background_color = Color("dfc99e")
+	# Blend the far ground with the grass outside so no blue-gray void frames the scene.
+	environment.background_color = GRASS_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("fff0d8")
 	environment.ambient_light_energy = 0.65
@@ -245,9 +289,10 @@ func _build_room() -> void:
 		self,
 		"Warm tile floor",
 		Vector3(ROOM_SIZE * 0.5, -0.15, ROOM_SIZE * 0.5),
-		Vector3(ROOM_SIZE + 32.0, 0.3, ROOM_SIZE + 32.0),
+		Vector3(ROOM_SIZE, 0.3, ROOM_SIZE),
 		Color("dfc99e")
 	)
+	_build_street()
 	_add_box(
 		self,
 		"Welcome mat",
@@ -256,12 +301,10 @@ func _build_room() -> void:
 		Color("71968b"),
 		false
 	)
-	_add_furniture_model(self, "cactus_medium_A", Vector3(1.25, 0.0, 0.9), Vector3.ONE, 0.0)
-	_add_furniture_model(self, "cactus_medium_B", Vector3(14.75, 0.0, 1.7), Vector3.ONE, 0.0)
-	_add_furniture_model(self, "cactus_medium_B", Vector3(1.25, 0.0, 12.4), Vector3.ONE, 0.0)
-	_add_furniture_model(self, "cactus_medium_A", Vector3(14.75, 0.0, 12.4), Vector3.ONE, 0.0)
-	_add_furniture_model(self, "lamp_standing", Vector3(1.4, 0.0, 6.0), Vector3.ONE, 0.0)
-	_add_furniture_model(self, "lamp_standing", Vector3(14.6, 0.0, 6.0), Vector3.ONE, 0.0)
+	_add_solid(_add_furniture_model(self, "cactus_medium_A", Vector3(1.25, 0.0, 0.9), Vector3.ONE, 0.0))
+	_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(14.75, 0.0, 1.7), Vector3.ONE, 0.0))
+	_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(1.25, 0.0, 12.4), Vector3.ONE, 0.0))
+	_add_solid(_add_furniture_model(self, "cactus_medium_A", Vector3(14.75, 0.0, 12.4), Vector3.ONE, 0.0))
 	_add_furniture_model(self, "shelf_B_large_decorated", Vector3(3.0, 0.0, 15.15), Vector3.ONE, 0.0)
 
 	# The back and front walls frame the restaurant; the entrance is on the side wall
@@ -275,12 +318,56 @@ func _build_room() -> void:
 
 	for z in [ROOM_SIZE / 6.0, ROOM_SIZE / 2.0, ROOM_SIZE * 5.0 / 6.0]:
 		var side_piece := "wall"
-		if is_equal_approx(z, ROOM_SIZE * 0.5):
-			side_piece = "wall_decorated"
-		elif is_equal_approx(z, ENTRANCE_Z):
+		if is_equal_approx(z, ENTRANCE_Z):
 			side_piece = "wall_doorway"
 		_add_wall(side_piece, Vector3(0.0, 0.0, z), PI * 0.5)
 		_add_wall("wall", Vector3(ROOM_SIZE, 0.0, z), PI * 0.5)
+
+
+## The outside of the restaurant: grass, a sidewalk all around the building
+## (where the queue waits) and a street with lane markings and a crosswalk on
+## the entrance side and in front. Made of plain boxes and the KayKit plants
+## already in the project, so it needs no new assets.
+func _build_street() -> void:
+	var outer := ROOM_SIZE + 2.0 * (SIDEWALK_WIDTH + ROAD_WIDTH)
+	_add_box(
+		self,
+		"Grass",
+		Vector3(ROOM_SIZE * 0.5, -0.151, ROOM_SIZE * 0.5),
+		Vector3(ROOM_SIZE + 80.0, 0.3, ROOM_SIZE + 80.0),
+		GRASS_COLOR
+	)
+	# Roads: one along the entrance side, one along the front.
+	var road_center := -SIDEWALK_WIDTH - ROAD_WIDTH * 0.5
+	_add_box(self, "Side road", Vector3(road_center, 0.0, ROOM_SIZE * 0.5), Vector3(ROAD_WIDTH, 0.02, outer + 40.0), ROAD_COLOR, false)
+	_add_box(self, "Front road", Vector3(ROOM_SIZE * 0.5, 0.0, road_center), Vector3(outer + 40.0, 0.02, ROAD_WIDTH), ROAD_COLOR, false)
+	# Dashed center lines.
+	var dash := 1.4
+	var z := -SIDEWALK_WIDTH - ROAD_WIDTH
+	while z < ROOM_SIZE + 24.0:
+		_add_box(self, "Side lane dash", Vector3(road_center, 0.015, z), Vector3(0.14, 0.02, dash), LANE_COLOR, false)
+		z += dash * 2.2
+	var x := -SIDEWALK_WIDTH - ROAD_WIDTH
+	while x < ROOM_SIZE + 24.0:
+		_add_box(self, "Front lane dash", Vector3(x, 0.015, road_center), Vector3(dash, 0.02, 0.14), LANE_COLOR, false)
+		x += dash * 2.2
+	# Crosswalk across the side road, a little behind the queue.
+	var crosswalk_z := ENTRANCE_Z + 7.0
+	for stripe in range(-3, 4):
+		_add_box(self, "Crosswalk stripe", Vector3(road_center, 0.016, crosswalk_z + float(stripe) * 0.5), Vector3(ROAD_WIDTH * 0.8, 0.02, 0.26), LANE_COLOR, false)
+	# Sidewalk ring around the building.
+	var walk := SIDEWALK_WIDTH
+	var span := ROOM_SIZE + 2.0 * walk
+	_add_box(self, "Sidewalk side", Vector3(-walk * 0.5, 0.02, ROOM_SIZE * 0.5), Vector3(walk, 0.04, span), SIDEWALK_COLOR, false)
+	_add_box(self, "Sidewalk far side", Vector3(ROOM_SIZE + walk * 0.5, 0.02, ROOM_SIZE * 0.5), Vector3(walk, 0.04, span), SIDEWALK_COLOR, false)
+	_add_box(self, "Sidewalk front", Vector3(ROOM_SIZE * 0.5, 0.02, -walk * 0.5), Vector3(ROOM_SIZE, 0.04, walk), SIDEWALK_COLOR, false)
+	_add_box(self, "Sidewalk back", Vector3(ROOM_SIZE * 0.5, 0.02, ROOM_SIZE + walk * 0.5), Vector3(ROOM_SIZE, 0.04, walk), SIDEWALK_COLOR, false)
+	# Curbs: a thin darker edge where the sidewalk meets the road.
+	_add_box(self, "Curb side", Vector3(-walk, 0.03, ROOM_SIZE * 0.5), Vector3(0.12, 0.06, span), CURB_COLOR, false)
+	_add_box(self, "Curb front", Vector3(ROOM_SIZE * 0.5, 0.03, -walk), Vector3(span, 0.06, 0.12), CURB_COLOR, false)
+	# Plants along the sidewalk on the entrance side, clear of the queue.
+	for plant_z in [14.0, 16.0]:
+		_add_solid(_add_furniture_model(self, "cactus_medium_B", Vector3(-walk + 0.45, 0.04, plant_z), Vector3.ONE, 0.0))
 
 
 func _add_wall(asset_name: String, position: Vector3, yaw: float) -> void:
@@ -378,14 +465,8 @@ func _build_service_counter() -> void:
 
 	# The far end reads as a kitchen, while the center remains the pickup station.
 	_add_model(self, "menu", Vector3(5.0, 1.05, 14.25), Vector3(1.0, 1.0, 1.0), 0.0)
-	_make_static_model(
-		"fridge_A",
-		Vector3(2.1, 0.0, 14.5),
-		0.0,
-		Vector3(1.2, 1.2, 1.2),
-		Vector3(1.4, 2.0, 1.4),
-		Vector3(0.0, 1.0, 0.0)
-	)
+	# The collider follows the fridge's real size, so the waiter can't walk into it.
+	_add_solid(_add_model(self, "fridge_A", Vector3(2.1, 0.0, 14.5), Vector3(1.2, 1.2, 1.2), 0.0))
 	_make_static_model(
 		"kitchencounter_sink",
 		Vector3(13.9, 0.0, 14.5),
@@ -1014,6 +1095,35 @@ func _add_model(
 	model.scale = model_scale
 	parent.add_child(model)
 	return model
+
+
+## Gives a decorative model a box collider the size of what it shows, so the
+## waiter bumps into it instead of walking through.
+func _add_solid(model: Node3D) -> void:
+	var bounds := _visual_bounds(model)
+	if bounds.size == Vector3.ZERO:
+		return
+	var body := StaticBody3D.new()
+	body.name = model.name + "Collider"
+	add_child(body)
+	body.global_position = model.global_position
+	var local_bounds := Transform3D(Basis(), model.global_position).affine_inverse() * bounds
+	_add_collision_box(body, local_bounds.get_center(), local_bounds.size)
+
+
+## The model's meshes as one box, in world coordinates.
+func _visual_bounds(model: Node3D) -> AABB:
+	var bounds := AABB()
+	var first := true
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		var box := mesh_instance.global_transform * mesh_instance.get_aabb()
+		if first:
+			bounds = box
+			first = false
+		else:
+			bounds = bounds.merge(box)
+	return bounds
 
 
 func _add_furniture_model(

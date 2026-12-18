@@ -140,7 +140,7 @@ func resetar() -> void:
 ## O grupo cansou de esperar e sai sem pagar. O pedido, se houver, é
 ## descartado; quem ouve grupo_desistiu ainda consegue lê-lo em mesa.pedido.
 func _desistir() -> void:
-	_dispensar_grupo()
+	_dispensar_grupo(true)
 	_mudar_estado(Estado.LIVRE)
 	grupo_desistiu.emit(self)
 	pedido = null
@@ -170,9 +170,9 @@ func _ao_entrar(novo_estado: Estado) -> void:
 			grupo.tocar_animacao("Sit_Chair_StandUp")
 
 
-func _dispensar_grupo() -> void:
+func _dispensar_grupo(com_poeira := false) -> void:
 	if grupo != null:
-		grupo.ir_embora()
+		grupo.ir_embora(com_poeira)
 	grupo = null
 
 
@@ -187,8 +187,8 @@ func _atualizar_marcador() -> void:
 	var cor := Color("ffffff")
 	match estado:
 		Estado.LIVRE:
-			texto = "%d LUGARES" % capacidade
-			cor = Color(1.0, 1.0, 1.0, 0.45)
+			# Mesa livre não mostra nada.
+			texto = ""
 		Estado.AGUARDANDO_PEDIDO:
 			texto = "PEDIDO"
 			cor = Color("ffe08a")
