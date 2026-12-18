@@ -131,7 +131,7 @@ func reset() -> void:
 
 
 ## O grupo cansou de esperar e sai sem pagar. O pedido, se houver, é
-## descartado; quem ouve group_gave_up ainda consegue lê-lo em mesa.pedido.
+## descartado; quem ouve group_gave_up ainda consegue lê-lo em table.order.
 func _give_up() -> void:
 	_dismiss_group(true)
 	_change_state(State.FREE)
@@ -159,6 +159,8 @@ func _on_enter_state(new_state: State) -> void:
 			group.play_animation("Sit_Chair_Idle")
 		State.LEAVING:
 			group.play_animation("Sit_Chair_StandUp")
+			# Terminaram de comer: no prato fica só a sujeira.
+			Leftovers.dirty(meal_visual)
 
 
 func _dismiss_group(with_dust := false) -> void:
