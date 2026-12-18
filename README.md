@@ -1,6 +1,6 @@
 # Restaurante Pequeno — MVP de salão
 
-Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna medieval no meio de uma masmorra: um salão de madeira com seis mesas, balcão e cozinha, cercado por um grande salão de pedra iluminado por tochas e velas. A câmera fica atrás do garçom, em terceira pessoa.
+Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna medieval no meio de uma masmorra: um salão de madeira com seis mesas, balcão e cozinha, cercado por um grande salão de pedra iluminado por tochas e velas. A câmera fica atrás do garçom, em terceira pessoa, ou nos olhos dele, em primeira pessoa.
 
 ## Como abrir
 
@@ -11,7 +11,9 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 ## Controles
 
 - `W` `A` `S` `D`: andar; o garçom vai para onde a câmera aponta e vira sozinho para o lado em que anda.
-- Mouse ou setas `←` / `→`: girar a câmera (clique na janela para prender o mouse; `Esc` solta).
+- Mouse ou setas `←` / `→`: girar a câmera (clique na janela para prender o mouse).
+- `V`: alternar entre terceira pessoa (atrás do garçom) e primeira pessoa (nos olhos dele; o garçom olha para onde a câmera aponta e `A`/`D` andam de lado).
+- `Esc`: pausa e abre o menu. Na aba **Controles**, clique na tecla de uma ação e aperte a nova (se ela já era de outra ação, as duas trocam). Na aba **Câmera**: modo (1ª ou 3ª pessoa), sensibilidade do mouse, campo de visão e eixo Y invertido. Tudo fica salvo e volta na próxima vez que o jogo abrir; **Restaurar padrões** desfaz a aba aberta.
 - `E`: executar a ação mostrada sobre a cabeça do atendente (a tecla E com o ícone do que ela faz).
 - `Shift` (segurando): correr.
 - `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.

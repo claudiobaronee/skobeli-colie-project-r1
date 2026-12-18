@@ -6,7 +6,11 @@ extends Node3D
 ## chega mais perto quando uma parede ficaria entre os dois (SpringArm3D, só
 ## contra a camada das paredes).
 ##
-## Clique na janela para prender o mouse; Esc solta.
+## Em primeira pessoa a câmera fica nos olhos do garçom, o corpo dele some da
+## vista (só a câmera deixa de desenhar a camada BODY_LAYER; a sombra fica) e
+## ele olha sempre para onde a câmera aponta.
+##
+## Clique na janela para prender o mouse; o menu do Esc solta.
 
 ## Altura do ponto que a câmera segue, mais ou menos no peito do garçom.
 const PIVOT_HEIGHT := 1.1
@@ -17,6 +21,15 @@ const PITCH_DEGREES := -30.0
 const PITCH_MIN_DEGREES := -60.0
 const PITCH_MAX_DEGREES := -10.0
 const FOV := 60.0
+## Primeira pessoa: altura dos olhos, quanto a câmera fica à frente do rosto e
+## os limites para olhar para baixo e para cima.
+const EYE_HEIGHT := 1.28
+const EYE_FORWARD := 0.18
+const FP_PITCH_DEGREES := -12.0
+const FP_PITCH_MIN_DEGREES := -80.0
+const FP_PITCH_MAX_DEGREES := 70.0
+## Camada em que fica o corpo do garçom, escondida da câmera em primeira pessoa.
+const BODY_LAYER := 1 << 19
 ## Quão rápido a câmera alcança a posição do garçom (alto = colada nele).
 const FOLLOW_SPEED := 16.0
 ## Radianos de giro por pixel de mouse.
@@ -36,6 +49,10 @@ var _arm: SpringArm3D
 var _camera: Camera3D
 var _arm_length := DISTANCE
 var _key_turn_velocity := 0.0
+var first_person := false
+## Multiplica MOUSE_SENSITIVITY (vem do menu).
+var mouse_sensitivity := 1.0
+var invert_y := false
 
 
 func _init(p_target: Node3D) -> void:
@@ -68,7 +85,38 @@ func _ready() -> void:
 	_camera.near = 0.1
 	add_child(_camera)
 	_camera.current = true
+	_put_body_on_hidden_layer()
 	snap()
+
+
+## O corpo do garçom vai para BODY_LAYER; o que ele segura depois (pratos,
+## louça) entra com a camada normal e continua aparecendo em primeira pessoa.
+func _put_body_on_hidden_layer() -> void:
+	if target == null:
+		return
+	for visual in target.find_children("*", "VisualInstance3D", true, false):
+		(visual as VisualInstance3D).layers = BODY_LAYER
+
+
+## Troca entre terceira e primeira pessoa e volta a inclinação padrão do modo.
+func set_first_person(enabled: bool) -> void:
+	first_person = enabled
+	if _camera == null:
+		return
+	_camera.cull_mask = (0xFFFFF & ~BODY_LAYER) if first_person else 0xFFFFF
+	_arm.rotation_degrees.x = FP_PITCH_DEGREES if first_person else PITCH_DEGREES
+	_arm_length = DISTANCE
+	_place_camera()
+
+
+func set_fov(degrees: float) -> void:
+	if _camera != null:
+		_camera.fov = degrees
+
+
+## Para onde o garçom olha em primeira pessoa (rotation.y dele).
+func facing_yaw() -> float:
+	return rotation.y + PI
 
 
 ## Vai direto para trás do garçom, sem suavizar (início do turno).
@@ -77,7 +125,7 @@ func snap() -> void:
 		return
 	global_position = _target_position()
 	rotation.y = target.rotation.y + PI
-	_arm.rotation_degrees.x = PITCH_DEGREES
+	_arm.rotation_degrees.x = FP_PITCH_DEGREES if first_person else PITCH_DEGREES
 	_arm_length = DISTANCE
 	_key_turn_velocity = 0.0
 	_place_camera()
@@ -95,17 +143,17 @@ func ground_right() -> Vector3:
 func _unhandled_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotation.y -= motion.relative.x * MOUSE_SENSITIVITY
-		var pitch := _arm.rotation.x - motion.relative.y * MOUSE_SENSITIVITY
-		_arm.rotation.x = clampf(pitch, deg_to_rad(PITCH_MIN_DEGREES), deg_to_rad(PITCH_MAX_DEGREES))
+		var sensitivity := MOUSE_SENSITIVITY * mouse_sensitivity
+		rotation.y -= motion.relative.x * sensitivity
+		var vertical := -motion.relative.y if invert_y else motion.relative.y
+		var pitch := _arm.rotation.x - vertical * sensitivity
+		var low := FP_PITCH_MIN_DEGREES if first_person else PITCH_MIN_DEGREES
+		var high := FP_PITCH_MAX_DEGREES if first_person else PITCH_MAX_DEGREES
+		_arm.rotation.x = clampf(pitch, deg_to_rad(low), deg_to_rad(high))
 		return
 	var click := event as InputEventMouseButton
 	if click != null and click.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		return
-	var key := event as InputEventKey
-	if key != null and key.pressed and key.physical_keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _process(delta: float) -> void:
@@ -114,6 +162,12 @@ func _process(delta: float) -> void:
 	var key_turn := Input.get_axis("camera_right", "camera_left")
 	_key_turn_velocity = lerpf(_key_turn_velocity, key_turn * KEY_TURN_SPEED, 1.0 - exp(-KEY_TURN_EASE * delta))
 	rotation.y = wrapf(rotation.y + _key_turn_velocity * delta, -PI, PI)
+
+	if first_person:
+		# Nos olhos: sem atraso, senão a vista balança atrás do corpo.
+		global_position = _target_position()
+		_place_camera()
+		return
 
 	global_position = global_position.lerp(_target_position(), 1.0 - exp(-FOLLOW_SPEED * delta))
 
@@ -125,6 +179,9 @@ func _process(delta: float) -> void:
 
 
 func _place_camera() -> void:
+	if first_person:
+		_camera.transform = Transform3D(Basis(Vector3.RIGHT, _arm.rotation.x), Vector3(0.0, 0.0, -EYE_FORWARD))
+		return
 	_camera.transform = _arm.transform * Transform3D(Basis(), Vector3(0.0, 0.0, _arm_length))
 
 
@@ -132,7 +189,7 @@ func _target_position() -> Vector3:
 	var origin := target.global_position
 	if target.is_inside_tree() and target.is_physics_interpolated_and_enabled():
 		origin = target.get_global_transform_interpolated().origin
-	return origin + Vector3(0.0, PIVOT_HEIGHT, 0.0)
+	return origin + Vector3(0.0, EYE_HEIGHT if first_person else PIVOT_HEIGHT, 0.0)
 
 
 func _add_key_action(action_name: String, key: Key) -> void:

@@ -12,8 +12,12 @@ descreve as regras, os controles e o cardápio.
   salão, garçom, turno e interações).
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
-- `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`) e os ícones
-  (`UiIcons`).
+- `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
+  (`UiIcons`) e o menu do Esc (`PauseMenu`).
+- `scripts/settings/`: `GameSettings`, as teclas e a câmera que o jogador escolhe no menu,
+  salvas em `user://configuracoes.cfg`. Ação nova no InputMap aparece sozinha no menu;
+  dê um nome a ela em `GameSettings.ACTION_LABELS`.
+- `scripts/world/follow_camera.gd`: a câmera em terceira e primeira pessoa.
 - `assets/`: modelos KayKit (CC0), creditados em `ASSET_CREDITS.md`.
 
 ## Skills
