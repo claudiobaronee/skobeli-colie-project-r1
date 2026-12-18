@@ -207,21 +207,45 @@ func _build_controls_hint() -> void:
 	row.offset_bottom = -MARGIN
 	row.modulate = Color(1, 1, 1, 0.9)
 	add_child(row)
-	for key in ["W", "A", "S", "D"]:
-		row.add_child(_make_key(key))
-	row.add_child(_make_spacer(14))
-	row.add_child(_make_key("E"))
-	row.add_child(_make_icon(UiIcons.HAND, 36))
-	row.add_child(_make_spacer(14))
-	row.add_child(_make_key("Q"))
-	row.add_child(_make_icon(UiIcons.PERSON, 36))
-	row.add_child(_make_spacer(14))
-	row.add_child(_make_key("Shift"))
-	row.add_child(_make_icon(UiIcons.RUN, 36))
-	row.add_child(_make_spacer(14))
-	row.add_child(_make_key("Espaço"))
-	row.add_child(_make_icon(UiIcons.DASH, 36))
 	_controls = row
+	refresh_controls()
+
+	# Esc abre o menu de pausa, com as teclas e a câmera.
+	var menu_hint := HBoxContainer.new()
+	menu_hint.name = "MenuHint"
+	menu_hint.add_theme_constant_override("separation", 8)
+	menu_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_hint.anchor_left = 1.0
+	menu_hint.anchor_right = 1.0
+	menu_hint.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	menu_hint.offset_right = -MARGIN
+	menu_hint.offset_top = MARGIN
+	menu_hint.modulate = Color(1, 1, 1, 0.9)
+	menu_hint.add_child(_make_key("Esc"))
+	var menu_label := _make_label(26)
+	menu_label.text = "Menu"
+	menu_hint.add_child(menu_label)
+	add_child(menu_hint)
+
+
+## Redesenha a dica com as teclas atuais (o jogador pode trocá-las no menu).
+func refresh_controls() -> void:
+	if _controls == null:
+		return
+	for child in _controls.get_children():
+		child.queue_free()
+	for action in ["move_forward", "move_left", "move_back", "move_right"]:
+		_controls.add_child(_make_key(_first_key(action)))
+	var hints := [["interact", UiIcons.HAND], ["select_next_group", UiIcons.PERSON], ["run", UiIcons.RUN], ["dash", UiIcons.DASH]]
+	for hint in hints:
+		_controls.add_child(_make_spacer(14))
+		_controls.add_child(_make_key(_first_key(hint[0])))
+		_controls.add_child(_make_icon(hint[1], 36))
+
+
+## Só a primeira tecla da ação, para a dica não ficar comprida.
+func _first_key(action: String) -> String:
+	return GameSettings.key_text(action).get_slice(" / ", 0)
 
 
 # --- Ação sobre o atendente -------------------------------------------------

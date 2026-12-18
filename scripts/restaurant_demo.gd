@@ -117,6 +117,8 @@ var closing_time := 0.0
 var sent_home_groups := 0
 var walk_speed := 4.0
 var follow_camera: FollowCamera
+var settings := GameSettings.new()
+var pause_menu: PauseMenu
 var dash_time_left := 0.0
 var dash_cooldown := 0.0
 var dash_direction := Vector3.ZERO
@@ -141,6 +143,7 @@ func _ready() -> void:
 	_build_player()
 	_build_camera()
 	_build_hud()
+	_build_pause_menu()
 	_update_hud()
 
 
@@ -196,6 +199,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_perform_interaction()
 	elif key_event.is_action_pressed("dash"):
 		_start_dash()
+	elif key_event.is_action_pressed("toggle_camera") and pause_menu != null:
+		pause_menu.toggle_camera_mode()
 	elif key_event.is_action_pressed("select_next_group") and not shift_finished:
 		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
@@ -225,7 +230,10 @@ func _physics_process(delta: float) -> void:
 		direction = Vector3.ZERO
 		_update_washing(delta)
 	var moving := direction.length_squared() > 0.001
-	if moving:
+	if follow_camera != null and follow_camera.first_person and washing_time_left <= 0.0 and dash_time_left <= 0.0:
+		# First person: the waiter looks where the camera looks, and A/D strafe.
+		player.rotation.y = follow_camera.facing_yaw()
+	elif moving:
 		var facing := atan2(direction.x, direction.z)
 		player.rotation.y = lerp_angle(player.rotation.y, facing, 1.0 - exp(-WAITER_TURN_SPEED * delta))
 	var running := moving and Input.is_action_pressed("run")
@@ -279,6 +287,7 @@ func _setup_input() -> void:
 	_add_key_action("run", KEY_SHIFT)
 	_add_key_action("dash", KEY_SPACE)
 	_add_key_action("restart_shift", KEY_R)
+	_add_key_action("toggle_camera", KEY_V)
 	_add_key_action("select_next_group", KEY_Q)
 	_add_key_action("select_next_group", KEY_TAB)
 	for slot in range(1, MAX_QUEUE_SIZE + 1):
@@ -556,6 +565,33 @@ func _build_hud() -> void:
 	add_child(hud)
 
 
+## The Esc menu. It comes after the camera so every key action already exists
+## when the settings record the default keys.
+func _build_pause_menu() -> void:
+	settings.capture_defaults_and_load()
+	pause_menu = PauseMenu.new(settings)
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
+	pause_menu.camera_changed.connect(_apply_camera_settings)
+	pause_menu.keys_changed.connect(func() -> void:
+		if hud != null:
+			hud.refresh_controls())
+	_apply_camera_settings()
+	if hud != null:
+		hud.refresh_controls()
+
+
+func _apply_camera_settings() -> void:
+	if follow_camera == null:
+		return
+	follow_camera.mouse_sensitivity = settings.mouse_sensitivity
+	follow_camera.invert_y = settings.invert_y
+	follow_camera.set_fov(settings.fov)
+	if follow_camera.first_person != settings.first_person:
+		follow_camera.set_first_person(settings.first_person)
+		follow_camera.snap()
+
+
 func _update_hud() -> void:
 	if hud == null:
 		return
@@ -579,6 +615,10 @@ func _update_hud() -> void:
 	_update_table_bubbles(camera, action.get("mesa"))
 	_update_queue_bubbles(camera)
 	var head := camera.unproject_position(player.global_position + Vector3(0.0, WAITER_HEIGHT + 0.3, 0.0))
+	if follow_camera != null and follow_camera.first_person:
+		# In first person the waiter's head is the camera: the action shows
+		# a little below the middle of the screen.
+		head = get_viewport().get_visible_rect().size * Vector2(0.5, 0.62)
 	if washing_time_left > 0.0:
 		# While washing: the sink icon over his head with how much is left.
 		hud.show_action(head, null)
