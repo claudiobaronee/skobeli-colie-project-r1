@@ -141,8 +141,16 @@ func _renovar_paciencia(extra: float) -> void:
 	paciencia = paciencia_maxima
 
 
-func ir_embora() -> void:
+## Tira o grupo da cena. Com poeira, cada cliente some numa nuvenzinha de
+## poeira; é assim que sai quem perdeu a paciência, na fila ou na mesa.
+func ir_embora(com_poeira := false) -> void:
 	_mudar_estado(Estado.FOI_EMBORA)
+	if com_poeira and _tem_visual():
+		var pai := visual.get_parent() as Node3D
+		for membro in _membros:
+			var personagem: Node3D = membro["character"]
+			if pai != null and is_instance_valid(personagem):
+				NuvemDePoeira.soltar(pai, personagem.global_position)
 	_remover_visual()
 
 

@@ -18,7 +18,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 ## Ciclo do turno
 
 1. Grupos de uma a quatro pessoas esperam na fila do lado de fora da porta, que fica na parede lateral perto da frente do salão; o primeiro da fila é o que está mais perto da porta. Os perfis têm paciência diferente.
-2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro; o jogo escolhe a menor mesa que serve. Sobre cada grupo da fila aparecem sua posição, o número de pessoas, os segundos de paciência que restam e uma barra que vai do verde ao vermelho; o HUD repete a fila com o perfil de cada grupo e marca com "(sem mesa)" quem não cabe em nenhuma mesa livre. Escolha com `Q`/`Tab` ou `1`-`3` qual grupo sentar: o escolhido aparece entre » « e é o que `E` acomoda. Sem escolha, `E` acomoda o primeiro grupo que cabe numa mesa livre.
+2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares); o jogo escolhe a menor mesa que serve. Sobre cada grupo da fila aparecem sua posição, o número de pessoas, os segundos de paciência que restam e uma barra que vai do verde ao vermelho; o HUD repete a fila com o perfil de cada grupo e marca com "(sem mesa)" quem não cabe em nenhuma mesa livre. Escolha com `Q`/`Tab` ou `1`-`3` qual grupo sentar: o escolhido aparece entre » « e é o que `E` acomoda. Sem escolha, `E` acomoda o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; o HUD mostra o que cada mão carrega.
 5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
@@ -37,7 +37,7 @@ A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa prefe
 
 ### Paciência e gorjeta
 
-A paciência do grupo enche ao sentar e enche de novo ao fazer o pedido, com um tempo extra igual ao preparo do prato. Ela gasta enquanto o grupo espera o pedido ser anotado e enquanto espera a comida; o marcador da mesa mostra quanto resta e fica vermelho quando está acabando. Se acabar, o grupo vai embora sem pagar e o pedido é descartado, mesmo que já esteja na mão do atendente.
+A paciência do grupo enche ao sentar e enche de novo ao fazer o pedido, com um tempo extra igual ao preparo do prato. Ela gasta enquanto o grupo espera o pedido ser anotado e enquanto espera a comida; o marcador da mesa mostra quanto resta e fica vermelho quando está acabando. Se acabar, cada cliente do grupo some numa nuvenzinha de poeira, sem pagar, e o pedido é descartado, mesmo que já esteja na mão do atendente.
 
 Ao servir, o grupo paga a conta mais uma gorjeta de até 30% dela, proporcional à paciência que sobrou: servir logo rende a gorjeta cheia, servir no limite não rende nada.
 

@@ -93,7 +93,7 @@ func atualizar(delta: float) -> int:
 	for indice in range(_grupos.size() - 1, -1, -1):
 		var grupo := _grupos[indice]
 		if grupo.consumir_paciencia(delta):
-			grupo.ir_embora()
+			grupo.ir_embora(true)
 			_grupos.remove_at(indice)
 			if selecionado == grupo:
 				selecionado = null
