@@ -58,6 +58,18 @@ static var upgrades: Array[String] = []
 ## Onde está cada mesa do salão: {"x", "z", "capacity"}. O jogador move as
 ## mesas e posiciona as compradas antes de abrir o salão.
 static var table_layout: Array[Dictionary] = []
+## O último dia em que o garçom desceu à masmorra (uma ida por dia).
+static var dungeon_day := 0
+## Sorteada no jogo novo; com o dia, dá a semente do andar da masmorra.
+static var world_seed := 0
+## As peças de armadura achadas na masmorra (ids de ArmorData), na ordem em
+## que vieram.
+static var armor_owned: Array[String] = []
+## O que o garçom veste: espaço ("head", "chest", "shield", "feet") -> id.
+static var armor_equipped: Dictionary = {}
+## O que a última expedição trouxe, para a taverna avisar ao voltar. Não
+## vai para o save.
+static var expedition_note := ""
 ## Modo debug (F1), só para testar: dinheiro infinito e melhorias sem pedir
 ## reputação. Não vai para o save e desliga ao fechar o jogo.
 static var debug_mode := false
@@ -78,6 +90,10 @@ static func new_game() -> void:
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
 	upgrades.clear()
 	table_layout = START_TABLES.duplicate(true)
+	dungeon_day = 0
+	world_seed = randi()
+	armor_owned.clear()
+	armor_equipped.clear()
 	save_game()
 
 
@@ -266,6 +282,132 @@ static func finish_day(earned: int, stars: int) -> void:
 	save_game()
 
 
+# --- Masmorra -----------------------------------------------------------------
+
+## Uma ida à masmorra por dia, antes de abrir o salão.
+static func dungeon_done_today() -> bool:
+	return dungeon_day >= day
+
+
+## A semente do andar de hoje: o mesmo dia do mesmo jogo dá o mesmo andar.
+static func dungeon_seed() -> int:
+	return hash([world_seed, day])
+
+
+## A expedição acabou: o que veio na mochila entra na despensa. Quem desmaiou
+## (a vida acabou) perde metade de cada ingrediente, arredondando para baixo
+## o que fica. Os pergaminhos de receita não se perdem (a receita já foi lida),
+## nem as peças de armadura, que ele está vestindo ou carregando nas costas.
+## Devolve o que entrou na despensa.
+static func bring_home(backpack: Dictionary, fainted: bool, recipes: Array[String] = [], armor: Array[String] = []) -> Dictionary:
+	var kept := {}
+	for ingredient_id in backpack:
+		var amount := int(backpack[ingredient_id])
+		if fainted:
+			amount /= 2
+		if amount <= 0:
+			continue
+		kept[ingredient_id] = amount
+		pantry[ingredient_id] = stock(ingredient_id) + amount
+	for recipe_id in recipes:
+		if Catalog.recipe(recipe_id) != null and not known_recipes.has(recipe_id):
+			known_recipes.append(recipe_id)
+	for armor_id in armor:
+		if Catalog.armor(armor_id) != null and not armor_owned.has(armor_id):
+			armor_owned.append(armor_id)
+	dungeon_day = day
+	save_game()
+	return kept
+
+
+# --- Armadura -----------------------------------------------------------------
+
+## Corações do explorador sem armadura.
+const BASE_HEARTS := 6
+## A soma das reduções de dano não passa disto.
+const MAX_REDUCTION := 0.6
+
+
+## No modo debug toda peça conta como achada (para testar o manequim).
+static func owns_armor(armor_id: String) -> bool:
+	return armor_owned.has(armor_id) or (debug_mode and Catalog.armor(armor_id) != null)
+
+
+static func is_equipped(armor_id: String) -> bool:
+	return armor_equipped.values().has(armor_id)
+
+
+## Veste a peça no espaço dela, no lugar do que estava lá.
+static func equip_armor(armor_id: String) -> bool:
+	var piece := Catalog.armor(armor_id)
+	if piece == null or not owns_armor(armor_id):
+		return false
+	armor_equipped[piece.slot_key()] = armor_id
+	save_game()
+	return true
+
+
+static func unequip_armor(slot_key: String) -> void:
+	armor_equipped.erase(slot_key)
+	save_game()
+
+
+static func equipped_piece(slot_key: String) -> ArmorData:
+	return Catalog.armor(String(armor_equipped.get(slot_key, "")))
+
+
+## As peças vestidas, na ordem dos espaços.
+static func equipped_armor() -> Array[ArmorData]:
+	var list: Array[ArmorData] = []
+	for slot_key in ArmorData.SLOT_KEYS:
+		var piece := equipped_piece(slot_key)
+		if piece != null:
+			list.append(piece)
+	return list
+
+
+## O set de que as quatro peças vestidas fazem parte ("" se não é um set
+## inteiro).
+static func full_set() -> String:
+	var pieces := equipped_armor()
+	if pieces.size() < ArmorData.SLOT_KEYS.size():
+		return ""
+	for piece in pieces:
+		if piece.set_id != pieces[0].set_id:
+			return ""
+	return pieces[0].set_id
+
+
+## Tudo o que a armadura vestida dá, peças e set somados: hearts (total de
+## corações), reduction, block, dash_cooldown, torch (segundos a mais) e
+## damage (dano a mais do golpe).
+static func armor_stats() -> Dictionary:
+	var stats := {"hearts": BASE_HEARTS, "reduction": 0.0, "block": 0.0, "dash_cooldown": 0.0, "torch": 0.0, "damage": 0, "set": ""}
+	for piece in equipped_armor():
+		stats["hearts"] += piece.hearts
+		stats["reduction"] += piece.reduction
+		stats["block"] = maxf(stats["block"], piece.block)
+		stats["dash_cooldown"] += piece.dash_cooldown
+	stats["reduction"] = minf(stats["reduction"], MAX_REDUCTION)
+	var set_id := full_set()
+	if set_id != "":
+		var bonus: Dictionary = Catalog.ARMOR_SETS.get(set_id, {})
+		stats["set"] = set_id
+		stats["hearts"] += int(bonus.get("hearts", 0))
+		stats["torch"] += float(bonus.get("torch", 0.0))
+		stats["damage"] += int(bonus.get("damage", 0))
+	return stats
+
+
+## Peças que ainda não foram achadas, para os baús e os esqueletos sortearem.
+static func missing_armor() -> Array[ArmorData]:
+	var list: Array[ArmorData] = []
+	for piece in Catalog.armors():
+		if not armor_owned.has(piece.id):
+			list.append(piece)
+	return list
+
+
 # --- Save ---------------------------------------------------------------------
 
 static func to_dict() -> Dictionary:
@@ -279,12 +421,28 @@ static func to_dict() -> Dictionary:
 		"menu_board": menu_board,
 		"upgrades": upgrades,
 		"table_layout": table_layout,
+		"dungeon_day": dungeon_day,
+		"world_seed": world_seed,
+		"armor_owned": armor_owned,
+		"armor_equipped": armor_equipped,
 	}
 
 
 static func from_dict(data: Dictionary) -> void:
 	data = _migrate(data)
 	day = int(data.get("day", 1))
+	dungeon_day = int(data.get("dungeon_day", 0))
+	world_seed = int(data.get("world_seed", 0))
+	armor_owned.clear()
+	for armor_id in data.get("armor_owned", []):
+		if Catalog.armor(String(armor_id)) != null and not armor_owned.has(String(armor_id)):
+			armor_owned.append(String(armor_id))
+	armor_equipped = {}
+	var saved_equipped: Dictionary = data.get("armor_equipped", {})
+	for slot_key in saved_equipped:
+		var piece := Catalog.armor(String(saved_equipped[slot_key]))
+		if piece != null and armor_owned.has(piece.id) and piece.slot_key() == String(slot_key):
+			armor_equipped[piece.slot_key()] = piece.id
 	coins = int(data.get("coins", START_COINS))
 	reputation = int(data.get("reputation", 0))
 	pantry = {}

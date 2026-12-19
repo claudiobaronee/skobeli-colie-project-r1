@@ -59,6 +59,11 @@ func _process(_delta: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## Largura do painel. As subclasses trocam.
+func _panel_width() -> float:
+	return PANEL_WIDTH
+
+
 ## Título do painel. As subclasses trocam.
 func _panel_title() -> String:
 	return ""
@@ -120,7 +125,7 @@ func _build() -> void:
 	_root.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = PANEL_WIDTH
+	panel.custom_minimum_size.x = _panel_width()
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	center.add_child(panel)
 
@@ -138,7 +143,7 @@ func _build() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.add_child(_status)
-	column.add_child(UiTheme.divider(PANEL_WIDTH - 80.0, _accent_color() if _heading_font() != null else UiTheme.BRASS))
+	column.add_child(UiTheme.divider(_panel_width() - 80.0, _accent_color() if _heading_font() != null else UiTheme.BRASS))
 
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 12)

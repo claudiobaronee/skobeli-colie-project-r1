@@ -1,7 +1,10 @@
 class_name DungeonTavern
 extends Node3D
 ## O cenário da taverna: um salão de madeira no meio de um grande salão de
-## pedra da masmorra, iluminado por tochas e velas. Monta o chão, as paredes
+## pedra da masmorra, numa caverna, iluminado por tochas, velas e lustres. Por
+## cima do salão de madeira há um forro de vigas e tábuas (que some quando a
+## câmera sobe acima dele); por cima de tudo, a abóbada de rocha da caverna,
+## com estalactites, raios de luz descendo de frestas e poeira no ar. Monta o chão, as paredes
 ## com colisão, a decoração e as luzes. As mesas, o balcão e a pia ficam no
 ## script principal, porque fazem parte do jogo.
 ##
@@ -21,6 +24,16 @@ const WALL_LAYER := 2
 
 const TORCH_COLOR := Color("ff9a4a")
 const CANDLE_COLOR := Color("ffb45e")
+## O forro de madeira: altura das vigas e das tábuas, e a altura da câmera
+## acima da qual ele some.
+const CEILING_BEAM_Y := 4.45
+const CEILING_PLANK_Y := 4.65
+const CEILING_HIDE_ABOVE := 4.1
+## A abóbada: altura no meio (sobre a taverna) e na borda do salão de pedra.
+const VAULT_HIGH := 12.5
+const VAULT_LOW := 3.1
+const WOOD_BEAM := Color("4a2e1a")
+const WOOD_PLANK := Color("6b4428")
 
 ## Profundidade do salão (z): a cozinha fica no fundo, em z = room_size.
 var room_size: float
@@ -42,6 +55,8 @@ func _ready() -> void:
 	_build_tavern_walls()
 	_build_hall()
 	_build_tavern_decoration()
+	_build_ceiling()
+	_build_cave()
 
 
 ## Escuro azulado em volta, névoa que apaga o fundo do salão e brilho nas chamas.
@@ -49,16 +64,18 @@ func _build_environment() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("07060a")
+	environment.background_color = Color("141325")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("5a6a9a")
 	environment.ambient_light_energy = 0.42
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color("0b0a12")
-	environment.fog_depth_begin = 12.0
-	environment.fog_depth_end = 30.0
+	# Um azul-arroxeado escuro: o fundo da caverna some numa névoa, não num preto chapado.
+	environment.fog_light_color = Color("1a1830")
+	environment.fog_density = 0.012
+	environment.fog_depth_begin = 10.0
+	environment.fog_depth_end = 34.0
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.9
 	environment.glow_bloom = 0.05
@@ -333,3 +350,157 @@ static func _load(piece: String) -> Node3D:
 		push_error("Could not load dungeon asset: " + path)
 		return Node3D.new()
 	return scene.instantiate() as Node3D
+
+
+## O forro: postes de madeira em cima das paredes de pedra, vigas de um lado
+## ao outro e tábuas por cima, com lustres de velas pendurados. Fica num
+## CeilingGroup, que o esconde quando a câmera sobe acima dele; as luzes dos
+## lustres ficam fora, para a luz do salão não mudar.
+func _build_ceiling() -> void:
+	var ceiling := CeilingGroup.new(CEILING_HIDE_ABOVE)
+	add_child(ceiling)
+	var beam_material := _flat_material(WOOD_BEAM, 0.9)
+	var plank_materials := [_flat_material(WOOD_PLANK, 0.95), _flat_material(WOOD_PLANK.darkened(0.15), 0.95)]
+	var wall_top := TILE * WALL_HEIGHT_SCALE * 2.0
+	# Postes nos cantos e a cada 4 m pelas paredes, de cima da pedra até o forro.
+	var post_height := CEILING_PLANK_Y - wall_top
+	var spots: Array[Vector2] = []
+	var x := 0.0
+	while x <= room_width + 0.01:
+		spots.append(Vector2(x, -0.25))
+		spots.append(Vector2(x, room_size + 0.25))
+		x += 4.0
+	var z := 4.0
+	while z < room_size - 0.01:
+		spots.append(Vector2(-0.25, z))
+		spots.append(Vector2(room_width + 0.25, z))
+		z += 4.0
+	for spot in spots:
+		_box_mesh(ceiling, Vector3(0.26, post_height, 0.26), Vector3(spot.x, wall_top + post_height * 0.5, spot.y), beam_material)
+	# Vigas de um lado ao outro (eixo x) a cada 4 m e duas ao comprido.
+	z = 0.0
+	while z <= room_size + 0.01:
+		_box_mesh(ceiling, Vector3(room_width + 0.6, 0.3, 0.24), Vector3(room_width * 0.5, CEILING_BEAM_Y, clampf(z, -0.25, room_size + 0.25)), beam_material)
+		z += 4.0
+	for along in [room_width / 3.0, room_width * 2.0 / 3.0]:
+		_box_mesh(ceiling, Vector3(0.2, 0.22, room_size + 0.5), Vector3(along, CEILING_BEAM_Y + 0.1, room_size * 0.5), beam_material)
+	# Tábuas ao comprido, com frestas finas entre elas.
+	var plank_width := 0.42
+	var count := int(ceil((room_width + 0.5) / plank_width))
+	for i in range(count):
+		var plank_x := -0.25 + (i + 0.5) * plank_width
+		_box_mesh(ceiling, Vector3(plank_width - 0.04, 0.05, room_size + 0.5), Vector3(plank_x, CEILING_PLANK_Y, room_size * 0.5), plank_materials[i % 2])
+	# Lustres de roda com velas, pendurados nas vigas.
+	var chandeliers := [Vector3(room_width * 0.3, 0.0, 4.0), Vector3(room_width * 0.7, 0.0, 4.0), Vector3(room_width * 0.5, 0.0, 8.0)]
+	for spot: Vector3 in chandeliers:
+		_chandelier(ceiling, spot)
+
+
+## Um lustre de roda de ferro com velas, preso por correntes na viga.
+func _chandelier(ceiling: Node3D, spot: Vector3) -> void:
+	var ring_y := 3.55
+	var iron := _flat_material(Color("2b2622"), 0.6)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.42
+	ring.outer_radius = 0.5
+	ring.rings = 18
+	ring.ring_segments = 6
+	_mesh(ceiling, ring, Vector3(spot.x, ring_y, spot.z), iron)
+	for angle in [0.0, TAU / 3.0, TAU * 2.0 / 3.0]:
+		var chain_top := Vector3(spot.x, CEILING_BEAM_Y - 0.15, spot.z)
+		var chain_bottom := Vector3(spot.x + cos(angle) * 0.46, ring_y, spot.z + sin(angle) * 0.46)
+		var chain := CylinderMesh.new()
+		chain.top_radius = 0.012
+		chain.bottom_radius = 0.012
+		chain.height = chain_top.distance_to(chain_bottom)
+		chain.radial_segments = 4
+		var link := _mesh(ceiling, chain, (chain_top + chain_bottom) * 0.5, iron)
+		link.basis = Basis(Quaternion(Vector3.UP, (chain_top - chain_bottom).normalized()))
+	var wax := _flat_material(Color("f1e6cf"), 0.8)
+	var flame := StandardMaterial3D.new()
+	flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.albedo_color = Color("ffcf7a")
+	for i in range(6):
+		var angle := TAU * i / 6.0
+		var at := Vector3(spot.x + cos(angle) * 0.46, ring_y, spot.z + sin(angle) * 0.46)
+		var candle := CylinderMesh.new()
+		candle.top_radius = 0.035
+		candle.bottom_radius = 0.035
+		candle.height = 0.16
+		candle.radial_segments = 6
+		_mesh(ceiling, candle, at + Vector3(0.0, 0.1, 0.0), wax)
+		var tip := SphereMesh.new()
+		tip.radius = 0.03
+		tip.height = 0.08
+		_mesh(ceiling, tip, at + Vector3(0.0, 0.21, 0.0), flame)
+	_light(Vector3(spot.x, ring_y - 0.2, spot.z), CANDLE_COLOR, 1.1, 6.5)
+
+
+## A caverna por cima de tudo: abóbada de rocha que desce até as paredes do
+## salão de pedra, estalactites, frestas com raios de luz e poeira no ar.
+func _build_cave() -> void:
+	var cave := Node3D.new()
+	cave.name = "Cave"
+	add_child(cave)
+	var rock_noise := CaveDressing.noise(7)
+	var room := Rect2(0.0, 0.0, room_width, room_size)
+	var reach := HALL_MARGIN + 3.0
+	var height := func(x: float, z: float) -> float:
+		var outside := Vector2(maxf(maxf(room.position.x - x, x - room.end.x), 0.0), maxf(maxf(room.position.y - z, z - room.end.y), 0.0)).length()
+		var dome := lerpf(VAULT_HIGH, VAULT_LOW, smoothstep(1.0, HALL_MARGIN + 0.5, outside))
+		var bumps := rock_noise.get_noise_2d(x, z) * lerpf(2.2, 0.5, smoothstep(4.0, HALL_MARGIN, outside))
+		return dome + bumps
+	var vault := MeshInstance3D.new()
+	vault.name = "Vault"
+	vault.mesh = CaveDressing.height_field(Vector2(-reach, -reach), Vector2(room_width + reach, room_size + reach), 1.25, height, rock_noise, true)
+	vault.material_override = CaveDressing.rock_material()
+	vault.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cave.add_child(vault)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var stone := CaveDressing.stalactite_material()
+	for i in range(70):
+		var x := rng.randf_range(-HALL_MARGIN + 0.5, room_width + HALL_MARGIN - 0.5)
+		var z := rng.randf_range(-HALL_MARGIN + 0.5, room_size + HALL_MARGIN - 0.5)
+		var top_y: float = height.call(x, z)
+		var length := rng.randf_range(0.6, 2.6) * clampf((top_y - 3.0) / 5.0, 0.3, 1.0)
+		CaveDressing.stalactite(cave, Vector3(x, top_y, z), length, rng.randf_range(0.15, 0.45), stone)
+	# Frestas com luz fria, no salão de pedra em volta da taverna.
+	for spot: Vector2 in [Vector2(-5.5, room_size * 0.35), Vector2(room_width + 5.0, room_size * 0.6), Vector2(room_width * 0.5 - 3.0, room_size + 5.5)]:
+		CaveDressing.light_shaft(cave, Vector3(spot.x, height.call(spot.x, spot.y) - 0.2, spot.y))
+	# Luzes frias e fracas lá no alto, para a rocha da abóbada aparecer no
+	# escuro (sem sombra).
+	for spot: Vector2 in [Vector2(-4.0, -4.0), Vector2(room_width + 4.0, -4.0), Vector2(-4.0, room_size + 4.0), Vector2(room_width + 4.0, room_size + 4.0), Vector2(room_width * 0.5, room_size * 0.5)]:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color("7d8cc8")
+		glow.light_energy = 0.9
+		glow.omni_range = 13.0
+		glow.omni_attenuation = 0.8
+		glow.position = Vector3(spot.x, float(height.call(spot.x, spot.y)) - 3.5, spot.y)
+		cave.add_child(glow)
+	# Poeira dourada no ar do salão de madeira.
+	CaveDressing.dust(cave, AABB(Vector3(0.5, 0.4, 0.5), Vector3(room_width - 1.0, 3.6, room_size - 1.0)), 70)
+
+
+func _flat_material(color: Color, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	return material
+
+
+func _box_mesh(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	return _mesh(parent, box, position, material)
+
+
+func _mesh(parent: Node3D, mesh: Mesh, position: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = position
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance

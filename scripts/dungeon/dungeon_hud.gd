@@ -1,0 +1,409 @@
+class_name DungeonHud
+extends CanvasLayer
+## A interface da masmorra, no mesmo estilo da taverna (UiTheme): no alto, a
+## vida em corações, a tocha que queima e a mochila; no meio do alto, a dica
+## do que dá para fazer ali (voltar pela escada, abrir o baú); um aviso curto
+## quando algo cai na mochila; a tela fica vermelha num golpe; e, no fim, o
+## cartão com o que volta para a despensa.
+
+const MARGIN := 24.0
+const ICON := 40.0
+const FONT := 34
+
+## A parte acesa de cada coração (corta da esquerda para a direita).
+var _heart_fills: Array[Control] = []
+var _life_row: HBoxContainer
+var _torch_bar: ProgressBar
+var _torch_fill: StyleBoxFlat
+var _torch_label: Label
+var _bag_row: HBoxContainer
+var _bag_text := ""
+var _hint_pill: PanelContainer
+var _hint_row: HBoxContainer
+var _hint_text := ""
+var _notice: Label
+var _notice_tween: Tween
+var _damage: ColorRect
+var _card: Control
+
+
+func _ready() -> void:
+	layer = 5
+	_damage = ColorRect.new()
+	_damage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_damage.color = Color(0.6, 0.05, 0.02, 0.0)
+	_damage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_damage)
+	_build_top()
+	_build_hint()
+
+
+func _build_top() -> void:
+	var bar := HBoxContainer.new()
+	bar.position = Vector2(MARGIN, MARGIN)
+	bar.add_theme_constant_override("separation", 18)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bar)
+
+	var life := _pill(UiIcons.TIP)
+	bar.add_child(life[0])
+	_life_row = life[1] as HBoxContainer
+	_build_hearts(GameState.BASE_HEARTS)
+
+	var torch := _pill(UiIcons.TORCH)
+	bar.add_child(torch[0])
+	_torch_bar = ProgressBar.new()
+	_torch_bar.custom_minimum_size = Vector2(150, 16)
+	_torch_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_torch_bar.max_value = 1.0
+	_torch_bar.step = 0.0
+	_torch_bar.show_percentage = false
+	var background := StyleBoxFlat.new()
+	background.bg_color = UiTheme.WOOD_EDGE
+	background.border_color = UiTheme.BRASS
+	background.set_border_width_all(2)
+	background.set_corner_radius_all(3)
+	_torch_fill = StyleBoxFlat.new()
+	_torch_fill.bg_color = Color("f28c28")
+	_torch_fill.set_corner_radius_all(2)
+	_torch_fill.set_expand_margin_all(-2.0)
+	_torch_bar.add_theme_stylebox_override("background", background)
+	_torch_bar.add_theme_stylebox_override("fill", _torch_fill)
+	(torch[1] as HBoxContainer).add_child(_torch_bar)
+	_torch_label = _label(FONT)
+	(torch[1] as HBoxContainer).add_child(_torch_label)
+
+	var bag := _pill(UiIcons.BACKPACK, UiTheme.leather())
+	bar.add_child(bag[0])
+	_bag_row = bag[1]
+	set_backpack({}, [])
+
+	var menu := HBoxContainer.new()
+	menu.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	menu.position = Vector2(-MARGIN, MARGIN)
+	menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	menu.add_theme_constant_override("separation", 10)
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(menu)
+	menu.add_child(_key("Esc"))
+	var menu_label := _label(30)
+	menu_label.text = "Menu"
+	menu.add_child(menu_label)
+
+
+func _build_hint() -> void:
+	var holder := VBoxContainer.new()
+	holder.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	holder.position.y = 110.0
+	holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	holder.alignment = BoxContainer.ALIGNMENT_CENTER
+	holder.add_theme_constant_override("separation", 10)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	_hint_pill = PanelContainer.new()
+	_hint_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var note := UiTheme.parchment(0.0)
+	note.content_margin_left = 30
+	note.content_margin_right = 34
+	note.content_margin_top = 18
+	note.content_margin_bottom = 20
+	_hint_pill.add_theme_stylebox_override("panel", note)
+	holder.add_child(_hint_pill)
+	_hint_row = HBoxContainer.new()
+	_hint_row.add_theme_constant_override("separation", 12)
+	_hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_pill.add_child(_hint_row)
+	_hint_pill.visible = false
+	_notice = _label(34, UiIcons.ACCENT)
+	_notice.add_theme_font_override("font", UiTheme.title_font())
+	_notice.add_theme_constant_override("outline_size", 10)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_notice.visible = false
+	holder.add_child(_notice)
+
+
+# --- Atualizações -------------------------------------------------------------
+
+const HEART_SIZE := 30.0
+
+
+## A vida em corações; a armadura pode dar corações a mais (max_hearts) e o
+## dano reduzido tira pedaços de um coração.
+func set_health(health: float, max_hearts := -1) -> void:
+	if max_hearts > 0 and max_hearts != _heart_fills.size():
+		_build_hearts(max_hearts)
+	for i in range(_heart_fills.size()):
+		_heart_fills[i].size.x = HEART_SIZE * clampf(health - float(i), 0.0, 1.0)
+
+
+func _build_hearts(count: int) -> void:
+	for child in _life_row.get_children():
+		child.queue_free()
+	_heart_fills.clear()
+	for i in range(count):
+		var heart := Control.new()
+		heart.custom_minimum_size = Vector2(HEART_SIZE, HEART_SIZE)
+		heart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var empty := _icon(UiIcons.TIP, HEART_SIZE)
+		empty.modulate = Color(0.25, 0.2, 0.2, 0.55)
+		heart.add_child(empty)
+		var fill := Control.new()
+		fill.clip_contents = true
+		fill.size = Vector2(HEART_SIZE, HEART_SIZE)
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fill.add_child(_icon(UiIcons.TIP, HEART_SIZE))
+		if i >= GameState.BASE_HEARTS:
+			# Os corações que vêm da armadura são azulados, de aço.
+			fill.modulate = Color("a9c8ff")
+		heart.add_child(fill)
+		_heart_fills.append(fill)
+		_life_row.add_child(heart)
+
+
+func set_torch(seconds_left: float, fraction: float, infinite := false) -> void:
+	_torch_bar.value = fraction
+	_torch_fill.bg_color = Color("c8462e") if fraction < 0.2 else Color("f28c28")
+	_torch_label.text = "∞" if infinite else "%d s" % ceili(seconds_left)
+
+
+## A mochila: um ícone e a quantidade de cada ingrediente, e o pergaminho se
+## achou uma receita.
+func set_backpack(backpack: Dictionary, recipes: Array[String], armor: Array[String] = []) -> void:
+	var text := str(backpack) + str(recipes) + str(armor)
+	if text == _bag_text:
+		return
+	_bag_text = text
+	for child in _bag_row.get_children():
+		child.queue_free()
+	if backpack.is_empty() and recipes.is_empty() and armor.is_empty():
+		var empty := _label(FONT, Color(UiIcons.CREAM, 0.7))
+		empty.text = "vazia"
+		_bag_row.add_child(empty)
+		return
+	for ingredient_id in backpack:
+		_bag_row.add_child(_icon(UiIcons.ingredient(String(ingredient_id)), 34.0))
+		var count := _label(FONT)
+		count.text = str(backpack[ingredient_id])
+		_bag_row.add_child(count)
+	for recipe in recipes:
+		_bag_row.add_child(_icon(UiIcons.SCROLL, 34.0))
+	for armor_id in armor:
+		_bag_row.add_child(_icon(_armor_icon(armor_id), 34.0))
+
+
+func _armor_icon(armor_id: String) -> Texture2D:
+	var piece := Catalog.armor(armor_id)
+	return UiIcons.armor_slot(piece.slot if piece != null else 0)
+
+
+## A dica do alto: [[tecla, o que faz], ...]; vazia some.
+func set_hint(parts: Array) -> void:
+	var text := str(parts)
+	if text == _hint_text:
+		return
+	_hint_text = text
+	for child in _hint_row.get_children():
+		child.queue_free()
+	_hint_pill.visible = not parts.is_empty()
+	for part in parts:
+		_hint_row.add_child(_key(String(part[0])))
+		var label := _label(30, UiIcons.INK)
+		label.text = String(part[1])
+		_hint_row.add_child(label)
+
+
+func flash(text: String) -> void:
+	_notice.text = text
+	_notice.visible = true
+	_notice.modulate = Color.WHITE
+	if _notice_tween != null:
+		_notice_tween.kill()
+	_notice_tween = create_tween()
+	_notice_tween.tween_interval(2.2)
+	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.5)
+	_notice_tween.tween_callback(func() -> void: _notice.visible = false)
+
+
+## A tela fica vermelha um instante quando o explorador leva um golpe.
+func show_damage() -> void:
+	_damage.color.a = 0.38
+	var tween := create_tween()
+	tween.tween_property(_damage, "color:a", 0.0, 0.45)
+
+
+## O fim da expedição: o título, uma frase, o que entrou na despensa (e o
+## que se perdeu, se ele desmaiou) e a tecla para subir.
+func show_result(title: String, line: String, kept: Dictionary, lost: Dictionary, recipes: Array[String], key: String, armor: Array[String] = []) -> void:
+	if _card != null:
+		_card.queue_free()
+	set_hint([])
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.02, 0.01, 0.02, 0.55)
+	add_child(shade)
+	_card = shade
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	var card := PanelContainer.new()
+	var sheet := UiTheme.parchment(0.0)
+	sheet.content_margin_left = 64
+	sheet.content_margin_right = 64
+	sheet.content_margin_top = 44
+	sheet.content_margin_bottom = 48
+	card.add_theme_stylebox_override("panel", sheet)
+	center.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 16)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.add_child(column)
+	var heading := UiTheme.title_label(title, 52, UiIcons.INK)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(heading)
+	var ornament := UiTheme.divider(380, UiTheme.PAPER_BURN)
+	ornament.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(ornament)
+	var sentence := _label(30, UiIcons.INK)
+	sentence.text = line
+	sentence.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sentence.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sentence.custom_minimum_size.x = 560
+	column.add_child(sentence)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	column.add_child(row)
+	if kept.is_empty() and recipes.is_empty() and armor.is_empty():
+		var nothing := _label(30, Color(UiIcons.INK, 0.7))
+		nothing.text = "Nada na mochila."
+		row.add_child(nothing)
+	for ingredient_id in kept:
+		row.add_child(_icon(UiIcons.ingredient(String(ingredient_id)), 44.0))
+		var count := _label(36, UiIcons.INK)
+		count.text = "+%d" % int(kept[ingredient_id])
+		row.add_child(count)
+		row.add_child(_spacer(10))
+	for recipe in recipes:
+		row.add_child(_icon(UiIcons.SCROLL, 44.0))
+	for armor_id in armor:
+		row.add_child(_icon(_armor_icon(armor_id), 44.0))
+	if not lost.is_empty():
+		var lost_row := HBoxContainer.new()
+		lost_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		lost_row.add_theme_constant_override("separation", 10)
+		column.add_child(lost_row)
+		var lost_label := _label(28, Color("a3261b"))
+		lost_label.text = "Perdido:"
+		lost_row.add_child(lost_label)
+		for ingredient_id in lost:
+			lost_row.add_child(_icon(UiIcons.ingredient(String(ingredient_id)), 34.0))
+			var count := _label(28, Color("a3261b"))
+			count.text = "-%d" % int(lost[ingredient_id])
+			lost_row.add_child(count)
+	for recipe_id in recipes:
+		var recipe := Catalog.recipe(recipe_id)
+		var learned := _label(28, UiIcons.INK)
+		learned.text = "Receita nova na lousa: %s" % (recipe.name if recipe != null else recipe_id)
+		learned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(learned)
+	for armor_id in armor:
+		var piece := Catalog.armor(armor_id)
+		var found := _label(28, UiIcons.INK)
+		found.text = "Armadura nova no manequim: %s" % (piece.name if piece != null else armor_id)
+		found.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(found)
+	var go := HBoxContainer.new()
+	go.alignment = BoxContainer.ALIGNMENT_CENTER
+	go.add_theme_constant_override("separation", 12)
+	column.add_child(go)
+	go.add_child(_key(key))
+	var go_label := _label(30, UiIcons.INK)
+	go_label.text = "voltar à taverna"
+	go.add_child(go_label)
+
+
+# --- Peças --------------------------------------------------------------------
+
+## [painel, linha]: uma plaquinha de madeira (ou couro) com o ícone num
+## medalhão de latão.
+func _pill(icon: Texture2D, style: StyleBox = null) -> Array:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box: StyleBox = style if style != null else UiTheme.wood()
+	box.content_margin_left = 10
+	box.content_margin_right = 22
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	pill.add_theme_stylebox_override("panel", box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(row)
+	row.add_child(_medallion(icon))
+	return [pill, row]
+
+
+func _medallion(texture: Texture2D) -> Control:
+	var holder := Control.new()
+	var disc := ICON + 10.0
+	holder.custom_minimum_size = Vector2(disc, disc)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.draw.connect(func() -> void:
+		var center := holder.size * 0.5
+		var radius := disc * 0.5
+		holder.draw_circle(center + Vector2(0, 2), radius, Color(0, 0, 0, 0.35))
+		holder.draw_circle(center, radius, UiTheme.BRASS_DARK)
+		holder.draw_circle(center, radius - 2.5, UiTheme.BRASS)
+		holder.draw_circle(center, radius - 6.0, UiTheme.WOOD_DARK.lerp(UiTheme.BRASS_DARK, 0.35)))
+	var icon := _icon(texture, ICON - 6.0)
+	icon.position = Vector2(8, 8)
+	holder.add_child(icon)
+	return holder
+
+
+func _icon(texture: Texture2D, icon_size: float) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(icon_size, icon_size)
+	icon.size = Vector2(icon_size, icon_size)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
+
+
+func _label(font_size: int, color: Color = UiIcons.CREAM) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	if color.get_luminance() > 0.5:
+		label.add_theme_color_override("font_outline_color", UiTheme.WOOD_EDGE)
+		label.add_theme_constant_override("outline_size", 7)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+func _key(text: String) -> PanelContainer:
+	var key := PanelContainer.new()
+	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	key.add_theme_stylebox_override("panel", UiTheme.key_cap())
+	key.custom_minimum_size = Vector2(44, 44)
+	key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var label := _label(26, UiIcons.INK)
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	key.add_child(label)
+	return key
+
+
+func _spacer(width: float) -> Control:
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(width, 0)
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return spacer

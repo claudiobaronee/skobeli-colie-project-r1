@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "ferro_escudo"
+name = "Escudo da Guarda"
+set_id = "ferro_da_guarda"
+slot = 2
+hearts = 0
+reduction = 0.0
+block = 0.8
+dash_cooldown = 0.0
+parts = Array[String]([])
+hides = Array[String]([])
+shield_color = Color(0.62, 0.66, 0.7, 1)
+shield_trim = Color(0.7, 0.13, 0.13, 1)
+shield_round = false

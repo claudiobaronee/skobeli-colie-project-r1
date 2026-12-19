@@ -1,0 +1,482 @@
+class_name DungeonRun
+extends Node3D
+## Uma expedição à masmorra (a cena dungeon.tscn). O garçom desce pelo
+## alçapão da taverna antes de abrir o salão, uma vez por dia, e chega a um
+## andar sorteado com a semente do dia (DungeonLayout). Esqueletos guardam
+## as salas; eles e o baú da sala mais funda deixam cair ingredientes,
+## principalmente o cogumelo das cavernas, que o fornecedor não vende.
+##
+## A expedição acaba de três jeitos, e o que estava na mochila vai para a
+## despensa (GameState.bring_home):
+## - subindo a escada da sala de entrada (E): volta com tudo;
+## - quando a tocha apaga (TORCH_TIME segundos): volta com tudo;
+## - quando a vida acaba: desmaia e volta com metade de cada ingrediente.
+## Os pergaminhos de receita e as peças de armadura nunca se perdem.
+##
+## Peças de armadura (que ainda não foram achadas) caem às vezes dos
+## esqueletos, mais dos guerreiros, e sempre do baú do fundo.
+##
+## No modo debug (F1) o explorador não leva dano, a tocha não apaga e dá para
+## descer mais de uma vez no mesmo dia.
+
+const TORCH_TIME := 90.0
+const STAIRS_RANGE := 1.8
+const CHEST_RANGE := 2.2
+const PICKUP_RANGE := 1.1
+const RETURN_SCENE := "res://main.tscn"
+const MUSHROOM := "cogumelo_das_cavernas"
+const STEW := "ensopado_de_cogumelo"
+## Ingredientes comuns que os esqueletos também deixam cair.
+const COMMON_LOOT: Array[String] = ["carne", "legumes", "especiarias"]
+## Chance de um esqueleto deixar cair uma peça de armadura.
+const ARMOR_DROP_WARRIOR := 0.3
+const ARMOR_DROP_OTHER := 0.05
+
+## Para os testes: uma semente fixa (-1 usa a do dia) e a cena de volta (""
+## não troca de cena).
+var seed_override := -1
+var return_scene := RETURN_SCENE
+
+var layout: DungeonLayout
+var dungeon_floor: DungeonFloor
+var explorer: Explorer
+var follow_camera: FollowCamera
+var hud: DungeonHud
+var pause_menu: PauseMenu
+var inventory_panel: InventoryPanel
+var settings := GameSettings.new()
+var enemies: Array[SkeletonEnemy] = []
+var loot: Array[LootPickup] = []
+## id do ingrediente -> unidades na mochila.
+var backpack: Dictionary = {}
+var found_recipes: Array[String] = []
+## Peças de armadura achadas nesta expedição.
+var found_armor: Array[String] = []
+## Quanto a tocha dura (a armadura do Batedor completa dá mais).
+var torch_time := TORCH_TIME
+var torch_left := TORCH_TIME
+var chest_opened := false
+## A expedição acabou; o cartão do fim está na tela.
+var finished := false
+## Como acabou: "stairs", "torch" ou "fainted".
+var end_reason := ""
+## O que entrou na despensa no fim.
+var kept: Dictionary = {}
+var _rng := RandomNumberGenerator.new()
+var _end_wait := 0.0
+var _fp_sword: Node3D
+var _fp_swing: Tween
+
+
+func _ready() -> void:
+	UiTheme.install()
+	GameSettings.add_default_actions()
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var floor_seed := seed_override if seed_override >= 0 else GameState.dungeon_seed()
+	layout = DungeonLayout.generate(floor_seed)
+	_rng.seed = floor_seed + 1
+	dungeon_floor = DungeonFloor.new(layout)
+	add_child(dungeon_floor)
+
+	explorer = Explorer.new()
+	explorer.position = dungeon_floor.arrival_spot
+	explorer.rotation.y = PI * 0.5
+	add_child(explorer)
+	explorer.invincible = GameState.debug_mode
+	explorer.hurt.connect(_on_explorer_hurt)
+	explorer.died.connect(_on_explorer_died)
+
+	torch_time = TORCH_TIME + float(explorer.stats.get("torch", 0.0))
+	torch_left = torch_time
+
+	follow_camera = FollowCamera.new(explorer)
+	follow_camera.name = "FollowCamera"
+	add_child(follow_camera)
+	explorer.camera = follow_camera
+	# A câmera esconde o corpo em primeira pessoa; a luz da tocha tem de
+	# continuar acesa nos dois modos.
+	explorer.torch_light.layers = 1
+	_build_first_person_sword()
+	_build_first_person_shield()
+
+	hud = DungeonHud.new()
+	hud.name = "DungeonHud"
+	add_child(hud)
+	settings.capture_defaults_and_load()
+	pause_menu = PauseMenu.new(settings)
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
+	pause_menu.camera_changed.connect(_apply_camera_settings)
+	# Depois do menu do Esc, para a tela receber o Esc antes dele.
+	inventory_panel = InventoryPanel.new()
+	inventory_panel.name = "InventoryPanel"
+	inventory_panel.run = self
+	inventory_panel.can_open = func() -> bool: return not finished
+	add_child(inventory_panel)
+	inventory_panel.changed.connect(_on_armor_changed)
+	_apply_camera_settings()
+	follow_camera.snap()
+
+	_spawn_enemies()
+	hud.set_health(explorer.health, int(explorer.max_health))
+	hud.flash("A masmorra! A tocha dura %d segundos." % int(torch_time))
+
+
+func _apply_camera_settings() -> void:
+	follow_camera.mouse_sensitivity = settings.mouse_sensitivity
+	follow_camera.invert_y = settings.invert_y
+	follow_camera.set_fov(settings.fov)
+	if follow_camera.first_person != settings.first_person:
+		follow_camera.set_first_person(settings.first_person)
+		follow_camera.snap()
+
+
+## Esqueletos em toda sala que não é a de entrada; mais nas salas fundas, e
+## os guerreiros só longe da entrada. A sala do baú tem dois guardas.
+func _spawn_enemies() -> void:
+	for index in range(layout.rooms.size()):
+		var room := layout.rooms[index]
+		if room["kind"] == "entrance":
+			continue
+		var depth := int(room["depth"])
+		var count := mini(1 + depth / 2 + _rng.randi_range(0, 1), 4)
+		var kinds: Array[String] = []
+		if room["kind"] == "treasure":
+			kinds = ["warrior", "minion"]
+		else:
+			for i in range(count):
+				var roll := _rng.randf()
+				if depth >= 2 and roll < 0.2:
+					kinds.append("warrior")
+				elif roll < 0.45:
+					kinds.append("rogue")
+				else:
+					kinds.append("minion")
+		var rect: Rect2i = room["rect"]
+		for kind in kinds:
+			var tile := Vector2i(
+				_rng.randi_range(rect.position.x + 1, rect.end.x - 2),
+				_rng.randi_range(rect.position.y + 1, rect.end.y - 2))
+			var spot := DungeonLayout.tile_to_world(tile) + Vector3(_rng.randf_range(-0.4, 0.4), 0.0, _rng.randf_range(-0.4, 0.4))
+			if room["kind"] == "treasure":
+				spot = dungeon_floor.chest_spot + Vector3(-1.6 if kind == "warrior" else 1.6, 0.0, 1.3)
+			spawn_enemy(kind, spot)
+
+
+func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
+	var enemy := SkeletonEnemy.new().setup(kind, explorer)
+	enemy.position = spot
+	enemy.rotation.y = _rng.randf() * TAU
+	add_child(enemy)
+	enemy.died.connect(_on_enemy_died)
+	enemies.append(enemy)
+	return enemy
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if finished:
+		if _end_wait <= 0.0 and (event.is_action_pressed("interact") or event.is_action_pressed("start_day")):
+			go_home()
+		return
+	if event.is_action_pressed("attack"):
+		# O clique que prende o mouse na janela não conta como golpe.
+		if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return
+		if explorer.attack():
+			_swing_first_person_sword()
+		return
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.is_action_pressed("dash"):
+		explorer.dash()
+	elif key.is_action_pressed("interact"):
+		_interact()
+	elif key.is_action_pressed("toggle_camera"):
+		pause_menu.toggle_camera_mode()
+	elif key.is_action_pressed("debug_mode"):
+		var on := GameState.toggle_debug()
+		explorer.invincible = on
+		hud.flash("Modo debug: sem dano e tocha sem fim." if on else "Modo debug desligado.")
+
+
+func _interact() -> void:
+	match _nearby():
+		"stairs":
+			finish("stairs")
+		"chest":
+			open_chest()
+
+
+## O que dá para usar perto do explorador: "stairs", "chest" ou "".
+func _nearby() -> String:
+	if _flat_distance(dungeon_floor.stairs_spot) < STAIRS_RANGE:
+		return "stairs"
+	if not chest_opened and _flat_distance(dungeon_floor.chest_spot) < CHEST_RANGE:
+		return "chest"
+	return ""
+
+
+func _flat_distance(point: Vector3) -> float:
+	return Vector2(explorer.global_position.x, explorer.global_position.z).distance_to(Vector2(point.x, point.z))
+
+
+func _physics_process(delta: float) -> void:
+	if finished:
+		_end_wait = maxf(_end_wait - delta, 0.0)
+		return
+	if not GameState.debug_mode:
+		torch_left = maxf(torch_left - delta, 0.0)
+	# A chama enfraquece no fim.
+	var fraction := torch_left / torch_time
+	explorer.torch_light.light_energy = lerpf(0.5, 1.6, clampf(fraction * 4.0, 0.0, 1.0)) * (1.0 + sin(Time.get_ticks_msec() * 0.013) * 0.06)
+	if torch_left <= 0.0 and explorer.is_alive():
+		finish("torch")
+		return
+	_collect_loot()
+
+
+func _process(_delta: float) -> void:
+	if hud == null:
+		return
+	hud.set_torch(torch_left, torch_left / torch_time, GameState.debug_mode)
+	hud.set_backpack(backpack, found_recipes, found_armor)
+	_update_first_person_shield()
+	if finished:
+		return
+	match _nearby():
+		"stairs":
+			hud.set_hint([[GameSettings.key_text("interact"), "subir para a taverna"]])
+		"chest":
+			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
+		_:
+			hud.set_hint([])
+
+
+## O explorador passa por cima do que caiu e põe na mochila.
+func _collect_loot() -> void:
+	for pickup in loot.duplicate():
+		if not is_instance_valid(pickup):
+			loot.erase(pickup)
+			continue
+		if not pickup.landed or _flat_distance(pickup.global_position) > PICKUP_RANGE:
+			continue
+		collect(pickup)
+
+
+func collect(pickup: LootPickup) -> void:
+	loot.erase(pickup)
+	if pickup.is_recipe():
+		if not found_recipes.has(pickup.recipe_id()):
+			found_recipes.append(pickup.recipe_id())
+		var recipe := Catalog.recipe(pickup.recipe_id())
+		hud.flash("Pergaminho: %s!" % (recipe.name if recipe != null else pickup.recipe_id()))
+	elif pickup.is_armor():
+		if not found_armor.has(pickup.armor_id()):
+			found_armor.append(pickup.armor_id())
+		var piece := Catalog.armor(pickup.armor_id())
+		hud.flash("Armadura: %s!" % (piece.name if piece != null else pickup.armor_id()))
+	else:
+		backpack[pickup.item] = int(backpack.get(pickup.item, 0)) + pickup.amount
+		var ingredient := Catalog.ingredient(pickup.item)
+		hud.flash("+%d %s" % [pickup.amount, ingredient.name if ingredient != null else pickup.item])
+	pickup.queue_free()
+
+
+## Joga um item para fora de `from`, num ponto ao redor que tenha chão.
+func drop(item: String, amount: int, from: Vector3) -> LootPickup:
+	var target := from
+	for attempt in range(6):
+		var angle := _rng.randf() * TAU
+		var candidate := from + Vector3(cos(angle), 0.0, sin(angle)) * _rng.randf_range(0.7, 1.3)
+		if layout.is_floor(DungeonLayout.world_to_tile(candidate)):
+			target = candidate
+			break
+	target.y = 0.0
+	var pickup := LootPickup.make(item, amount, from + Vector3(0.0, 0.6, 0.0), target)
+	add_child(pickup)
+	loot.append(pickup)
+	return pickup
+
+
+func _on_enemy_died(enemy: SkeletonEnemy) -> void:
+	enemies.erase(enemy)
+	var spot := enemy.global_position
+	if _rng.randf() < 0.65:
+		drop(MUSHROOM, 1, spot)
+	else:
+		drop(COMMON_LOOT[_rng.randi_range(0, COMMON_LOOT.size() - 1)], 2, spot)
+	if enemy.kind == "warrior" or _rng.randf() < 0.2:
+		drop(MUSHROOM, 1, spot)
+	if _rng.randf() < (ARMOR_DROP_WARRIOR if enemy.kind == "warrior" else ARMOR_DROP_OTHER):
+		drop_armor(spot)
+
+
+## Uma peça de armadura que o jogador ainda não tem (nem achou nesta
+## expedição). Devolve null se ele já tem todas.
+func drop_armor(spot: Vector3) -> LootPickup:
+	var options: Array[ArmorData] = []
+	for piece in GameState.missing_armor():
+		if not found_armor.has(piece.id) and not _armor_on_floor(piece.id):
+			options.append(piece)
+	if options.is_empty():
+		return null
+	var piece := options[_rng.randi_range(0, options.size() - 1)]
+	return drop(LootPickup.ARMOR_PREFIX + piece.id, 1, spot)
+
+
+func _armor_on_floor(armor_id: String) -> bool:
+	for pickup in loot:
+		if is_instance_valid(pickup) and pickup.item == LootPickup.ARMOR_PREFIX + armor_id:
+			return true
+	return false
+
+
+## O baú: abre a tampa e espalha cogumelos, especiarias, uma peça de armadura
+## e, se a receita do ensopado ainda não é conhecida, o pergaminho dela.
+func open_chest() -> void:
+	if chest_opened:
+		return
+	chest_opened = true
+	explorer.play_interact()
+	if dungeon_floor.chest_lid != null:
+		var tween := create_tween()
+		tween.tween_property(dungeon_floor.chest_lid, "rotation:x", deg_to_rad(-75.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var spot := dungeon_floor.chest_spot
+	for i in range(3):
+		drop(MUSHROOM, 1, spot)
+	drop("especiarias", 3, spot)
+	if not GameState.knows(STEW) and not found_recipes.has(STEW):
+		drop(LootPickup.RECIPE_PREFIX + STEW, 1, spot)
+	drop_armor(spot)
+	hud.flash("O baú estava cheio!")
+
+
+func _on_explorer_hurt(health: float) -> void:
+	hud.set_health(health)
+	hud.show_damage()
+
+
+func _on_explorer_died() -> void:
+	hud.set_health(0)
+	# Deixa a animação de cair terminar antes do cartão.
+	var tween := create_tween()
+	tween.tween_interval(1.4)
+	tween.tween_callback(finish.bind("fainted"))
+
+
+## Fim da expedição: a mochila vai para a despensa (metade, se desmaiou) e
+## aparece o cartão. E (ou Enter) sobe para a taverna.
+func finish(reason: String) -> void:
+	if finished:
+		return
+	finished = true
+	end_reason = reason
+	explorer.controls_enabled = false
+	kept = GameState.bring_home(backpack, reason == "fainted", found_recipes, found_armor)
+	var lost := {}
+	for ingredient_id in backpack:
+		var missing := int(backpack[ingredient_id]) - int(kept.get(ingredient_id, 0))
+		if missing > 0:
+			lost[ingredient_id] = missing
+	var titles := {
+		"stairs": ["De volta à taverna", "Você subiu a escada com a mochila cheia."],
+		"torch": ["A tocha apagou", "No escuro, você tateou o caminho de volta, sem perder nada."],
+		"fainted": ["Você desmaiou", "Acordou na taverna, mas metade da mochila ficou na masmorra."],
+	}
+	var text: Array = titles.get(reason, titles["stairs"])
+	GameState.expedition_note = _note(kept)
+	hud.show_result(text[0], text[1], kept, lost, found_recipes, GameSettings.key_text("interact"), found_armor)
+	_end_wait = 0.4
+
+
+## O aviso que a taverna mostra quando o garçom volta.
+func _note(brought: Dictionary) -> String:
+	if brought.is_empty() and found_recipes.is_empty() and found_armor.is_empty():
+		return "Voltou da masmorra de mãos vazias."
+	var parts: PackedStringArray = []
+	for ingredient_id in brought:
+		var ingredient := Catalog.ingredient(ingredient_id)
+		parts.append("%d %s" % [int(brought[ingredient_id]), (ingredient.name if ingredient != null else ingredient_id).to_lower()])
+	for recipe_id in found_recipes:
+		parts.append("a receita do ensopado" if recipe_id == STEW else recipe_id)
+	for armor_id in found_armor:
+		var piece := Catalog.armor(armor_id)
+		parts.append((piece.name if piece != null else armor_id).to_lower() + " (no manequim)")
+	return "Da masmorra para a despensa: " + ", ".join(parts) + "."
+
+
+func go_home() -> void:
+	if return_scene.is_empty():
+		return
+	get_tree().paused = false
+	get_tree().change_scene_to_file(return_scene)
+
+
+## Em primeira pessoa o corpo some; a espada fica presa à câmera, no canto de
+## baixo à direita, e golpeia de cima para baixo.
+const FP_SWORD_REST := Vector3(-30.0, 10.0, -25.0)
+const FP_SWORD_SWING := Vector3(-105.0, 25.0, 30.0)
+
+
+func _build_first_person_sword() -> void:
+	_fp_sword = Explorer.make_sword(Color("cfd6db"))
+	_fp_sword.name = "FirstPersonSword"
+	_fp_sword.scale = Vector3.ONE * 0.5
+	_fp_sword.position = Vector3(0.04, -0.06, 0.02)
+	_fp_sword.rotation_degrees = FP_SWORD_REST
+	follow_camera.hand_anchor(0).add_child(_fp_sword)
+	_fp_sword.visible = follow_camera.first_person
+	follow_camera.view_changed.connect(func(first_person: bool) -> void: _fp_sword.visible = first_person)
+
+
+func _swing_first_person_sword() -> void:
+	if _fp_sword == null or not _fp_sword.visible:
+		return
+	if _fp_swing != null:
+		_fp_swing.kill()
+	_fp_swing = create_tween()
+	_fp_swing.tween_property(_fp_sword, "rotation_degrees", FP_SWORD_SWING, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_fp_swing.tween_property(_fp_sword, "rotation_degrees", FP_SWORD_REST, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## Em primeira pessoa, o escudo (se vestido) fica no canto de baixo à
+## esquerda e sobe para a frente enquanto ele bloqueia.
+const FP_SHIELD_REST := Vector3(-0.02, -0.1, 0.06)
+const FP_SHIELD_UP := Vector3(0.06, 0.03, -0.04)
+var _fp_shield: Node3D
+
+
+func _build_first_person_shield() -> void:
+	var piece := GameState.equipped_piece("shield")
+	if piece == null:
+		return
+	_fp_shield = ArmorLook.make_shield(piece)
+	_fp_shield.name = "FirstPersonShield"
+	_fp_shield.scale = Vector3.ONE * 0.3
+	_fp_shield.position = FP_SHIELD_REST
+	_fp_shield.rotation_degrees = Vector3(0.0, 20.0, 0.0)
+	follow_camera.hand_anchor(1).add_child(_fp_shield)
+
+
+## Trocou de armadura pela tela de inventário: o explorador, os corações, a
+## tocha (o bônus de tempo entra ou sai; o que já queimou não volta) e o
+## escudo da primeira pessoa.
+func _on_armor_changed() -> void:
+	explorer.refresh_armor()
+	var burned := torch_time - torch_left
+	torch_time = TORCH_TIME + float(explorer.stats["torch"])
+	torch_left = clampf(torch_time - burned, 0.0, torch_time)
+	hud.set_health(explorer.health, int(explorer.max_health))
+	if _fp_shield != null:
+		_fp_shield.queue_free()
+		_fp_shield = null
+	_build_first_person_shield()
+
+
+func _update_first_person_shield() -> void:
+	if _fp_shield == null:
+		return
+	_fp_shield.visible = follow_camera.first_person
+	var goal := FP_SHIELD_UP if explorer.blocking else FP_SHIELD_REST
+	_fp_shield.position = _fp_shield.position.lerp(goal, 0.25)

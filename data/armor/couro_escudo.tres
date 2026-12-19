@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "couro_escudo"
+name = "Broquel do Batedor"
+set_id = "couro_do_batedor"
+slot = 2
+hearts = 0
+reduction = 0.0
+block = 0.5
+dash_cooldown = 0.0
+parts = Array[String]([])
+hides = Array[String]([])
+shield_color = Color(0.45, 0.3, 0.17, 1)
+shield_trim = Color(0.2, 0.45, 0.3, 1)
+shield_round = true

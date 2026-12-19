@@ -22,6 +22,22 @@ const BEER := preload("res://assets/ui_icons/beer.svg")
 const KEG := preload("res://assets/ui_icons/keg.svg")
 const MOP := preload("res://assets/ui_icons/mop.svg")
 const HAMMER := preload("res://assets/ui_icons/hammer.svg")
+## A masmorra.
+const SWORD := preload("res://assets/ui_icons/sword.svg")
+const MUSHROOM := preload("res://assets/ui_icons/mushroom.svg")
+const BACKPACK := preload("res://assets/ui_icons/backpack.svg")
+const TORCH := preload("res://assets/ui_icons/torch.svg")
+const STAIRS := preload("res://assets/ui_icons/stairs.svg")
+const SCROLL := preload("res://assets/ui_icons/scroll.svg")
+const MEAT := preload("res://assets/ui_icons/meat.svg")
+const VEGGIE := preload("res://assets/ui_icons/veggie.svg")
+const SPICE := preload("res://assets/ui_icons/spice.svg")
+## A armadura e o manequim da taverna.
+const HELMET := preload("res://assets/ui_icons/helmet.svg")
+const CHESTPLATE := preload("res://assets/ui_icons/chestplate.svg")
+const SHIELD := preload("res://assets/ui_icons/shield.svg")
+const BOOTS := preload("res://assets/ui_icons/boots.svg")
+const MANNEQUIN := preload("res://assets/ui_icons/mannequin.svg")
 
 ## Cores da interface (as da taverna, veja UiTheme): tinta, pergaminho, madeira e latão.
 const INK := Color("3b2516")
@@ -29,3 +45,24 @@ const CREAM := Color("f6e6c4")
 const PANEL := Color(0.2, 0.12, 0.07, 0.94)
 const ACCENT := Color("f4c95d")
 const PROGRESS := Color("e3a83b")
+
+
+## O ícone de um espaço de armadura (ArmorData.Slot).
+static func armor_slot(slot: int) -> Texture2D:
+	return [HELMET, CHESTPLATE, SHIELD, BOOTS][clampi(slot, 0, 3)]
+
+
+## O ícone de um ingrediente da despensa (o que a mochila da masmorra mostra).
+static func ingredient(ingredient_id: String) -> Texture2D:
+	match ingredient_id:
+		"cogumelo_das_cavernas":
+			return MUSHROOM
+		"carne":
+			return MEAT
+		"legumes":
+			return VEGGIE
+		"especiarias":
+			return SPICE
+		"pao":
+			return BURGER
+	return BACKPACK

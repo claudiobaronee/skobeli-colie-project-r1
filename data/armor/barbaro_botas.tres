@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "barbaro_botas"
+name = "Botas de Pele"
+set_id = "pele_do_barbaro"
+slot = 3
+hearts = 0
+reduction = 0.0
+block = 0.0
+dash_cooldown = 0.2
+parts = Array[String](["Barbarian/Barbarian_LegLeft", "Barbarian/Barbarian_LegRight"])
+hides = Array[String](["legs"])
+shield_color = Color(0.54, 0.35, 0.2, 1)
+shield_trim = Color(0.79, 0.63, 0.31, 1)
+shield_round = true

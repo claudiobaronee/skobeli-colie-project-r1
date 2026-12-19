@@ -1,0 +1,194 @@
+extends SceneTree
+## Testes da masmorra: a planta do andar (mesma semente, mesmo andar; toda
+## sala alcançável), a volta com a mochila (inteira pela escada ou pela
+## tocha, metade ao desmaiar), uma ida por dia, e a cena de verdade: espada
+## acertando esqueleto, saque caindo e indo para a mochila.
+## Rodar: godot --headless --path . -s tests/test_dungeon.gd
+## Sai com código 1 se algum teste falhar.
+
+var _failures := 0
+
+
+func _initialize() -> void:
+	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
+	GameState.save_path = "user://save_teste.json"
+	await process_frame
+	_test_layout()
+	_test_bring_home()
+	await _test_run()
+	await _test_tavern_hatch()
+	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
+	quit(1 if _failures > 0 else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FALHOU: " + message)
+
+
+func _test_layout() -> void:
+	var first := DungeonLayout.generate(42)
+	var again := DungeonLayout.generate(42)
+	_check(first.signature() == again.signature(), "a mesma semente gera o mesmo andar")
+	_check(first.floor_tiles.size() == again.floor_tiles.size(), "a mesma semente gera o mesmo chão")
+	var different := 0
+	for seed_value in range(1, 60):
+		var layout := DungeonLayout.generate(seed_value)
+		var count := layout.rooms.size()
+		_check(count >= DungeonLayout.MIN_ROOMS and count <= DungeonLayout.MAX_ROOMS, "semente %d: número de salas" % seed_value)
+		_check(layout.reachable_rooms() == count, "semente %d: toda sala é alcançável da entrada" % seed_value)
+		_check(layout.treasure != layout.entrance, "semente %d: o baú não fica na entrada" % seed_value)
+		_check(layout.rooms[layout.entrance]["kind"] == "entrance", "semente %d: a entrada está marcada" % seed_value)
+		if layout.signature() != first.signature():
+			different += 1
+	_check(different > 50, "sementes diferentes dão andares diferentes")
+
+
+func _test_bring_home() -> void:
+	GameState.new_game()
+	var day := GameState.day
+	_check(not GameState.dungeon_done_today(), "dá para descer à masmorra no começo do dia")
+	_check(GameState.dungeon_seed() == GameState.dungeon_seed(), "a semente do dia não muda")
+	var kept := GameState.bring_home({"cogumelo_das_cavernas": 5, "carne": 3}, false)
+	_check(GameState.stock("cogumelo_das_cavernas") == 5, "pela escada, a mochila inteira vai para a despensa")
+	_check(GameState.stock("carne") == GameState.START_PANTRY["carne"] + 3, "ingredientes comuns somam ao que já havia")
+	_check(int(kept.get("cogumelo_das_cavernas", 0)) == 5, "bring_home devolve o que entrou")
+	_check(GameState.dungeon_done_today(), "uma ida à masmorra por dia")
+	GameState.finish_day(0, 0)
+	_check(GameState.day == day + 1 and not GameState.dungeon_done_today(), "no dia seguinte dá para descer de novo")
+	_check(GameState.dungeon_seed() != hash([GameState.world_seed, day]), "cada dia tem o seu andar")
+
+	GameState.new_game()
+	GameState.bring_home({"cogumelo_das_cavernas": 5, "carne": 3, "legumes": 1}, true)
+	_check(GameState.stock("cogumelo_das_cavernas") == 2, "ao desmaiar, fica metade (5 vira 2)")
+	_check(GameState.stock("carne") == GameState.START_PANTRY["carne"] + 1, "ao desmaiar, fica metade (3 vira 1)")
+	_check(GameState.stock("legumes") == GameState.START_PANTRY["legumes"], "ao desmaiar, 1 vira 0")
+
+	GameState.new_game()
+	_check(not GameState.knows("ensopado_de_cogumelo"), "o ensopado começa trancado")
+	var recipes: Array[String] = ["ensopado_de_cogumelo"]
+	GameState.bring_home({}, true, recipes)
+	_check(GameState.knows("ensopado_de_cogumelo"), "o pergaminho ensina a receita, mesmo desmaiando")
+	GameState.load_game()
+	_check(GameState.knows("ensopado_de_cogumelo") and GameState.dungeon_done_today(), "receita e ida do dia ficam no save")
+
+
+func _test_run() -> void:
+	GameState.new_game()
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 42
+	run.return_scene = ""
+	root.add_child(run)
+	for i in range(3):
+		await physics_frame
+	_check(not run.enemies.is_empty(), "há esqueletos no andar")
+	_check(run.explorer.health == Explorer.MAX_HEALTH, "o explorador começa com a vida cheia")
+
+	# Um esqueleto logo à frente leva o golpe e é empurrado.
+	var enemy := run.spawn_enemy("minion", run.explorer.global_position + run.explorer.facing() * 1.3)
+	await physics_frame
+	var before := enemy.health
+	var start := enemy.global_position
+	_check(run.explorer.swing_hits() >= 1, "a espada acerta o esqueleto à frente")
+	_check(enemy.health == before - Explorer.ATTACK_DAMAGE, "o golpe tira vida")
+	for i in range(6):
+		await physics_frame
+	_check(enemy.global_position.distance_to(start) > 0.1, "o golpe empurra o esqueleto")
+	# Atrás dele não acerta.
+	var behind := run.spawn_enemy("minion", run.explorer.global_position - run.explorer.facing() * 1.3)
+	await physics_frame
+	var behind_health := behind.health
+	run.explorer.swing_hits()
+	_check(behind.health == behind_health, "o golpe não acerta quem está atrás")
+
+	# Morto, ele deixa cair algo, que vai para a mochila.
+	var loot_before := run.loot.size()
+	enemy.take_hit(99, Vector3.RIGHT)
+	_check(not enemy.is_alive(), "o esqueleto morre sem vida")
+	_check(run.loot.size() > loot_before, "o esqueleto deixa cair saque")
+	var pickup: LootPickup = run.loot[run.loot.size() - 1]
+	await create_timer(LootPickup.POP_TIME + 0.2).timeout
+	# Caiu perto do explorador: ele já pode ter pegado sozinho.
+	if is_instance_valid(pickup):
+		_check(pickup.landed, "o saque cai no chão")
+		run.collect(pickup)
+	var carried := 0
+	for item in run.backpack:
+		carried += int(run.backpack[item])
+	_check(carried > 0, "o saque vai para a mochila")
+
+	# Sem esqueletos por perto, espera passar algum golpe que ele tenha levado.
+	behind.take_hit(99, Vector3.LEFT)
+	await create_timer(Explorer.INVULNERABLE_TIME + 0.1).timeout
+	# O esqueleto golpeia o explorador; o dash deixa intocável.
+	var hit_health := run.explorer.health
+	run.explorer.take_hit(1, Vector3.LEFT)
+	_check(run.explorer.health == hit_health - 1, "o explorador perde vida com um golpe")
+	run.explorer.take_hit(1, Vector3.LEFT)
+	_check(run.explorer.health == hit_health - 1, "logo depois de um golpe ele fica intocável")
+
+	# O baú dá cogumelos e o pergaminho do ensopado.
+	run.open_chest()
+	var has_scroll := false
+	for item in run.loot:
+		has_scroll = has_scroll or item.is_recipe()
+	_check(has_scroll, "o baú tem o pergaminho do ensopado")
+
+	# Voltar pela escada leva a mochila para a despensa.
+	var mushrooms_carried := int(run.backpack.get("cogumelo_das_cavernas", 0))
+	var pantry_before := GameState.stock("cogumelo_das_cavernas")
+	run.finish("stairs")
+	_check(run.finished and GameState.dungeon_done_today(), "a expedição acaba e conta como a ida do dia")
+	_check(GameState.stock("cogumelo_das_cavernas") == pantry_before + mushrooms_carried, "a escada leva a mochila inteira")
+	_check(not GameState.expedition_note.is_empty(), "a taverna recebe o aviso do que voltou")
+	run.queue_free()
+	await process_frame
+
+	# A tocha apaga: volta com tudo.
+	GameState.new_game()
+	run = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 7
+	run.return_scene = ""
+	root.add_child(run)
+	await physics_frame
+	run.backpack = {"cogumelo_das_cavernas": 3}
+	run.torch_left = 0.01
+	for i in range(3):
+		await physics_frame
+	_check(run.end_reason == "torch", "a expedição acaba quando a tocha apaga")
+	_check(GameState.stock("cogumelo_das_cavernas") == 3, "com a tocha apagada, volta a mochila inteira")
+	run.queue_free()
+	await process_frame
+
+	# A vida acaba: desmaia e perde metade.
+	GameState.new_game()
+	run = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 7
+	run.return_scene = ""
+	root.add_child(run)
+	await physics_frame
+	run.backpack = {"cogumelo_das_cavernas": 4}
+	for i in range(Explorer.MAX_HEALTH):
+		run.explorer.take_hit(1, Vector3.LEFT)
+		await create_timer(Explorer.INVULNERABLE_TIME + 0.05).timeout
+	_check(run.explorer.dead, "sem vida, o explorador cai")
+	await create_timer(1.8).timeout
+	_check(run.end_reason == "fainted", "cair conta como desmaio")
+	_check(GameState.stock("cogumelo_das_cavernas") == 2, "ao desmaiar, volta metade da mochila")
+	GameState.expedition_note = ""
+	run.queue_free()
+	await process_frame
+
+
+func _test_tavern_hatch() -> void:
+	GameState.new_game()
+	var scene: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(scene)
+	await physics_frame
+	scene.player.global_position = scene.DUNGEON_HATCH_SPOT + Vector3(0.0, 0.0, 1.0)
+	_check(scene._get_available_action().get("kind") == "dungeon", "perto do alçapão, E desce à masmorra")
+	GameState.dungeon_day = GameState.day
+	_check(scene._get_available_action().get("kind") == "blocked", "depois da ida do dia, o alçapão fica fechado")
+	scene.queue_free()
+	await process_frame

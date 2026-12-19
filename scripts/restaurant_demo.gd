@@ -22,7 +22,6 @@ const FP_ITEM_SCALE := 0.17
 const PLATE_DISPLAY_SCALE := 2.0
 ## Size of a table's dirty dishes (plate and leftovers) in the waiter's hand.
 const DISHES_IN_HAND_SCALE := 0.5
-const WAITER_HIDDEN_PARTS: Array[String] = ["_Helmet", "_HelmetVisor", "_Cape"]
 ## Game action name -> KayKit animation clip.
 const WAITER_ANIMATIONS := {
 	"idle": "Idle_A",
@@ -55,6 +54,11 @@ const ENTRANCE_Z := 3.0
 const MENU_BOARD_SPOT := Vector3(1.0, 0.0, 9.6)
 ## O baú de melhorias, encostado na parede da frente; o garçom o abre daqui.
 const UPGRADE_CHEST_SPOT := Vector3(6.0, 0.0, 1.6)
+## O alçapão da masmorra, no chão perto da parede da frente.
+const DUNGEON_HATCH_SPOT := Vector3(10.0, 0.0, 1.1)
+const DUNGEON_SCENE := "res://dungeon.tscn"
+## O manequim de armadura, na parede da frente, e onde o garçom fica para usá-lo.
+const MANNEQUIN_SPOT := Vector3(13.0, 0.0, 1.6)
 ## Posicionar mesas: quanto espaço fica entre o garçom e a borda da mesa que
 ## ele carrega, de quanto em quanto ela anda e quanto espaço livre ela deixa
 ## em volta (contando as cadeiras) para o garçom passar (ele tem 0,6 m de largura).
@@ -151,6 +155,11 @@ var shift_finished := false
 var planning := true
 var menu_panel: MenuPanel
 var upgrade_panel: UpgradePanel
+var armor_panel: ArmorPanel
+## A tela de personagem e inventário (Tab).
+var inventory_panel: InventoryPanel
+## O boneco do garçom (veste a armadura escolhida no manequim).
+var waiter_model: Node3D
 ## Para cada mesa (mesmo índice de `tables`), o nó com o tampo, a vela e as
 ## cadeiras: mover a mesa é mover esse nó.
 var table_rigs: Array[Node3D] = []
@@ -213,6 +222,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_pause_menu()
 	_build_tavern_panels()
+	_arrive_from_dungeon()
 	_update_hud()
 
 
@@ -370,34 +380,9 @@ func _keep_player_in_room() -> void:
 	player.global_position = spot
 
 
+## As teclas padrão ficam em GameSettings.DEFAULT_KEYS, que a masmorra também usa.
 func _setup_input() -> void:
-	_add_key_action("move_forward", KEY_W)
-	_add_key_action("move_back", KEY_S)
-	_add_key_action("move_left", KEY_A)
-	_add_key_action("move_right", KEY_D)
-	_add_key_action("interact", KEY_E)
-	_add_key_action("run", KEY_SHIFT)
-	_add_key_action("dash", KEY_SPACE)
-	_add_key_action("restart_shift", KEY_R)
-	_add_key_action("start_day", KEY_ENTER)
-	_add_key_action("build_cancel", KEY_X)
-	_add_key_action("debug_mode", KEY_F1)
-	_add_key_action("toggle_camera", KEY_V)
-	_add_key_action("select_next_group", KEY_Q)
-	_add_key_action("select_next_group", KEY_TAB)
-	for slot in range(1, MAX_QUEUE_SIZE + 1):
-		_add_key_action("select_group_%d" % slot, (KEY_0 + slot) as Key)
-
-
-func _add_key_action(action_name: String, key: Key) -> void:
-	if not InputMap.has_action(action_name):
-		InputMap.add_action(action_name)
-	for existing_event in InputMap.action_get_events(action_name):
-		if existing_event is InputEventKey and existing_event.physical_keycode == key:
-			return
-	var event := InputEventKey.new()
-	event.physical_keycode = key
-	InputMap.action_add_event(action_name, event)
+	GameSettings.add_default_actions()
 
 
 func _build_tables() -> void:
@@ -405,6 +390,8 @@ func _build_tables() -> void:
 		_add_table(Vector2(entry["x"], entry["z"]), int(entry["capacity"]))
 	_build_menu_board()
 	_build_upgrade_chest()
+	_build_dungeon_hatch()
+	_build_mannequin()
 
 
 ## Uma mesa com as cadeiras dela, todas dentro de um nó na posição da mesa.
@@ -606,10 +593,9 @@ func _build_player() -> void:
 	waiter.name = "Waiter"
 	waiter.scale = Vector3.ONE * WAITER_SCALE
 	player.add_child(waiter)
-	for mesh in waiter.find_children("*", "MeshInstance3D", true, false):
-		for hidden_part in WAITER_HIDDEN_PARTS:
-			if String(mesh.name).ends_with(hidden_part):
-				mesh.visible = false
+	waiter_model = waiter
+	# A roupa: a armadura vestida no manequim, com o escudo nas costas.
+	ArmorLook.apply(waiter, GameState.equipped_armor(), false)
 	var skeleton_nodes := waiter.find_children("*", "Skeleton3D", true, false)
 	var skeleton: Skeleton3D = skeleton_nodes[0] as Skeleton3D if not skeleton_nodes.is_empty() else null
 	hands = []
@@ -698,6 +684,15 @@ func _build_tavern_panels() -> void:
 	add_child(upgrade_panel)
 	upgrade_panel.place_requested.connect(_start_buying_table)
 	upgrade_panel.bought.connect(_on_upgrade_bought)
+	armor_panel = ArmorPanel.new()
+	armor_panel.name = "ArmorPanel"
+	add_child(armor_panel)
+	armor_panel.changed.connect(_dress_waiter)
+	inventory_panel = InventoryPanel.new()
+	inventory_panel.name = "InventoryPanel"
+	inventory_panel.can_open = func() -> bool: return not _panel_open() and placing.is_empty()
+	add_child(inventory_panel)
+	inventory_panel.changed.connect(_dress_waiter)
 
 
 func _on_upgrade_bought(upgrade: UpgradeData) -> void:
@@ -717,7 +712,8 @@ func _rebuild_room() -> void:
 
 
 func _panel_open() -> bool:
-	return (menu_panel != null and menu_panel.is_open()) or (upgrade_panel != null and upgrade_panel.is_open())
+	return (menu_panel != null and menu_panel.is_open()) or (upgrade_panel != null and upgrade_panel.is_open()) \
+			or (armor_panel != null and armor_panel.is_open()) or (inventory_panel != null and inventory_panel.is_open())
 
 
 ## A lousa na parede esquerda: um quadro escuro com moldura de madeira e
@@ -749,6 +745,122 @@ func _build_menu_board() -> void:
 func _build_upgrade_chest() -> void:
 	var chest := _make_dungeon_static("chest", Vector3(UPGRADE_CHEST_SPOT.x, 0.0, 0.75), 0.0, Vector3.ONE * 0.6)
 	chest.name = "UpgradeChest"
+
+
+## O alçapão da masmorra: uma grade de ferro numa moldura de tábuas, com a
+## ponta da escada aparecendo e uma luz fria vindo de baixo.
+func _build_dungeon_hatch() -> void:
+	var hatch := Node3D.new()
+	hatch.name = "DungeonHatch"
+	hatch.position = DUNGEON_HATCH_SPOT
+	add_child(hatch)
+	var grate := DungeonTavern._load("floor_tile_big_grate")
+	grate.scale = Vector3(0.3, 0.3, 0.3)
+	grate.position.y = 0.02
+	hatch.add_child(grate)
+	var frame := _material(Color(0.36, 0.22, 0.12))
+	for side in [[Vector3(1.4, 0.06, 0.14), Vector3(0.0, 0.03, -0.67)], [Vector3(1.4, 0.06, 0.14), Vector3(0.0, 0.03, 0.67)],
+			[Vector3(0.14, 0.06, 1.2), Vector3(-0.67, 0.03, 0.0)], [Vector3(0.14, 0.06, 1.2), Vector3(0.67, 0.03, 0.0)]]:
+		var mesh := BoxMesh.new()
+		mesh.size = side[0]
+		var piece := MeshInstance3D.new()
+		piece.mesh = mesh
+		piece.position = side[1]
+		piece.material_override = frame
+		hatch.add_child(piece)
+	for x in [-0.3, 0.3]:
+		var rail := BoxMesh.new()
+		rail.size = Vector3(0.07, 0.5, 0.07)
+		var post := MeshInstance3D.new()
+		post.mesh = rail
+		post.position = Vector3(x, 0.25, -0.45)
+		post.material_override = frame
+		hatch.add_child(post)
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0.0, -0.2, 0.0)
+	glow.light_color = Color("7fa2ff")
+	glow.light_energy = 1.4
+	glow.omni_range = 2.4
+	hatch.add_child(glow)
+
+
+## O manequim de armadura: um boneco de madeira de braços abertos num poste,
+## de frente para o salão. E abre o painel para vestir as peças achadas na
+## masmorra.
+func _build_mannequin() -> void:
+	var stand := StaticBody3D.new()
+	stand.name = "ArmorMannequin"
+	stand.position = Vector3(MANNEQUIN_SPOT.x, 0.0, 0.6)
+	add_child(stand)
+	_add_collision_box(stand, Vector3(0.0, 0.8, 0.0), Vector3(0.9, 1.6, 0.5))
+	var wood := _material(Color(0.62, 0.43, 0.26))
+	var dark := _material(Color(0.36, 0.22, 0.12))
+	var base := CylinderMesh.new()
+	base.top_radius = 0.32
+	base.bottom_radius = 0.38
+	base.height = 0.1
+	var base_instance := MeshInstance3D.new()
+	base_instance.mesh = base
+	base_instance.position.y = 0.05
+	base_instance.material_override = dark
+	stand.add_child(base_instance)
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.04
+	pole.bottom_radius = 0.05
+	pole.height = 0.7
+	var pole_instance := MeshInstance3D.new()
+	pole_instance.mesh = pole
+	pole_instance.position.y = 0.4
+	pole_instance.material_override = dark
+	stand.add_child(pole_instance)
+	# O boneco é o mesmo do garçom, sem animação (de braços abertos) e todo
+	# de madeira.
+	var scene := load(WAITER_CHARACTER) as PackedScene
+	if scene == null:
+		return
+	var dummy := scene.instantiate() as Node3D
+	dummy.scale = Vector3.ONE * WAITER_SCALE
+	dummy.position.y = 0.32
+	stand.add_child(dummy)
+	var empty: Array[ArmorData] = []
+	ArmorLook.apply(dummy, empty, false)
+	for mesh in dummy.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_override = wood
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0.0, 1.9, 0.9)
+	lamp.light_color = DungeonTavern.CANDLE_COLOR
+	lamp.light_energy = 0.8
+	lamp.omni_range = 2.6
+	stand.add_child(lamp)
+
+
+## Troca a roupa do garçom pela armadura vestida agora.
+func _dress_waiter() -> void:
+	if waiter_model != null:
+		ArmorLook.apply(waiter_model, GameState.equipped_armor(), false)
+
+
+## Desce à masmorra (uma vez por dia, antes de abrir o salão).
+func _enter_dungeon() -> void:
+	if GameState.dungeon_done_today() and not GameState.debug_mode:
+		if hud != null:
+			hud.flash("A masmorra já foi explorada hoje. Volte amanhã.")
+		return
+	get_tree().change_scene_to_file(DUNGEON_SCENE)
+
+
+## Voltando da masmorra: o garçom aparece ao lado do alçapão e a taverna
+## conta o que entrou na despensa.
+func _arrive_from_dungeon() -> void:
+	if GameState.expedition_note.is_empty():
+		return
+	player.position = DUNGEON_HATCH_SPOT + Vector3(0.0, 0.0, 1.5)
+	player.reset_physics_interpolation()
+	if follow_camera != null:
+		follow_camera.snap()
+	if hud != null:
+		hud.flash(GameState.expedition_note)
+	GameState.expedition_note = ""
 
 
 ## Enter antes do turno: abre o salão se o cardápio tem o que servir.
@@ -784,7 +896,15 @@ func _hint_parts() -> Array:
 			place = ["!", String(placing.get("problem", "A mesa não cabe aí."))]
 		return [place, [GameSettings.key_text("build_cancel"), "cancelar"]]
 	if planning:
-		return [[GameSettings.key_text("start_day"), "abrir o salão"]]
+		var parts: Array = [[GameSettings.key_text("start_day"), "abrir o salão"]]
+		if player != null and _distance_to(DUNGEON_HATCH_SPOT) < INTERACTION_RANGE:
+			if GameState.dungeon_done_today() and not GameState.debug_mode:
+				parts.append(["!", "masmorra já explorada hoje"])
+			else:
+				parts.append([GameSettings.key_text("interact"), "descer à masmorra"])
+		if player != null and _distance_to(MANNEQUIN_SPOT) < INTERACTION_RANGE:
+			parts.append([GameSettings.key_text("interact"), "vestir a armadura"])
+		return parts
 	return []
 
 
@@ -1022,6 +1142,15 @@ func _get_available_action() -> Dictionary:
 		if chest_distance < best_distance:
 			best_distance = chest_distance
 			best_action = {"kind": "upgrades", "icon": UiIcons.HAMMER}
+		var mannequin_distance := _distance_to(MANNEQUIN_SPOT)
+		if mannequin_distance < best_distance:
+			best_distance = mannequin_distance
+			best_action = {"kind": "armor", "icon": UiIcons.MANNEQUIN}
+		var hatch_distance := _distance_to(DUNGEON_HATCH_SPOT)
+		if hatch_distance < best_distance:
+			best_distance = hatch_distance
+			var closed := GameState.dungeon_done_today() and not GameState.debug_mode
+			best_action = {"kind": "blocked" if closed else "dungeon", "icon": UiIcons.STAIRS}
 		for table in tables:
 			var move_distance := _distance_to(table.position_3d())
 			if move_distance < best_distance:
@@ -1175,8 +1304,15 @@ func _perform_interaction() -> void:
 			menu_panel.open()
 		"upgrades":
 			upgrade_panel.open()
+		"armor":
+			armor_panel.open()
 		"move_table":
 			_start_moving_table(action["mesa"])
+		"dungeon":
+			_enter_dungeon()
+		"blocked":
+			if action.get("icon") == UiIcons.STAIRS:
+				_enter_dungeon()
 
 
 func _seat_group(group: GuestGroup) -> void:
@@ -1946,6 +2082,8 @@ func _placement_problem(spot: Vector2, footprint: AABB) -> String:
 		[Rect2(0.0, ENTRANCE_Z - 1.4, 2.6, 2.8), "Não tape a porta da fila."],
 		[Rect2(UPGRADE_CHEST_SPOT.x - 1.2, 0.0, 2.4, 2.6), "Deixe livre a frente do baú."],
 		[Rect2(0.0, MENU_BOARD_SPOT.z - 1.1, 2.3, 2.2), "Deixe livre a frente da lousa."],
+		[Rect2(DUNGEON_HATCH_SPOT.x - 1.0, 0.0, 2.0, 2.0), "Não tape o alçapão da masmorra."],
+		[Rect2(MANNEQUIN_SPOT.x - 0.8, 0.0, 1.6, 1.9), "Deixe livre a frente do manequim."],
 	]
 	for entry in keep_free:
 		if area.intersects(entry[0]):
