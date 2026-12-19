@@ -32,6 +32,9 @@ const CEILING_HIDE_ABOVE := 4.1
 ## A abóbada: altura no meio (sobre a taverna) e na borda do salão de pedra.
 const VAULT_HIGH := 12.5
 const VAULT_LOW := 3.1
+## A pilha de barris do canto do fundo (as garrafas vão em cima dela).
+var _barrel_stack: Node3D
+
 const WOOD_BEAM := Color("4a2e1a")
 const WOOD_PLANK := Color("6b4428")
 
@@ -57,6 +60,9 @@ func _ready() -> void:
 	_build_tavern_decoration()
 	_build_ceiling()
 	_build_cave()
+	_build_details()
+	Weathering.apply(self)
+	add_child(ScreenGrade.new())
 
 
 ## Escuro azulado em volta, névoa que apaga o fundo do salão e brilho nas chamas.
@@ -83,6 +89,7 @@ func _build_environment() -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.08
 	environment.adjustment_saturation = 0.95
+	CaveDressing.refine_environment(environment, Color("8a90b8"), 0.012)
 	world.environment = environment
 	add_child(world)
 
@@ -237,7 +244,7 @@ func _build_tavern_decoration() -> void:
 	_model("barrel_large", Vector3(1.0, 0.0, 1.0), 0.0, Vector3.ONE * 0.5, 1)
 	_model("barrel_small", Vector3(room_width - 1.0, 0.0, 1.0), 0.0, Vector3.ONE * 0.6, 1)
 	_model("crates_stacked", Vector3(1.1, 0.0, room_size - 4.0), deg_to_rad(10.0), Vector3.ONE * 0.45, 1)
-	_model("barrel_small_stack", Vector3(room_width - 1.0, 0.0, room_size - 4.0), 0.0, Vector3.ONE * 0.5, 1)
+	_barrel_stack = _model("barrel_small_stack", Vector3(room_width - 1.0, 0.0, room_size - 4.0), 0.0, Vector3.ONE * 0.5, 1)
 	_model("candle_triple", Vector3(room_width - 0.8, 0.0, 7.0), 0.0, Vector3.ONE * 0.5, 1)
 	_model("candle_triple", Vector3(0.8, 0.0, 8.0), 0.0, Vector3.ONE * 0.5, 1)
 
@@ -256,6 +263,16 @@ static func add_table_candle(parent: Node3D, table_top: Vector3, big: bool) -> v
 	light.omni_range = 3.2
 	light.omni_attenuation = 1.2
 	parent.add_child(light)
+	LightFlicker.add(light, 0.08, 0.015)
+
+
+## Um tapete gasto debaixo de uma mesa do salão (filho da mesa, vai junto
+## quando ela muda de lugar). A cor varia com `variant`.
+static func add_table_rug(parent: Node3D, big: bool, variant: int) -> void:
+	var size := Vector2(2.9, 3.3) if big else Vector2(2.3, 2.5)
+	var palette: Array = [[Color("7a2e24"), Color("c49a4a")], [Color("2f4a5e"), Color("b9924c")], [Color("5b3b22"), Color("9c3a2c")]]
+	var colors: Array = palette[absi(variant) % palette.size()]
+	CaveDressing.rug(parent, Vector3.ZERO, size, 0.0, colors[0], colors[1])
 
 
 func _wall(piece: String, position: Vector3, yaw: float, solid := true) -> void:
@@ -278,6 +295,7 @@ func _torch(position: Vector3, yaw: float) -> void:
 	_model("torch_mounted", position, yaw, Vector3.ONE * 0.6)
 	var forward := Vector3(sin(yaw), 0.0, cos(yaw))
 	_light(position + forward * 0.6 + Vector3(0.0, 0.5, 0.0), TORCH_COLOR, 1.8, 6.5)
+	CaveDressing.embers(self, position + forward * 0.32 + Vector3(0.0, 0.42, 0.0))
 
 
 func _light(position: Vector3, color: Color, energy: float, light_range: float, shadow := false) -> void:
@@ -289,6 +307,7 @@ func _light(position: Vector3, color: Color, energy: float, light_range: float, 
 	light.omni_attenuation = 1.2
 	light.shadow_enabled = shadow
 	add_child(light)
+	LightFlicker.add(light, 0.1 if shadow else 0.14)
 
 
 ## Coloca um modelo; com layer, ele ganha uma caixa de colisão do tamanho
@@ -433,7 +452,9 @@ func _chandelier(ceiling: Node3D, spot: Vector3) -> void:
 		tip.radius = 0.03
 		tip.height = 0.08
 		_mesh(ceiling, tip, at + Vector3(0.0, 0.21, 0.0), flame)
-	_light(Vector3(spot.x, ring_y - 0.2, spot.z), CANDLE_COLOR, 1.1, 6.5)
+	# Só o lustre do meio faz sombra (as sombras custam; uma bem posta basta).
+	var central := Vector2(spot.x - room_width * 0.5, spot.z - room_size * 0.5).length() < 2.6
+	_light(Vector3(spot.x, ring_y - 0.2, spot.z), CANDLE_COLOR, 1.3 if central else 1.1, 7.0 if central else 6.5, central)
 
 
 ## A caverna por cima de tudo: abóbada de rocha que desce até as paredes do
@@ -504,3 +525,49 @@ func _mesh(parent: Node3D, mesh: Mesh, position: Vector3, material: Material) ->
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
+
+
+## Detalhes postos à mão, sem colisão e longe dos caminhos: manchas no chão
+## de tábuas, umidade e musgo na pedra do salão de fora, teias nos cantos
+## altos, sacos perto das caixas da cozinha e garrafas em cima dos barris.
+func _build_details() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2207
+	var details := Node3D.new()
+	details.name = "Details"
+	add_child(details)
+	# Manchas de bebida e de sujeira no chão da taverna.
+	for i in range(14):
+		var spot := Vector3(rng.randf_range(0.8, room_width - 0.8), 0.0, rng.randf_range(0.8, room_size - 0.8))
+		var shade := Color(0.16, 0.1, 0.06, rng.randf_range(0.35, 0.6))
+		CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(0.6, 1.7), shade, Vector3.UP, i % 3, rng.randf() * TAU)
+	# Umidade e musgo na pedra do salão de fora, mais perto das paredes.
+	for i in range(26):
+		var side := rng.randi_range(0, 3)
+		var along := rng.randf()
+		var depth := rng.randf_range(0.6, 4.0)
+		var spot := Vector3.ZERO
+		match side:
+			0: spot = Vector3(lerpf(-HALL_MARGIN, room_width + HALL_MARGIN, along), 0.0, -HALL_MARGIN + depth)
+			1: spot = Vector3(lerpf(-HALL_MARGIN, room_width + HALL_MARGIN, along), 0.0, room_size + HALL_MARGIN - depth)
+			2: spot = Vector3(-HALL_MARGIN + depth, 0.0, lerpf(-HALL_MARGIN, room_size + HALL_MARGIN, along))
+			_: spot = Vector3(room_width + HALL_MARGIN - depth, 0.0, lerpf(-HALL_MARGIN, room_size + HALL_MARGIN, along))
+		var moss := rng.randf() < 0.4
+		var shade := Color(0.14, 0.24, 0.12, 0.55) if moss else Color(0.05, 0.07, 0.09, 0.5)
+		CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(1.2, 3.2), shade, Vector3.UP, i % 3, rng.randf() * TAU)
+	# Teias nos quatro cantos altos da taverna.
+	var top := WALL_HEIGHT_SCALE * 4.0 - 0.05
+	for corner in [Vector2(0.12, 0.12), Vector2(room_width - 0.12, 0.12), Vector2(0.12, room_size - 0.12), Vector2(room_width - 0.12, room_size - 0.12)]:
+		var inward := Vector3(room_width * 0.5 - corner.x, 0.0, room_size * 0.5 - corner.y)
+		CaveDressing.cobweb(details, Vector3(corner.x, top, corner.y), inward, rng.randf_range(0.7, 1.0))
+	# Sacos de farinha e batata encostados perto das caixas da cozinha.
+	for i in range(3):
+		CaveDressing.sack(details, Vector3(0.55 + rng.randf_range(-0.05, 0.1), 0.0, room_size - 5.0 - i * 0.55), rng.randf() * TAU, rng.randf_range(0.85, 1.1))
+	# Garrafas em cima da pilha de barris do canto.
+	if _barrel_stack != null:
+		var top_y := mesh_bounds(_barrel_stack).end.y
+		var colors := [Color("2f5a3a"), Color("5a2f24"), Color("33424f")]
+		for i in range(3):
+			var at := _barrel_stack.position + Vector3(-0.2 + i * 0.18, top_y, rng.randf_range(-0.12, 0.12))
+			CaveDressing.bottle(details, at, colors[i], rng.randf_range(0.24, 0.32))
+

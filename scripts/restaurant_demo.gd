@@ -429,6 +429,7 @@ func _make_table_rig(capacity: int) -> Node3D:
 	for part in parts:
 		part.reparent(rig, false)
 	DungeonTavern.add_table_candle(rig, Vector3(0.0, Table.TOP, 0.0), capacity >= 4)
+	DungeonTavern.add_table_rug(rig, capacity >= 4, tables.size())
 	return rig
 
 func _add_chair(position: Vector3, yaw: float) -> StaticBody3D:
@@ -1886,6 +1887,7 @@ func _make_dungeon_static(asset_name: String, position: Vector3, yaw: float, mod
 	body.rotation.y = yaw
 	add_child(body)
 	var model := DungeonTavern._load(asset_name)
+	Weathering.apply(model)
 	model.scale = model_scale
 	model.rotation.y = model_yaw
 	body.add_child(model)
@@ -1911,6 +1913,7 @@ func _add_model(
 	model.rotation.y = yaw
 	model.scale = model_scale
 	parent.add_child(model)
+	Weathering.apply(model)
 	return model
 
 

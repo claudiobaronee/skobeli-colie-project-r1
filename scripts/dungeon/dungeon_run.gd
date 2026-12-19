@@ -229,7 +229,7 @@ func _physics_process(delta: float) -> void:
 		torch_left = maxf(torch_left - delta, 0.0)
 	# A chama enfraquece no fim.
 	var fraction := torch_left / torch_time
-	explorer.torch_light.light_energy = lerpf(0.5, 1.6, clampf(fraction * 4.0, 0.0, 1.0)) * (1.0 + sin(Time.get_ticks_msec() * 0.013) * 0.06)
+	explorer.torch_light.light_energy = lerpf(0.5, 1.6, clampf(fraction * 4.0, 0.0, 1.0)) * LightFlicker.factor(Time.get_ticks_msec() * 0.001, 0.0, 0.12)
 	if torch_left <= 0.0 and explorer.is_alive():
 		finish("torch")
 		return

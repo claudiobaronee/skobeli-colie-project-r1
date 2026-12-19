@@ -41,6 +41,9 @@ func _ready() -> void:
 		_dress_room(index)
 	_build_stairs()
 	_build_chest()
+	_build_details()
+	Weathering.apply(self)
+	add_child(ScreenGrade.new())
 
 
 func _build_environment() -> void:
@@ -50,7 +53,8 @@ func _build_environment() -> void:
 	environment.background_color = Color("0e0d1a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("4a5888")
-	environment.ambient_light_energy = 0.32
+	# Escuro entre as tochas, para a tocha do explorador pesar.
+	environment.ambient_light_energy = 0.2
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
@@ -65,6 +69,7 @@ func _build_environment() -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.1
 	environment.adjustment_saturation = 0.92
+	CaveDressing.refine_environment(environment, Color("6f8a86"), 0.02)
 	world.environment = environment
 	add_child(world)
 	var moon := DirectionalLight3D.new()
@@ -135,7 +140,10 @@ func _build_rock() -> void:
 	var rock := MeshInstance3D.new()
 	rock.name = "RockAbove"
 	rock.mesh = CaveDressing.tile_surface(outside, tile, origin, height, rock_noise, false, 2)
-	rock.material_override = CaveDressing.rock_material(BaseMaterial3D.CULL_BACK)
+	var rock_material := CaveDressing.rock_material(BaseMaterial3D.CULL_BACK)
+	# Mais escura que a abóbada da taverna: por cima das paredes, quase breu.
+	rock_material.albedo_color = Color(0.42, 0.42, 0.46)
+	rock.material_override = rock_material
 	rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(rock)
 	# Só a câmera esbarra na rocha (na camada das paredes): ela não entra na
@@ -300,6 +308,7 @@ func _torch(position: Vector3, yaw: float) -> void:
 	_model("torch_mounted", position, yaw, Vector3.ONE * 0.6)
 	var forward := Vector3(sin(yaw), 0.0, cos(yaw))
 	_light(position + forward * 0.6 + Vector3(0.0, 0.5, 0.0), TORCH_COLOR, 1.5, 6.0)
+	CaveDressing.embers(self, position + forward * 0.32 + Vector3(0.0, 0.42, 0.0))
 
 
 func _light(position: Vector3, color: Color, energy: float, light_range: float) -> void:
@@ -310,6 +319,7 @@ func _light(position: Vector3, color: Color, energy: float, light_range: float) 
 	light.omni_range = light_range
 	light.omni_attenuation = 1.2
 	add_child(light)
+	LightFlicker.add(light, 0.14)
 
 
 func _box(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> void:
@@ -344,3 +354,71 @@ func _model(piece: String, position: Vector3, yaw: float, model_scale: Vector3, 
 		shape.position = bounds.get_center()
 		body.add_child(shape)
 	return model
+
+
+## Detalhes postos à mão, sem colisão: ossos, poças e manchas de umidade no
+## chão, musgo e correntes nas paredes, cogumelos que brilham nos cantos das
+## salas. Tudo pequeno, para não atrapalhar a luta nem o caminho.
+func _build_details() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout.seed_value * 7 + 3
+	var details := Node3D.new()
+	details.name = "Details"
+	add_child(details)
+	var half := DungeonLayout.TILE * 0.5
+	for index in range(layout.rooms.size()):
+		var room := layout.rooms[index]
+		var rect: Rect2i = room["rect"]
+		var inner := Rect2(Vector2(rect.position) * DungeonLayout.TILE + Vector2.ONE * 0.6, Vector2(rect.size) * DungeonLayout.TILE - Vector2.ONE * 1.2)
+		var random_spot := func() -> Vector3:
+			return Vector3(rng.randf_range(inner.position.x, inner.end.x), 0.0, rng.randf_range(inner.position.y, inner.end.y))
+		# Umidade escura e um pouco de musgo no chão.
+		for i in range(4):
+			var moss := rng.randf() < 0.35
+			CaveDressing.stain(details, random_spot.call(), Vector2.ONE * rng.randf_range(0.8, 2.2),
+					Color(0.12, 0.22, 0.1, 0.5) if moss else Color(0.03, 0.04, 0.05, 0.45), Vector3.UP, i % 3, rng.randf() * TAU)
+		if room["kind"] != "entrance":
+			for i in range(rng.randi_range(1, 2)):
+				CaveDressing.bones(details, random_spot.call(), rng.randf() * TAU, rng)
+		if rng.randf() < 0.7:
+			CaveDressing.puddle(details, random_spot.call(), Vector2(rng.randf_range(0.7, 1.4), rng.randf_range(0.5, 1.0)), rng.randf() * TAU, index % 3)
+		# Musgo subindo do pé das paredes de cima e de baixo.
+		for row in [rect.position.y, rect.end.y - 1]:
+			var outward := -1 if row == rect.position.y else 1
+			for column in range(rect.position.x, rect.end.x):
+				var tile := Vector2i(column, row)
+				if layout.is_floor(tile + Vector2i(0, outward)) or rng.randf() > 0.35:
+					continue
+				var wall := DungeonLayout.tile_to_world(tile) + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.2, 0.7), outward * (half - 0.02))
+				CaveDressing.stain(details, wall, Vector2(rng.randf_range(0.8, 1.6), rng.randf_range(0.6, 1.2)),
+						Color(0.16, 0.3, 0.13, 0.6), Vector3(0.0, 0.0, -outward), column % 3)
+		# Uma corrente numa parede lateral sem passagem.
+		var chain_tile := Vector2i(rect.position.x, rect.position.y + rect.size.y / 2)
+		if not layout.is_floor(chain_tile + Vector2i(-1, 0)):
+			var top := DungeonLayout.tile_to_world(chain_tile) + Vector3(-(half - 0.03), 2.05, rng.randf_range(-0.4, 0.4))
+			CaveDressing.chain(details, top, rng.randi_range(6, 10), Vector3.RIGHT)
+		# Cogumelos que brilham nos cantos (só onde não há caixa nem passagem).
+		var corners := [
+			Vector2i(rect.position.x, rect.position.y), Vector2i(rect.end.x - 1, rect.position.y),
+			Vector2i(rect.position.x, rect.end.y - 1), Vector2i(rect.end.x - 1, rect.end.y - 1),
+		]
+		var lit := 0
+		for corner: Vector2i in corners:
+			if lit >= 2 or _touches_corridor(corner) or rng.randf() < 0.45:
+				continue
+			var toward := (Vector3(layout.room_center(index)) - DungeonLayout.tile_to_world(corner)).normalized()
+			var spot := DungeonLayout.tile_to_world(corner) - Vector3(signf(toward.x), 0.0, signf(toward.z)) * (half - 0.25)
+			CaveDressing.glow_mushrooms(details, spot, rng, lit == 0)
+			lit += 1
+	# Nos corredores, de vez em quando, um osso ou uma poça.
+	for tile: Vector2i in layout.floor_tiles:
+		if not _is_corridor(tile):
+			continue
+		var roll := rng.randf()
+		var spot := DungeonLayout.tile_to_world(tile) + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
+		if roll < 0.06:
+			CaveDressing.bones(details, spot, rng.randf() * TAU, rng)
+		elif roll < 0.1:
+			CaveDressing.puddle(details, spot, Vector2(rng.randf_range(0.6, 1.0), rng.randf_range(0.4, 0.8)), rng.randf() * TAU)
+		elif roll < 0.25:
+			CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(0.8, 1.6), Color(0.03, 0.04, 0.05, 0.45), Vector3.UP, tile.x % 3, rng.randf() * TAU)

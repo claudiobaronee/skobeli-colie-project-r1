@@ -125,6 +125,10 @@ func _ready() -> void:
 	torch_light.light_energy = 1.6
 	torch_light.omni_range = 7.5
 	torch_light.omni_attenuation = 1.1
+	# A tocha do explorador é a única luz da masmorra com sombra: é ela que
+	# desenha os esqueletos e as pilastras no chão.
+	torch_light.shadow_enabled = true
+	torch_light.shadow_blur = 1.5
 	add_child(torch_light)
 
 

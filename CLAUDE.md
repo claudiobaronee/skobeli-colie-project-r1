@@ -1,7 +1,7 @@
 # Restaurante Pequeno
 
-Jogo de gerenciamento de salão de restaurante em **Godot 4.7** (3D, renderizador GL
-Compatibility), escrito em **GDScript**. O jogador é o garçom: acomoda os grupos da fila
+Jogo de gerenciamento de salão de restaurante em **Godot 4.7** (3D, renderizador
+Forward+ no desktop e GL Compatibility no mobile), escrito em **GDScript**. O jogador é o garçom: acomoda os grupos da fila
 nas mesas, anota os pedidos, leva os pratos do balcão, recolhe a louça e a deixa na pia,
 num turno de dois minutos que termina com o resumo de caixa e gorjetas. O `README.md`
 descreve as regras, os controles e o cardápio.
