@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "couro_elmo"
+name = "Capuz do Batedor"
+set_id = "couro_do_batedor"
+slot = 0
+hearts = 1
+reduction = 0.0
+block = 0.0
+dash_cooldown = 0.0
+parts = Array[String](["Rogue_Hooded/RogueHooded_Head", "Rogue_Hooded/RogueHooded_Mask"])
+hides = Array[String](["head"])
+shield_color = Color(0.54, 0.35, 0.2, 1)
+shield_trim = Color(0.79, 0.63, 0.31, 1)
+shield_round = true

@@ -87,11 +87,11 @@ func seat(new_group: GuestGroup) -> void:
 	_change_state(State.WAITING_TO_ORDER)
 
 
-func take_order(dish: Dish, with_beer := false) -> Order:
+func take_order(dish: RecipeData, with_beer := false) -> Order:
 	order = Order.new(number(), dish, group.size)
 	wants_beer = with_beer
 	beer_served = false
-	group.wait_for_food(dish.prep_time)
+	group.wait_for_food(order.prep_total)
 	_change_state(State.WAITING_FOR_FOOD)
 	return order
 
@@ -224,3 +224,10 @@ func _reset_beer() -> void:
 	beer_visual = null
 	wants_beer = false
 	beer_served = false
+
+
+## Nada no cardápio dá para o grupo inteiro: ele vai embora sem pedir, como
+## quem perde a paciência.
+func turn_away() -> void:
+	if state == State.WAITING_TO_ORDER:
+		_give_up()

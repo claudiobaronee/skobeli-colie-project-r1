@@ -1,0 +1,392 @@
+class_name Explorer
+extends CharacterBody3D
+## O garçom na masmorra, com a armadura que vestiu no manequim da taverna, uma
+## espada na mão direita e uma tocha acesa. A armadura dá corações, reduz o
+## dano e, com escudo, deixa bloquear (segurar o botão) os golpes de frente. Anda como na taverna (WASD em relação à câmera, Shift corre,
+## Espaço dá o dash), e o dash deixa ele intocável por um instante. O ataque
+## é um golpe em arco à frente, com recarga curta; se um esqueleto está perto
+## e mais ou menos à frente, ele vira para ele antes de golpear.
+
+signal hurt(health: float)
+signal died
+
+const CHARACTER := "res://assets/kaykit_customers/characters/Knight.glb"
+const MODEL_SCALE := 0.55
+const WALK_SPEED := 4.2
+const RUN_MULTIPLIER := 1.6
+const TURN_SPEED := 12.0
+const WALK_EASE := 12.0
+const DASH_SPEED := 13.0
+const DASH_TIME := 0.22
+const DASH_COOLDOWN := 0.6
+## Corações sem armadura; a armadura soma (max_health).
+const MAX_HEALTH := GameState.BASE_HEARTS
+## Golpe: recarga, quando ele acerta depois de começar, alcance, abertura do
+## arco (cosseno do meio-ângulo, uns 65°) e dano.
+const ATTACK_COOLDOWN := 0.45
+const ATTACK_HIT_DELAY := 0.2
+const ATTACK_RANGE := 2.1
+const ATTACK_ARC_COS := 0.42
+const ATTACK_DAMAGE := 1
+## Animação do golpe mais rápida que a original, para o ataque ser ágil.
+const ATTACK_ANIMATION_SPEED := 2.0
+## Até onde ele procura um esqueleto para mirar.
+const AIM_RANGE := 3.0
+## Depois de levar um golpe ele pisca e fica intocável por este tempo.
+const INVULNERABLE_TIME := 0.8
+const KNOCKBACK := 5.0
+const ANIMATIONS := {
+	"idle": "Idle_A",
+	"walk": "Walking_A",
+	"run": "Running_A",
+	"dash": "Dodge_Forward",
+	"attack_a": "Melee_1H_Attack_Slice_Diagonal",
+	"attack_b": "Melee_1H_Attack_Chop",
+	"hit": "Hit_A",
+	"death": "Death_A",
+	"interact": "Interact",
+	"block": "Melee_Blocking",
+	"block_hit": "Melee_Block_Hit",
+}
+const LOOPING: Array[String] = ["idle", "walk", "run", "block"]
+## Segurando o escudo ele anda mais devagar, e um golpe bloqueado empurra menos.
+const BLOCK_SPEED := 0.45
+const BLOCK_KNOCKBACK := 0.3
+## Quão de frente o golpe precisa vir para o escudo segurar (cosseno, uns 70°).
+const BLOCK_ARC_COS := 0.35
+
+var camera: FollowCamera
+## O que a armadura vestida dá (GameState.armor_stats()).
+var stats: Dictionary = {}
+var max_health := float(MAX_HEALTH)
+var health := float(MAX_HEALTH)
+## Segurando o escudo na frente (botão de bloquear e um escudo vestido).
+var blocking := false
+var dead := false
+## Desligado, ele não anda nem ataca (no cartão do fim da expedição).
+var controls_enabled := true
+## Imune a golpes (modo debug).
+var invincible := false
+var torch_light: OmniLight3D
+var model: Node3D
+
+var _animation: AnimationPlayer
+var _action_lock := 0.0
+var _dash_left := 0.0
+var _dash_cooldown := 0.0
+var _dash_direction := Vector3.ZERO
+var _attack_cooldown := 0.0
+var _hit_in := -1.0
+## Quanto falta do golpe: enquanto dura ele não vira e anda devagar.
+var _swing_left := 0.0
+var _combo := 0
+var _invulnerable := 0.0
+var _knock := Vector3.ZERO
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+
+
+func _ready() -> void:
+	name = "Explorer"
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.3
+	capsule.height = 1.5
+	var collider := CollisionShape3D.new()
+	collider.shape = capsule
+	collider.position.y = 0.75
+	add_child(collider)
+
+	var scene := load(CHARACTER) as PackedScene
+	model = scene.instantiate() as Node3D if scene != null else Node3D.new()
+	model.name = "Knight"
+	model.scale = Vector3.ONE * MODEL_SCALE
+	add_child(model)
+	stats = GameState.armor_stats()
+	max_health = float(stats["hearts"])
+	health = max_health
+	ArmorLook.apply(model, GameState.equipped_armor(), true)
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if not skeletons.is_empty():
+		var skeleton := skeletons[0] as Skeleton3D
+		var hand := BoneAttachment3D.new()
+		hand.name = "SwordHand"
+		hand.bone_name = "handslot.r"
+		skeleton.add_child(hand)
+		var sword := make_sword(Color("cfd6db"))
+		sword.scale = Vector3.ONE / MODEL_SCALE
+		hand.add_child(sword)
+	_animation = RigAnimations.attach(model, ANIMATIONS, LOOPING)
+	_play("idle")
+
+	torch_light = OmniLight3D.new()
+	torch_light.name = "TorchLight"
+	torch_light.position = Vector3(-0.3, 1.9, 0.2)
+	torch_light.light_color = Color("ffa75a")
+	torch_light.light_energy = 1.6
+	torch_light.omni_range = 7.5
+	torch_light.omni_attenuation = 1.1
+	# A tocha do explorador é a única luz da masmorra com sombra: é ela que
+	# desenha os esqueletos e as pilastras no chão.
+	torch_light.shadow_enabled = true
+	torch_light.shadow_blur = 1.5
+	add_child(torch_light)
+
+
+## Uma espada de caixas: lâmina, guarda dourada, cabo de couro e pomo. Fica de
+## pé, com o cabo na origem (onde a mão segura). Medidas em metros.
+static func make_sword(blade_color: Color) -> Node3D:
+	var sword := Node3D.new()
+	sword.name = "Sword"
+	var parts := [
+		[Vector3(0.05, 0.62, 0.014), Vector3(0.0, 0.44, 0.0), blade_color, 0.85],
+		[Vector3(0.018, 0.58, 0.016), Vector3(0.0, 0.43, 0.0), blade_color.lightened(0.3), 0.9],
+		[Vector3(0.22, 0.035, 0.05), Vector3(0.0, 0.12, 0.0), Color("d9a441"), 0.7],
+		[Vector3(0.036, 0.17, 0.036), Vector3(0.0, 0.03, 0.0), Color("5a3520"), 0.0],
+		[Vector3(0.06, 0.05, 0.06), Vector3(0.0, -0.075, 0.0), Color("d9a441"), 0.7],
+	]
+	for part in parts:
+		var mesh := BoxMesh.new()
+		mesh.size = part[0]
+		var piece := MeshInstance3D.new()
+		piece.mesh = mesh
+		piece.position = part[1]
+		var material := StandardMaterial3D.new()
+		material.albedo_color = part[2]
+		# Pouco metálico: sem reflexos no ambiente, metal demais fica preto.
+		material.metallic = part[3] * 0.3
+		material.roughness = 0.35 if part[3] > 0.0 else 0.8
+		material.metallic_specular = 0.8
+		piece.material_override = material
+		sword.add_child(piece)
+	return sword
+
+
+func _physics_process(delta: float) -> void:
+	_attack_cooldown = maxf(_attack_cooldown - delta, 0.0)
+	_dash_cooldown = maxf(_dash_cooldown - delta, 0.0)
+	_invulnerable = maxf(_invulnerable - delta, 0.0)
+	_knock = _knock.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * delta))
+	# Pisca enquanto está intocável depois de um golpe.
+	model.visible = dead or _invulnerable <= 0.0 or _dash_left > 0.0 or int(_invulnerable * 12.0) % 2 == 0
+	if _hit_in >= 0.0:
+		_hit_in -= delta
+		if _hit_in < 0.0:
+			swing_hits()
+
+	var direction := Vector3.ZERO
+	if controls_enabled and not dead:
+		var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+		if camera != null:
+			direction = camera.ground_right() * input.x + camera.ground_forward() * input.y
+		if direction.length_squared() > 1.0:
+			direction = direction.normalized()
+	var moving := direction.length_squared() > 0.001
+	_swing_left = maxf(_swing_left - delta, 0.0)
+	var attacking := _swing_left > 0.0
+	blocking = has_shield() and controls_enabled and not dead and _dash_left <= 0.0 and not attacking and Input.is_action_pressed("block")
+	if camera != null and camera.first_person and _dash_left <= 0.0 and not dead:
+		rotation.y = camera.facing_yaw()
+	elif moving and not attacking:
+		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), 1.0 - exp(-TURN_SPEED * delta))
+	var running := moving and Input.is_action_pressed("run")
+	var speed := WALK_SPEED * (RUN_MULTIPLIER if running else 1.0)
+	if attacking:
+		speed *= 0.35
+	elif blocking:
+		speed = WALK_SPEED * BLOCK_SPEED
+
+	if _dash_left > 0.0:
+		_dash_left = maxf(_dash_left - delta, 0.0)
+		velocity.x = _dash_direction.x * DASH_SPEED
+		velocity.z = _dash_direction.z * DASH_SPEED
+	else:
+		var step := 1.0 - exp(-WALK_EASE * delta)
+		velocity.x = lerpf(velocity.x, direction.x * speed, step) + _knock.x
+		velocity.z = lerpf(velocity.z, direction.z * speed, step) + _knock.z
+	if is_on_floor():
+		velocity.y = 0.0
+	else:
+		velocity.y -= _gravity * delta
+	move_and_slide()
+
+	if _action_lock > 0.0:
+		_action_lock = maxf(_action_lock - delta, 0.0)
+	elif blocking:
+		_play("block")
+	elif not dead:
+		_play(("run" if running else "walk") if moving else "idle")
+
+
+func is_alive() -> bool:
+	return not dead
+
+
+## Para onde ele está virado, no chão.
+func facing() -> Vector3:
+	return Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+
+
+## Golpe de espada. O dano sai um instante depois, no meio do movimento.
+func attack() -> bool:
+	if dead or not controls_enabled or _attack_cooldown > 0.0 or _dash_left > 0.0 or blocking:
+		return false
+	_aim_at_nearest()
+	_combo = (_combo + 1) % 2
+	var clip_name := "attack_a" if _combo == 0 else "attack_b"
+	_play(clip_name, ATTACK_ANIMATION_SPEED)
+	_action_lock = _clip_length(clip_name) / ATTACK_ANIMATION_SPEED * 0.8
+	_swing_left = ATTACK_COOLDOWN
+	_attack_cooldown = ATTACK_COOLDOWN
+	_hit_in = ATTACK_HIT_DELAY
+	return true
+
+
+## Acerta todo esqueleto vivo dentro do arco à frente. Devolve quantos.
+func swing_hits() -> int:
+	var hits := 0
+	for node in get_tree().get_nodes_in_group(SkeletonEnemy.GROUP):
+		var enemy := node as SkeletonEnemy
+		if enemy == null or not enemy.is_alive():
+			continue
+		var to_enemy := enemy.global_position - global_position
+		to_enemy.y = 0.0
+		var distance := to_enemy.length()
+		if distance > ATTACK_RANGE:
+			continue
+		if distance > 0.6 and facing().dot(to_enemy / distance) < ATTACK_ARC_COS:
+			continue
+		enemy.take_hit(attack_damage(), to_enemy.normalized() if distance > 0.01 else facing())
+		hits += 1
+	return hits
+
+
+## Vira para o esqueleto vivo mais perto que esteja mais ou menos à frente
+## (em primeira pessoa quem mira é a câmera).
+func _aim_at_nearest() -> void:
+	if camera != null and camera.first_person:
+		return
+	var best: SkeletonEnemy = null
+	var best_distance := AIM_RANGE
+	for node in get_tree().get_nodes_in_group(SkeletonEnemy.GROUP):
+		var enemy := node as SkeletonEnemy
+		if enemy == null or not enemy.is_alive():
+			continue
+		var to_enemy := enemy.global_position - global_position
+		to_enemy.y = 0.0
+		var distance := to_enemy.length()
+		if distance < best_distance and (distance < 1.0 or facing().dot(to_enemy / distance) > -0.2):
+			best = enemy
+			best_distance = distance
+	if best != null:
+		var to_best := best.global_position - global_position
+		rotation.y = atan2(to_best.x, to_best.z)
+
+
+func dash() -> bool:
+	if dead or not controls_enabled or _dash_cooldown > 0.0:
+		return false
+	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	var direction := Vector3.ZERO
+	if camera != null:
+		direction = camera.ground_right() * input.x + camera.ground_forward() * input.y
+	if direction.length_squared() < 0.01:
+		direction = facing()
+	_dash_direction = direction.normalized()
+	rotation.y = atan2(_dash_direction.x, _dash_direction.z)
+	_dash_left = DASH_TIME
+	_dash_cooldown = DASH_TIME + dash_cooldown()
+	# O dash atravessa os golpes: intocável enquanto dura e logo depois.
+	_invulnerable = maxf(_invulnerable, DASH_TIME + 0.1)
+	_swing_left = 0.0
+	_hit_in = -1.0
+	_play("dash")
+	_action_lock = DASH_TIME + 0.12
+	return true
+
+
+## Um esqueleto acertou. Devolve false se o golpe não pegou (dash, piscando
+## depois de outro golpe, modo debug).
+## from_direction aponta do esqueleto para o explorador. O dano passa pela
+## redução da armadura e, se ele está bloqueando de frente, pelo escudo.
+func take_hit(damage: float, from_direction: Vector3) -> bool:
+	if dead or _invulnerable > 0.0:
+		return false
+	var blocked := blocking and facing().dot(-from_direction) > BLOCK_ARC_COS
+	_knock = from_direction * KNOCKBACK * (BLOCK_KNOCKBACK if blocked else 1.0)
+	if invincible:
+		_invulnerable = INVULNERABLE_TIME * 0.5
+		return false
+	health = maxf(health - damage_taken(damage, blocked), 0.0)
+	_invulnerable = INVULNERABLE_TIME * (0.5 if blocked else 1.0)
+	_hit_in = -1.0
+	hurt.emit(health)
+	if health <= 0.001:
+		health = 0.0
+		_die()
+	elif blocked:
+		_play("block_hit")
+		_action_lock = 0.3
+	else:
+		_play("hit")
+		_action_lock = 0.35
+	return true
+
+
+## Quanto de um golpe entra, depois da armadura e do escudo.
+func damage_taken(damage: float, blocked := false) -> float:
+	var taken := damage * (1.0 - float(stats.get("reduction", 0.0)))
+	if blocked:
+		taken *= 1.0 - float(stats.get("block", 0.0))
+	return taken
+
+
+## A armadura mudou no meio da expedição (pela tela de inventário): lê os
+## bônus de novo e troca a roupa. A vida não passa do novo máximo, e vestir
+## mais corações não cura.
+func refresh_armor() -> void:
+	stats = GameState.armor_stats()
+	max_health = float(stats["hearts"])
+	health = minf(health, max_health)
+	if model != null:
+		ArmorLook.apply(model, GameState.equipped_armor(), true)
+	if not has_shield():
+		blocking = false
+
+
+func has_shield() -> bool:
+	return float(stats.get("block", 0.0)) > 0.0
+
+
+func attack_damage() -> int:
+	return ATTACK_DAMAGE + int(stats.get("damage", 0))
+
+
+func dash_cooldown() -> float:
+	return maxf(DASH_COOLDOWN - float(stats.get("dash_cooldown", 0.0)), 0.15)
+
+
+func _die() -> void:
+	dead = true
+	controls_enabled = false
+	_play("death")
+	_action_lock = 999.0
+	died.emit()
+
+
+func play_interact() -> void:
+	_play("interact")
+	_action_lock = 0.6
+
+
+func _play(clip_name: String, speed := 1.0) -> void:
+	if _animation == null or not _animation.has_animation(clip_name):
+		return
+	if _animation.current_animation == clip_name and not clip_name.begins_with("attack"):
+		return
+	_animation.play(clip_name, 0.12, speed)
+
+
+func _clip_length(clip_name: String) -> float:
+	if _animation == null or not _animation.has_animation(clip_name):
+		return 0.5
+	return _animation.get_animation(clip_name).length

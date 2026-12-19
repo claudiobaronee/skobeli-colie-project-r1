@@ -17,13 +17,51 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `E`: executar a ação mostrada sobre a cabeça do atendente (a tecla E com o ícone do que ela faz).
 - `Shift` (segurando): correr.
 - `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.
-- `Q` ou `Tab`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
-- `R`: começar outro turno depois do resumo final.
+- `Q`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
+- `Tab`: abrir e fechar a tela de personagem e inventário (pausa o jogo), na taverna e na masmorra.
+- `Enter`: abrir o salão e começar o turno.
+- `X`: desistir de posicionar uma mesa.
+- `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação, e o alçapão da masmorra abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita (não fica salvo).
+- `J` ou clique do mouse: golpe de espada, só na masmorra.
+- `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
+- `R`: passar para o próximo dia depois do resumo final.
+
+## Dias, cardápio, despensa e melhorias
+
+O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
+
+- **Lousa do cardápio**, na parede esquerda: chegue perto e aperte `E`. Escolha até três pratos para o turno (cada um mostra quantas porções a despensa dá) e compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas não se compra: ele e a receita do ensopado vêm da masmorra.
+- **Baú de melhorias**, encostado na parede da frente: `E` abre os cartões, cada um com a imagem do que se compra, o preço e as estrelas que pede. Mesas de 2 lugares ($60) e de 4 lugares ($110, a partir de 3 estrelas) podem ser compradas várias vezes, até 10 mesas no salão; o **Fogão a lenha** ($120, a partir de 5 estrelas) deixa todos os pratos 25% mais rápidos. **Ampliar o salão** ($180, 4 estrelas) e depois **Salão grande** ($350, 10 estrelas) levam a parede da direita 4 metros mais longe cada um, com lugar para mais 3 mesas.
+- **Posicionar e mover mesas**: a mesa comprada aparece à frente do garçom, e o chão embaixo dela fica verde onde ela cabe e vermelho onde não cabe, e o aviso no alto diz o porquê. A mesa (com as cadeiras) não pode atravessar paredes nem móveis, precisa deixar 70 cm para o garçom passar entre ela e as outras mesas e móveis (encostar na parede pode) e não pode tapar a porta, o corredor do balcão, a frente do baú nem a da lousa. Ela fica logo à frente do garçom, para o lado para onde ele está virado. `E` deixa a mesa e só então ela é paga; `X` desiste. Antes de abrir o salão, `E` perto de qualquer mesa a levanta para mudar de lugar.
+- Cada pessoa do grupo come uma porção e gasta os ingredientes dela ao fazer o pedido. A pílula do bloquinho, no topo, mostra quantas porções restam de cada prato; o que esgota sai da escolha, e um grupo que não tem nada que dê para todos vai embora e conta como perdido.
+- No fim do turno o caixa e as gorjetas vão para o cofre, as estrelas viram reputação (a soma das estrelas de todos os turnos) e o jogo salva. `R` passa para o próximo dia.
+
+## Masmorra
+
+Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pelo alçapão no chão, perto da parede da frente (à direita do baú): chegue perto e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
+
+- O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente (em terceira pessoa ele mira sozinho no esqueleto mais perto), e o dash (`Espaço`) desvia e deixa intocável por um instante.
+- Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. Cada um que cai deixa ingredientes no chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
+- A tocha dura 90 segundos. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
+- Depois da volta, o alçapão fica fechado até o dia seguinte.
+
+### Armadura
+
+As peças de armadura só vêm da masmorra: os esqueletos guerreiros às vezes deixam cair uma (os outros quase nunca) e o baú do fundo sempre tem uma peça que ainda falta. Uma vez achada, a peça é sua para sempre, mesmo desmaiando.
+
+- São quatro espaços: elmo (corações a mais), peitoral (menos dano), escudo (segure `K` ou o botão direito para bloquear os golpes de frente; o explorador anda mais devagar) e botas (o dash recarrega mais rápido).
+- Três sets de quatro peças, cada um com um bônus quando está completo: **Couro do Batedor** (a tocha dura 30 s a mais), **Ferro da Guarda** (+2 corações) e **Pele do Bárbaro** (o golpe de espada tira o dobro).
+- Para vestir, use o **manequim** na parede da frente, à direita do alçapão (`E` perto dele, antes de abrir o salão). O painel mostra o boneco com o que está vestido, o total na masmorra e as peças de cada set (as que faltam aparecem como "???"). O garçom também usa a armadura no salão, e os corações a mais aparecem azulados no HUD da masmorra.
+- A tela de **personagem e inventário** (`Tab`) mostra o boneco vestido, os espaços (elmo, peitoral, escudo, botas e espada), o que a armadura dá e o bônus de set, ou quantas peças faltam para ele. Nas abas: as peças achadas (um clique veste ou tira, também no meio da masmorra; os corações não passam do novo máximo), a mochila da descida, a despensa e as receitas. Passe o mouse sobre um item para ver a dica. O jogo fica pausado com a tela aberta.
+- Com o `F1` ligado, todas as peças ficam disponíveis no manequim para testar.
+- As peças são arquivos `.tres` em `data/armor/`.
+
+As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, editáveis no inspetor do Godot; `scripts/progression/catalog.gd` lista quais entram no jogo.
 
 ## Ciclo do turno
 
 1. Grupos de uma a quatro pessoas esperam na fila no salão da masmorra, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. Os perfis têm paciência diferente.
-2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares); o jogo escolhe a menor mesa que serve. Sobre cada grupo da fila aparece um balão com sua posição, um bonequinho por pessoa e uma barra de paciência que vai do verde ao vermelho; um X vermelho marca quem não cabe em nenhuma mesa livre. Escolha com `Q`/`Tab` ou `1`-`3` qual grupo sentar: o escolhido ganha contorno amarelo e é o que `E` acomoda. Sem escolha, `E` acomoda o primeiro grupo que cabe numa mesa livre.
+2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares); o jogo escolhe a menor mesa que serve. Sobre cada grupo da fila aparece um balão com sua posição, um bonequinho por pessoa e uma barra de paciência que vai do verde ao vermelho; um X vermelho marca quem não cabe em nenhuma mesa livre. Escolha com `Q` ou `1`-`3` qual grupo sentar: o escolhido ganha contorno amarelo e é o que `E` acomoda. Sem escolha, `E` acomoda o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
 5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
@@ -38,15 +76,18 @@ A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto 
 
 ### Cardápio
 
-| Prato | Preparo | Preço por pessoa |
-| --- | --- | --- |
-| Hambúrguer | 4 s | $10 |
-| Prato executivo | 7 s | $16 |
-| Jantar especial | 11 s | $24 |
+| Prato | Preparo | Preço por pessoa | Ingredientes por porção |
+| --- | --- | --- | --- |
+| Hambúrguer | 4 s | $10 | pão, carne |
+| Prato executivo | 7 s | $16 | carne, 2 legumes |
+| Jantar especial | 11 s | $24 | 2 carnes, legumes, especiarias |
+| Ensopado de cogumelo das cavernas (receita da masmorra, ainda trancada) | 8 s | $30 | 2 cogumelos das cavernas, legumes |
+
+No fornecedor: pão $1, carne $3, legumes $2 e especiarias $4 a unidade.
 
 | Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
 
-A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio fica em `scripts/dining_room/menu.gd`.
+A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
 
 ### Paciência e gorjeta
 
@@ -58,7 +99,7 @@ O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações d
 
 ## Cenário e câmera
 
-A taverna e a masmorra em volta são montadas por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, pedra fora, paredes com colisão, pilares com tochas, entulho, luz fria e fraca de cima, luzes quentes de tochas e velas, névoa escura e brilho nas chamas. A câmera em terceira pessoa fica em `scripts/world/follow_camera.gd`; ela segue o garçom com suavidade e chega mais perto quando uma parede ficaria no meio.
+A taverna e a masmorra em volta são montadas por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, pedra fora, paredes com colisão, pilares com tochas, entulho, luz fria e fraca de cima, luzes quentes de tochas e velas, névoa escura e brilho nas chamas. Por cima do salão de madeira há um teto de vigas e tábuas com três lustres de velas; quando a câmera sobe acima das vigas, o teto some para não tapar o garçom. Em volta, o salão de pedra fica dentro de uma caverna: uma abóbada de rocha com estalactites, fachos de luz fraca que descem de fendas, poeira no ar e uma névoa azul-escura no fundo. Na masmorra, um teto de pedra baixo cobre corredores e salas (visto de cima ele some sozinho) e, por cima das paredes, há rocha bruta no lugar do vazio. Por cima do salão de madeira há um teto de vigas e tábuas com três lustres de velas; quando a câmera sobe acima das vigas, o teto some para não tapar o garçom. Em volta, o salão de pedra fica dentro de uma caverna: uma abóbada de rocha com estalactites, fachos de luz fraca que descem de fendas, poeira no ar e uma névoa azul-escura no fundo. Na masmorra, um teto de pedra baixo cobre corredores e salas (visto de cima ele some sozinho) e, por cima das paredes, há rocha bruta no lugar do vazio. A câmera em terceira pessoa fica em `scripts/world/follow_camera.gd`; ela segue o garçom com suavidade e chega mais perto quando uma parede ficaria no meio.
 
 ## Assets e licença
 

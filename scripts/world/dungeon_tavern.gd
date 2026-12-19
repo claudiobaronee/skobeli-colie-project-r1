@@ -1,7 +1,10 @@
 class_name DungeonTavern
 extends Node3D
 ## O cenário da taverna: um salão de madeira no meio de um grande salão de
-## pedra da masmorra, iluminado por tochas e velas. Monta o chão, as paredes
+## pedra da masmorra, numa caverna, iluminado por tochas, velas e lustres. Por
+## cima do salão de madeira há um forro de vigas e tábuas (que some quando a
+## câmera sobe acima dele); por cima de tudo, a abóbada de rocha da caverna,
+## com estalactites, raios de luz descendo de frestas e poeira no ar. Monta o chão, as paredes
 ## com colisão, a decoração e as luzes. As mesas, o balcão e a pia ficam no
 ## script principal, porque fazem parte do jogo.
 ##
@@ -21,14 +24,31 @@ const WALL_LAYER := 2
 
 const TORCH_COLOR := Color("ff9a4a")
 const CANDLE_COLOR := Color("ffb45e")
+## O forro de madeira: altura das vigas e das tábuas, e a altura da câmera
+## acima da qual ele some.
+const CEILING_BEAM_Y := 4.45
+const CEILING_PLANK_Y := 4.65
+const CEILING_HIDE_ABOVE := 4.1
+## A abóbada: altura no meio (sobre a taverna) e na borda do salão de pedra.
+const VAULT_HIGH := 12.5
+const VAULT_LOW := 3.1
+## A pilha de barris do canto do fundo (as garrafas vão em cima dela).
+var _barrel_stack: Node3D
 
+const WOOD_BEAM := Color("4a2e1a")
+const WOOD_PLANK := Color("6b4428")
+
+## Profundidade do salão (z): a cozinha fica no fundo, em z = room_size.
 var room_size: float
+## Largura do salão (x); cresce com as ampliações compradas.
+var room_width: float
 var entrance_z: float
 
 
-func _init(p_room_size: float, p_entrance_z: float) -> void:
+func _init(p_room_width: float, p_room_size: float, p_entrance_z: float) -> void:
 	name = "DungeonTavern"
 	room_size = p_room_size
+	room_width = p_room_width
 	entrance_z = p_entrance_z
 
 
@@ -38,6 +58,11 @@ func _ready() -> void:
 	_build_tavern_walls()
 	_build_hall()
 	_build_tavern_decoration()
+	_build_ceiling()
+	_build_cave()
+	_build_details()
+	Weathering.apply(self)
+	add_child(ScreenGrade.new())
 
 
 ## Escuro azulado em volta, névoa que apaga o fundo do salão e brilho nas chamas.
@@ -45,16 +70,18 @@ func _build_environment() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("07060a")
+	environment.background_color = Color("141325")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("5a6a9a")
 	environment.ambient_light_energy = 0.42
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color("0b0a12")
-	environment.fog_depth_begin = 12.0
-	environment.fog_depth_end = 30.0
+	# Um azul-arroxeado escuro: o fundo da caverna some numa névoa, não num preto chapado.
+	environment.fog_light_color = Color("1a1830")
+	environment.fog_density = 0.012
+	environment.fog_depth_begin = 10.0
+	environment.fog_depth_end = 34.0
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.9
 	environment.glow_bloom = 0.05
@@ -62,6 +89,7 @@ func _build_environment() -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.08
 	environment.adjustment_saturation = 0.95
+	CaveDressing.refine_environment(environment, Color("8a90b8"), 0.012)
 	world.environment = environment
 	add_child(world)
 
@@ -82,20 +110,21 @@ func _build_floor() -> void:
 	add_child(ground)
 	var ground_shape := CollisionShape3D.new()
 	var ground_box := BoxShape3D.new()
-	var span := room_size + HALL_MARGIN * 2.0
+	var span := maxf(room_width, room_size) + HALL_MARGIN * 2.0
 	ground_box.size = Vector3(span, 0.2, span)
 	ground_shape.shape = ground_box
-	ground_shape.position = Vector3(room_size * 0.5, -0.1, room_size * 0.5)
+	ground_shape.position = Vector3(room_width * 0.5, -0.1, room_size * 0.5)
 	ground.add_child(ground_shape)
 
 	var half := TILE * 0.5
 	var first := -HALL_MARGIN + half
-	var last := room_size + HALL_MARGIN - half
+	var last_x := room_width + HALL_MARGIN - half
+	var last_z := room_size + HALL_MARGIN - half
 	var x := first
-	while x <= last:
+	while x <= last_x:
 		var z := first
-		while z <= last:
-			var inside := x > 0.0 and x < room_size and z > 0.0 and z < room_size
+		while z <= last_z:
+			var inside := x > 0.0 and x < room_width and z > 0.0 and z < room_size
 			var ix := int(floor(x / TILE))
 			var iz := int(floor(z / TILE))
 			var piece := ""
@@ -112,28 +141,35 @@ func _build_floor() -> void:
 ## Paredes de pedra em volta do salão de madeira. A porta fica na parede
 ## lateral (x = 0), na altura da fila.
 func _build_tavern_walls() -> void:
-	var count := int(round(room_size / TILE))
+	var count_x := int(round(room_width / TILE))
+	var count_z := int(round(room_size / TILE))
 	var back_pieces := ["wall_shelves", "wall", "wall_arched", "wall", "wall", "wall_arched", "wall", "wall_shelves"]
-	for i in range(count):
+	for i in range(count_x):
 		var along := (float(i) + 0.5) * TILE
 		# Fundo (cozinha) e frente.
 		_wall(back_pieces[i % back_pieces.size()], Vector3(along, 0.0, room_size + 0.25), PI)
 		_wall("wall_window_open" if i % 3 == 1 else "wall", Vector3(along, 0.0, -0.25), 0.0)
+	for i in range(count_z):
+		var along := (float(i) + 0.5) * TILE
 		# Laterais; a porta fica na lateral x = 0.
 		var near_door := absf(along - entrance_z) < TILE * 0.5
 		if near_door:
 			_wall("wall_doorway", Vector3(-0.25, 0.0, along), PI * 0.5, false)
 		else:
 			_wall("wall" if i % 3 != 2 else "wall_cracked", Vector3(-0.25, 0.0, along), PI * 0.5)
-		_wall("wall_window_open" if i % 3 == 1 else "wall", Vector3(room_size + 0.25, 0.0, along), -PI * 0.5)
+		_wall("wall_window_open" if i % 3 == 1 else "wall", Vector3(room_width + 0.25, 0.0, along), -PI * 0.5)
 	# Colunas nos cantos.
-	for corner in [Vector3(-0.25, 0.0, -0.25), Vector3(room_size + 0.25, 0.0, -0.25), Vector3(-0.25, 0.0, room_size + 0.25), Vector3(room_size + 0.25, 0.0, room_size + 0.25)]:
+	for corner in [Vector3(-0.25, 0.0, -0.25), Vector3(room_width + 0.25, 0.0, -0.25), Vector3(-0.25, 0.0, room_size + 0.25), Vector3(room_width + 0.25, 0.0, room_size + 0.25)]:
 		_model("pillar", corner, 0.0, Vector3(0.45, WALL_HEIGHT_SCALE * 1.05, 0.45))
 	# Tochas por dentro das paredes.
 	for z in [5.0, 11.0]:
 		_torch(Vector3(0.05, 1.5, z), PI * 0.5)
-		_torch(Vector3(room_size - 0.05, 1.5, z), -PI * 0.5)
-	for x in [3.0, room_size - 3.0]:
+		_torch(Vector3(room_width - 0.05, 1.5, z), -PI * 0.5)
+	var front_torches := [3.0, room_width - 3.0]
+	if room_width > room_size + 0.5:
+		# Salão ampliado: uma tocha a mais no meio da parede da frente.
+		front_torches.append(room_width * 0.5)
+	for x in front_torches:
 		_torch(Vector3(x, 1.5, 0.05), 0.0)
 	# Tochas dos dois lados da porta, por fora, para a fila.
 	for z in [entrance_z - 1.4, entrance_z + 1.4]:
@@ -146,39 +182,45 @@ func _build_hall() -> void:
 	var outer_scale := 0.75
 	var step := 4.0 * outer_scale
 	var lo := -HALL_MARGIN
-	var hi := room_size + HALL_MARGIN
+	var hi_x := room_width + HALL_MARGIN
+	var hi_z := room_size + HALL_MARGIN
 	var pieces := ["wall", "wall_cracked", "wall_arched", "wall_broken", "wall_archedwindow_gated", "wall_gated"]
 	var i := 0
 	var along := lo + step * 0.5
-	while along < hi:
-		var piece: String = pieces[i % pieces.size()]
-		_model(piece, Vector3(along, 0.0, lo), 0.0, Vector3.ONE * outer_scale, WALL_LAYER)
-		_model(pieces[(i + 2) % pieces.size()], Vector3(along, 0.0, hi), PI, Vector3.ONE * outer_scale, WALL_LAYER)
+	while along < hi_x:
+		_model(pieces[i % pieces.size()], Vector3(along, 0.0, lo), 0.0, Vector3.ONE * outer_scale, WALL_LAYER)
+		_model(pieces[(i + 2) % pieces.size()], Vector3(along, 0.0, hi_z), PI, Vector3.ONE * outer_scale, WALL_LAYER)
+		along += step
+		i += 1
+	i = 0
+	along = lo + step * 0.5
+	while along < hi_z:
 		_model(pieces[(i + 4) % pieces.size()], Vector3(lo, 0.0, along), PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
-		_model(pieces[(i + 1) % pieces.size()], Vector3(hi, 0.0, along), -PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
+		_model(pieces[(i + 1) % pieces.size()], Vector3(hi_x, 0.0, along), -PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
 		along += step
 		i += 1
 	# Pilares com tochas pelo salão.
 	var mid := room_size * 0.5
+	var mid_x := room_width * 0.5
 	for spot: Vector3 in [
-		Vector3(-5.0, 0.0, -5.0), Vector3(mid, 0.0, -5.0), Vector3(room_size + 5.0, 0.0, -5.0),
-		Vector3(-5.0, 0.0, room_size + 5.0), Vector3(mid, 0.0, room_size + 5.0), Vector3(room_size + 5.0, 0.0, room_size + 5.0),
-		Vector3(room_size + 5.0, 0.0, mid), Vector3(-6.0, 0.0, mid + 4.0),
+		Vector3(-5.0, 0.0, -5.0), Vector3(mid_x, 0.0, -5.0), Vector3(room_width + 5.0, 0.0, -5.0),
+		Vector3(-5.0, 0.0, room_size + 5.0), Vector3(mid_x, 0.0, room_size + 5.0), Vector3(room_width + 5.0, 0.0, room_size + 5.0),
+		Vector3(room_width + 5.0, 0.0, mid), Vector3(-6.0, 0.0, mid + 4.0),
 	]:
 		_model("pillar", spot, 0.0, Vector3(0.6, 0.75, 0.6), WALL_LAYER)
-		var to_room: Vector3 = Vector3(mid, 0.0, mid) - spot
+		var to_room: Vector3 = Vector3(mid_x, 0.0, mid) - spot
 		to_room.y = 0.0
 		var face: Vector3 = to_room.normalized()
 		_torch(spot + face * 0.5 + Vector3(0.0, 1.6, 0.0), atan2(face.x, face.z))
 	# Entulho, baús e caixas espalhados.
 	var props := [
 		["rubble_large", Vector3(-7.0, 0.0, 2.0), 20.0, 0.5],
-		["rubble_half", Vector3(room_size + 6.5, 0.0, 3.0), 70.0, 0.5],
+		["rubble_half", Vector3(room_width + 6.5, 0.0, 3.0), 70.0, 0.5],
 		["rubble_half", Vector3(4.0, 0.0, room_size + 6.0), 10.0, 0.5],
 		["crates_stacked", Vector3(-7.5, 0.0, room_size + 6.5), 20.0, 0.5],
-		["chest", Vector3(room_size + 7.0, 0.0, room_size + 7.0), -140.0, 0.5],
-		["coin_stack_large", Vector3(room_size + 6.0, 0.0, room_size + 7.5), 0.0, 0.5],
-		["barrel_small_stack", Vector3(room_size + 7.0, 0.0, -6.5), 15.0, 0.5],
+		["chest", Vector3(room_width + 7.0, 0.0, room_size + 7.0), -140.0, 0.5],
+		["coin_stack_large", Vector3(room_width + 6.0, 0.0, room_size + 7.5), 0.0, 0.5],
+		["barrel_small_stack", Vector3(room_width + 7.0, 0.0, -6.5), 15.0, 0.5],
 		["box_stacked", Vector3(-7.5, 0.0, -7.0), 0.0, 0.5],
 		["sword_shield_broken", Vector3(room_size * 0.5 + 3.0, 0.0, -3.5), 60.0, 0.5],
 		["trunk_large_A", Vector3(2.0, 0.0, -7.5), 15.0, 0.5],
@@ -200,10 +242,10 @@ func _build_tavern_decoration() -> void:
 	_light(Vector3(room_size - 4.0, 2.2, room_size - 1.6), TORCH_COLOR, 1.0, 6.0)
 	# Barris e caixas nos cantos (com colisão para o garçom não atravessar).
 	_model("barrel_large", Vector3(1.0, 0.0, 1.0), 0.0, Vector3.ONE * 0.5, 1)
-	_model("barrel_small", Vector3(room_size - 1.0, 0.0, 1.0), 0.0, Vector3.ONE * 0.6, 1)
+	_model("barrel_small", Vector3(room_width - 1.0, 0.0, 1.0), 0.0, Vector3.ONE * 0.6, 1)
 	_model("crates_stacked", Vector3(1.1, 0.0, room_size - 4.0), deg_to_rad(10.0), Vector3.ONE * 0.45, 1)
-	_model("barrel_small_stack", Vector3(room_size - 1.0, 0.0, room_size - 4.0), 0.0, Vector3.ONE * 0.5, 1)
-	_model("candle_triple", Vector3(room_size - 0.8, 0.0, 7.0), 0.0, Vector3.ONE * 0.5, 1)
+	_barrel_stack = _model("barrel_small_stack", Vector3(room_width - 1.0, 0.0, room_size - 4.0), 0.0, Vector3.ONE * 0.5, 1)
+	_model("candle_triple", Vector3(room_width - 0.8, 0.0, 7.0), 0.0, Vector3.ONE * 0.5, 1)
 	_model("candle_triple", Vector3(0.8, 0.0, 8.0), 0.0, Vector3.ONE * 0.5, 1)
 
 
@@ -221,6 +263,16 @@ static func add_table_candle(parent: Node3D, table_top: Vector3, big: bool) -> v
 	light.omni_range = 3.2
 	light.omni_attenuation = 1.2
 	parent.add_child(light)
+	LightFlicker.add(light, 0.08, 0.015)
+
+
+## Um tapete gasto debaixo de uma mesa do salão (filho da mesa, vai junto
+## quando ela muda de lugar). A cor varia com `variant`.
+static func add_table_rug(parent: Node3D, big: bool, variant: int) -> void:
+	var size := Vector2(2.9, 3.3) if big else Vector2(2.3, 2.5)
+	var palette: Array = [[Color("7a2e24"), Color("c49a4a")], [Color("2f4a5e"), Color("b9924c")], [Color("5b3b22"), Color("9c3a2c")]]
+	var colors: Array = palette[absi(variant) % palette.size()]
+	CaveDressing.rug(parent, Vector3.ZERO, size, 0.0, colors[0], colors[1])
 
 
 func _wall(piece: String, position: Vector3, yaw: float, solid := true) -> void:
@@ -243,6 +295,7 @@ func _torch(position: Vector3, yaw: float) -> void:
 	_model("torch_mounted", position, yaw, Vector3.ONE * 0.6)
 	var forward := Vector3(sin(yaw), 0.0, cos(yaw))
 	_light(position + forward * 0.6 + Vector3(0.0, 0.5, 0.0), TORCH_COLOR, 1.8, 6.5)
+	CaveDressing.embers(self, position + forward * 0.32 + Vector3(0.0, 0.42, 0.0))
 
 
 func _light(position: Vector3, color: Color, energy: float, light_range: float, shadow := false) -> void:
@@ -254,6 +307,7 @@ func _light(position: Vector3, color: Color, energy: float, light_range: float, 
 	light.omni_attenuation = 1.2
 	light.shadow_enabled = shadow
 	add_child(light)
+	LightFlicker.add(light, 0.1 if shadow else 0.14)
 
 
 ## Coloca um modelo; com layer, ele ganha uma caixa de colisão do tamanho
@@ -315,3 +369,205 @@ static func _load(piece: String) -> Node3D:
 		push_error("Could not load dungeon asset: " + path)
 		return Node3D.new()
 	return scene.instantiate() as Node3D
+
+
+## O forro: postes de madeira em cima das paredes de pedra, vigas de um lado
+## ao outro e tábuas por cima, com lustres de velas pendurados. Fica num
+## CeilingGroup, que o esconde quando a câmera sobe acima dele; as luzes dos
+## lustres ficam fora, para a luz do salão não mudar.
+func _build_ceiling() -> void:
+	var ceiling := CeilingGroup.new(CEILING_HIDE_ABOVE)
+	add_child(ceiling)
+	var beam_material := _flat_material(WOOD_BEAM, 0.9)
+	var plank_materials := [_flat_material(WOOD_PLANK, 0.95), _flat_material(WOOD_PLANK.darkened(0.15), 0.95)]
+	var wall_top := TILE * WALL_HEIGHT_SCALE * 2.0
+	# Postes nos cantos e a cada 4 m pelas paredes, de cima da pedra até o forro.
+	var post_height := CEILING_PLANK_Y - wall_top
+	var spots: Array[Vector2] = []
+	var x := 0.0
+	while x <= room_width + 0.01:
+		spots.append(Vector2(x, -0.25))
+		spots.append(Vector2(x, room_size + 0.25))
+		x += 4.0
+	var z := 4.0
+	while z < room_size - 0.01:
+		spots.append(Vector2(-0.25, z))
+		spots.append(Vector2(room_width + 0.25, z))
+		z += 4.0
+	for spot in spots:
+		_box_mesh(ceiling, Vector3(0.26, post_height, 0.26), Vector3(spot.x, wall_top + post_height * 0.5, spot.y), beam_material)
+	# Vigas de um lado ao outro (eixo x) a cada 4 m e duas ao comprido.
+	z = 0.0
+	while z <= room_size + 0.01:
+		_box_mesh(ceiling, Vector3(room_width + 0.6, 0.3, 0.24), Vector3(room_width * 0.5, CEILING_BEAM_Y, clampf(z, -0.25, room_size + 0.25)), beam_material)
+		z += 4.0
+	for along in [room_width / 3.0, room_width * 2.0 / 3.0]:
+		_box_mesh(ceiling, Vector3(0.2, 0.22, room_size + 0.5), Vector3(along, CEILING_BEAM_Y + 0.1, room_size * 0.5), beam_material)
+	# Tábuas ao comprido, com frestas finas entre elas.
+	var plank_width := 0.42
+	var count := int(ceil((room_width + 0.5) / plank_width))
+	for i in range(count):
+		var plank_x := -0.25 + (i + 0.5) * plank_width
+		_box_mesh(ceiling, Vector3(plank_width - 0.04, 0.05, room_size + 0.5), Vector3(plank_x, CEILING_PLANK_Y, room_size * 0.5), plank_materials[i % 2])
+	# Lustres de roda com velas, pendurados nas vigas.
+	var chandeliers := [Vector3(room_width * 0.3, 0.0, 4.0), Vector3(room_width * 0.7, 0.0, 4.0), Vector3(room_width * 0.5, 0.0, 8.0)]
+	for spot: Vector3 in chandeliers:
+		_chandelier(ceiling, spot)
+
+
+## Um lustre de roda de ferro com velas, preso por correntes na viga.
+func _chandelier(ceiling: Node3D, spot: Vector3) -> void:
+	var ring_y := 3.55
+	var iron := _flat_material(Color("2b2622"), 0.6)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.42
+	ring.outer_radius = 0.5
+	ring.rings = 18
+	ring.ring_segments = 6
+	_mesh(ceiling, ring, Vector3(spot.x, ring_y, spot.z), iron)
+	for angle in [0.0, TAU / 3.0, TAU * 2.0 / 3.0]:
+		var chain_top := Vector3(spot.x, CEILING_BEAM_Y - 0.15, spot.z)
+		var chain_bottom := Vector3(spot.x + cos(angle) * 0.46, ring_y, spot.z + sin(angle) * 0.46)
+		var chain := CylinderMesh.new()
+		chain.top_radius = 0.012
+		chain.bottom_radius = 0.012
+		chain.height = chain_top.distance_to(chain_bottom)
+		chain.radial_segments = 4
+		var link := _mesh(ceiling, chain, (chain_top + chain_bottom) * 0.5, iron)
+		link.basis = Basis(Quaternion(Vector3.UP, (chain_top - chain_bottom).normalized()))
+	var wax := _flat_material(Color("f1e6cf"), 0.8)
+	var flame := StandardMaterial3D.new()
+	flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.albedo_color = Color("ffcf7a")
+	for i in range(6):
+		var angle := TAU * i / 6.0
+		var at := Vector3(spot.x + cos(angle) * 0.46, ring_y, spot.z + sin(angle) * 0.46)
+		var candle := CylinderMesh.new()
+		candle.top_radius = 0.035
+		candle.bottom_radius = 0.035
+		candle.height = 0.16
+		candle.radial_segments = 6
+		_mesh(ceiling, candle, at + Vector3(0.0, 0.1, 0.0), wax)
+		var tip := SphereMesh.new()
+		tip.radius = 0.03
+		tip.height = 0.08
+		_mesh(ceiling, tip, at + Vector3(0.0, 0.21, 0.0), flame)
+	# Só o lustre do meio faz sombra (as sombras custam; uma bem posta basta).
+	var central := Vector2(spot.x - room_width * 0.5, spot.z - room_size * 0.5).length() < 2.6
+	_light(Vector3(spot.x, ring_y - 0.2, spot.z), CANDLE_COLOR, 1.3 if central else 1.1, 7.0 if central else 6.5, central)
+
+
+## A caverna por cima de tudo: abóbada de rocha que desce até as paredes do
+## salão de pedra, estalactites, frestas com raios de luz e poeira no ar.
+func _build_cave() -> void:
+	var cave := Node3D.new()
+	cave.name = "Cave"
+	add_child(cave)
+	var rock_noise := CaveDressing.noise(7)
+	var room := Rect2(0.0, 0.0, room_width, room_size)
+	var reach := HALL_MARGIN + 3.0
+	var height := func(x: float, z: float) -> float:
+		var outside := Vector2(maxf(maxf(room.position.x - x, x - room.end.x), 0.0), maxf(maxf(room.position.y - z, z - room.end.y), 0.0)).length()
+		var dome := lerpf(VAULT_HIGH, VAULT_LOW, smoothstep(1.0, HALL_MARGIN + 0.5, outside))
+		var bumps := rock_noise.get_noise_2d(x, z) * lerpf(2.2, 0.5, smoothstep(4.0, HALL_MARGIN, outside))
+		return dome + bumps
+	var vault := MeshInstance3D.new()
+	vault.name = "Vault"
+	vault.mesh = CaveDressing.height_field(Vector2(-reach, -reach), Vector2(room_width + reach, room_size + reach), 1.25, height, rock_noise, true)
+	vault.material_override = CaveDressing.rock_material()
+	vault.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cave.add_child(vault)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var stone := CaveDressing.stalactite_material()
+	for i in range(70):
+		var x := rng.randf_range(-HALL_MARGIN + 0.5, room_width + HALL_MARGIN - 0.5)
+		var z := rng.randf_range(-HALL_MARGIN + 0.5, room_size + HALL_MARGIN - 0.5)
+		var top_y: float = height.call(x, z)
+		var length := rng.randf_range(0.6, 2.6) * clampf((top_y - 3.0) / 5.0, 0.3, 1.0)
+		CaveDressing.stalactite(cave, Vector3(x, top_y, z), length, rng.randf_range(0.15, 0.45), stone)
+	# Frestas com luz fria, no salão de pedra em volta da taverna.
+	for spot: Vector2 in [Vector2(-5.5, room_size * 0.35), Vector2(room_width + 5.0, room_size * 0.6), Vector2(room_width * 0.5 - 3.0, room_size + 5.5)]:
+		CaveDressing.light_shaft(cave, Vector3(spot.x, height.call(spot.x, spot.y) - 0.2, spot.y))
+	# Luzes frias e fracas lá no alto, para a rocha da abóbada aparecer no
+	# escuro (sem sombra).
+	for spot: Vector2 in [Vector2(-4.0, -4.0), Vector2(room_width + 4.0, -4.0), Vector2(-4.0, room_size + 4.0), Vector2(room_width + 4.0, room_size + 4.0), Vector2(room_width * 0.5, room_size * 0.5)]:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color("7d8cc8")
+		glow.light_energy = 0.9
+		glow.omni_range = 13.0
+		glow.omni_attenuation = 0.8
+		glow.position = Vector3(spot.x, float(height.call(spot.x, spot.y)) - 3.5, spot.y)
+		cave.add_child(glow)
+	# Poeira dourada no ar do salão de madeira.
+	CaveDressing.dust(cave, AABB(Vector3(0.5, 0.4, 0.5), Vector3(room_width - 1.0, 3.6, room_size - 1.0)), 70)
+
+
+func _flat_material(color: Color, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	return material
+
+
+func _box_mesh(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	return _mesh(parent, box, position, material)
+
+
+func _mesh(parent: Node3D, mesh: Mesh, position: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = position
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+
+## Detalhes postos à mão, sem colisão e longe dos caminhos: manchas no chão
+## de tábuas, umidade e musgo na pedra do salão de fora, teias nos cantos
+## altos, sacos perto das caixas da cozinha e garrafas em cima dos barris.
+func _build_details() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2207
+	var details := Node3D.new()
+	details.name = "Details"
+	add_child(details)
+	# Manchas de bebida e de sujeira no chão da taverna.
+	for i in range(14):
+		var spot := Vector3(rng.randf_range(0.8, room_width - 0.8), 0.0, rng.randf_range(0.8, room_size - 0.8))
+		var shade := Color(0.16, 0.1, 0.06, rng.randf_range(0.35, 0.6))
+		CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(0.6, 1.7), shade, Vector3.UP, i % 3, rng.randf() * TAU)
+	# Umidade e musgo na pedra do salão de fora, mais perto das paredes.
+	for i in range(26):
+		var side := rng.randi_range(0, 3)
+		var along := rng.randf()
+		var depth := rng.randf_range(0.6, 4.0)
+		var spot := Vector3.ZERO
+		match side:
+			0: spot = Vector3(lerpf(-HALL_MARGIN, room_width + HALL_MARGIN, along), 0.0, -HALL_MARGIN + depth)
+			1: spot = Vector3(lerpf(-HALL_MARGIN, room_width + HALL_MARGIN, along), 0.0, room_size + HALL_MARGIN - depth)
+			2: spot = Vector3(-HALL_MARGIN + depth, 0.0, lerpf(-HALL_MARGIN, room_size + HALL_MARGIN, along))
+			_: spot = Vector3(room_width + HALL_MARGIN - depth, 0.0, lerpf(-HALL_MARGIN, room_size + HALL_MARGIN, along))
+		var moss := rng.randf() < 0.4
+		var shade := Color(0.14, 0.24, 0.12, 0.55) if moss else Color(0.05, 0.07, 0.09, 0.5)
+		CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(1.2, 3.2), shade, Vector3.UP, i % 3, rng.randf() * TAU)
+	# Teias nos quatro cantos altos da taverna.
+	var top := WALL_HEIGHT_SCALE * 4.0 - 0.05
+	for corner in [Vector2(0.12, 0.12), Vector2(room_width - 0.12, 0.12), Vector2(0.12, room_size - 0.12), Vector2(room_width - 0.12, room_size - 0.12)]:
+		var inward := Vector3(room_width * 0.5 - corner.x, 0.0, room_size * 0.5 - corner.y)
+		CaveDressing.cobweb(details, Vector3(corner.x, top, corner.y), inward, rng.randf_range(0.7, 1.0))
+	# Sacos de farinha e batata encostados perto das caixas da cozinha.
+	for i in range(3):
+		CaveDressing.sack(details, Vector3(0.55 + rng.randf_range(-0.05, 0.1), 0.0, room_size - 5.0 - i * 0.55), rng.randf() * TAU, rng.randf_range(0.85, 1.1))
+	# Garrafas em cima da pilha de barris do canto.
+	if _barrel_stack != null:
+		var top_y := mesh_bounds(_barrel_stack).end.y
+		var colors := [Color("2f5a3a"), Color("5a2f24"), Color("33424f")]
+		for i in range(3):
+			var at := _barrel_stack.position + Vector3(-0.2 + i * 0.18, top_y, rng.randf_range(-0.12, 0.12))
+			CaveDressing.bottle(details, at, colors[i], rng.randf_range(0.24, 0.32))
+

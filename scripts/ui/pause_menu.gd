@@ -105,7 +105,7 @@ func _build() -> void:
 	_root = Control.new()
 	_root.name = "PauseMenu"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.theme = _make_theme()
+	_root.theme = make_theme()
 	add_child(_root)
 
 	var dim := ColorRect.new()
@@ -119,19 +119,19 @@ func _build() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = PANEL_WIDTH
-	panel.add_theme_stylebox_override("panel", _box(UiIcons.PANEL, UiIcons.ACCENT, 4, 22, 32))
+	panel.add_theme_stylebox_override("panel", UiTheme.wood_panel(40))
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 18)
 	panel.add_child(column)
 
-	var title := Label.new()
-	title.text = "Pausa"
-	title.add_theme_font_size_override("font_size", 46)
-	title.add_theme_color_override("font_color", UiIcons.ACCENT)
+	var title := UiTheme.title_label("Pausa", 52)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
+	var ornament := UiTheme.divider(360)
+	ornament.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(ornament)
 
 	_tabs = TabContainer.new()
 	_tabs.custom_minimum_size.y = LIST_HEIGHT
@@ -142,7 +142,7 @@ func _build() -> void:
 
 	_hint = Label.new()
 	_hint.add_theme_font_size_override("font_size", 22)
-	_hint.add_theme_color_override("font_color", Color(UiIcons.CREAM, 0.75))
+	_hint.add_theme_color_override("font_color", Color(UiTheme.CREAM, 0.8))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_hint)
@@ -157,11 +157,11 @@ func _build() -> void:
 	buttons.add_child(defaults)
 	_resume_button = Button.new()
 	_resume_button.text = "Continuar"
-	_resume_button.add_theme_stylebox_override("normal", _box(UiIcons.ACCENT, UiIcons.INK, 3, 12, 12))
-	_resume_button.add_theme_stylebox_override("hover", _box(UiIcons.CREAM, UiIcons.INK, 3, 12, 12))
-	_resume_button.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), UiIcons.CREAM, 3, 12, 12))
-	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		_resume_button.add_theme_color_override(state, UiIcons.INK)
+	# O botão principal é a placa de madeira mais clara, com letras douradas.
+	var resume_style := UiTheme.button("normal")
+	resume_style.modulate_color = Color(1.5, 1.3, 1.0)
+	_resume_button.add_theme_stylebox_override("normal", resume_style)
+	_resume_button.add_theme_color_override("font_color", UiTheme.GOLD)
 	_resume_button.pressed.connect(close)
 	buttons.add_child(_resume_button)
 
@@ -316,34 +316,18 @@ func _refresh() -> void:
 	_syncing = false
 
 
-func _make_theme() -> Theme:
-	var theme := Theme.new()
+## O tema do menu, também usado pelos painéis da taverna: o de UiTheme
+## (madeira, latão, fontes serifadas), com o fundo das abas escurecido para o
+## texto claro.
+static func make_theme() -> Theme:
+	var theme := UiTheme.make_theme()
 	theme.default_font_size = FONT_SIZE
-	for type in ["Label", "Button", "OptionButton", "CheckButton"]:
-		theme.set_color("font_color", type, UiIcons.CREAM)
-	theme.set_stylebox("normal", "Button", _box(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.25), 2, 10, 10))
-	theme.set_stylebox("hover", "Button", _box(Color(1, 1, 1, 0.16), UiIcons.ACCENT, 2, 10, 10))
-	theme.set_stylebox("pressed", "Button", _box(Color(1, 1, 1, 0.22), UiIcons.ACCENT, 2, 10, 10))
-	theme.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), UiIcons.ACCENT, 2, 10, 10))
-	theme.set_stylebox("disabled", "Button", _box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), 2, 10, 10))
-	theme.set_color("font_hover_color", "Button", UiIcons.ACCENT)
-	theme.set_color("font_disabled_color", "Button", Color(UiIcons.CREAM, 0.5))
-	var track := _box(Color(1, 1, 1, 0.18), Color(0, 0, 0, 0), 0, 4, 0)
-	track.content_margin_top = 4
-	track.content_margin_bottom = 4
-	var filled := _box(UiIcons.ACCENT, Color(0, 0, 0, 0), 0, 4, 0)
-	filled.content_margin_top = 4
-	filled.content_margin_bottom = 4
-	theme.set_stylebox("slider", "HSlider", track)
-	theme.set_stylebox("grabber_area", "HSlider", filled)
-	theme.set_stylebox("grabber_area_highlight", "HSlider", filled)
-	theme.set_stylebox("panel", "TabContainer", _box(Color(0, 0, 0, 0.18), Color(0, 0, 0, 0), 0, 12, 18))
-	theme.set_color("font_selected_color", "TabContainer", UiIcons.ACCENT)
-	theme.set_color("font_unselected_color", "TabContainer", Color(UiIcons.CREAM, 0.7))
+	var inset := box_style(Color(UiTheme.WOOD_EDGE, 0.6), UiTheme.BRASS_DARK, 2, 6, 18)
+	theme.set_stylebox("panel", "TabContainer", inset)
 	return theme
 
 
-func _box(fill: Color, border: Color, border_width: int, radius: int, margin: float) -> StyleBoxFlat:
+static func box_style(fill: Color, border: Color, border_width: int, radius: int, margin: float) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border

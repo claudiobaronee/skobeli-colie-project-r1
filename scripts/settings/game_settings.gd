@@ -20,6 +20,7 @@ const ACTION_LABELS := {
 	"run": "Correr (segurar)",
 	"dash": "Dash",
 	"interact": "Interagir",
+	"inventario": "Inventário e equipamento (abrir e fechar)",
 	"select_next_group": "Próximo grupo da fila",
 	"select_group_1": "Escolher grupo 1",
 	"select_group_2": "Escolher grupo 2",
@@ -27,7 +28,12 @@ const ACTION_LABELS := {
 	"camera_left": "Girar câmera para a esquerda",
 	"camera_right": "Girar câmera para a direita",
 	"toggle_camera": "Alternar 1ª / 3ª pessoa",
-	"restart_shift": "Novo turno (no resumo)",
+	"restart_shift": "Próximo dia (no resumo)",
+	"start_day": "Abrir o salão (antes do turno)",
+	"build_cancel": "Cancelar ao posicionar uma mesa",
+	"attack": "Atacar (na masmorra; também o clique)",
+	"block": "Bloquear com o escudo (segurar; na masmorra; também o botão direito)",
+	"debug_mode": "Modo debug (dinheiro infinito; na masmorra, sem dano)",
 }
 
 ## Nomes das teclas em português, quando o do Godot fica estranho.
@@ -152,10 +158,26 @@ func load_file() -> void:
 			var keys: Variant = file.get_value("teclas", action)
 			if InputMap.has_action(action) and (keys is PackedInt32Array or keys is Array) and not keys.is_empty():
 				_set_keys(StringName(action), PackedInt32Array(keys))
+		_free_keys_of_new_actions(file.get_section_keys("teclas"))
 	first_person = bool(file.get_value("camera", "primeira_pessoa", first_person))
 	mouse_sensitivity = clampf(float(file.get_value("camera", "sensibilidade", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	invert_y = bool(file.get_value("camera", "inverter_y", invert_y))
 	fov = clampf(float(file.get_value("camera", "campo_de_visao", fov)), FOV_MIN, FOV_MAX)
+
+
+## Uma ação que entrou no jogo depois do arquivo salvo fica com a tecla padrão
+## dela, que sai de uma ação antiga que a tinha (se essa tiver outra tecla).
+## Assim o Tab, que era também o "próximo grupo", passa a ser do inventário.
+func _free_keys_of_new_actions(saved: PackedStringArray) -> void:
+	for action in rebindable_actions():
+		if saved.has(String(action)):
+			continue
+		for keycode in _keys_of(action):
+			for other in rebindable_actions():
+				var keys := _keys_of(other)
+				if other != action and keys.has(keycode) and keys.size() > 1:
+					keys.remove_at(keys.find(keycode))
+					_set_keys(other, keys)
 
 
 static func _keys_of(action: StringName) -> PackedInt32Array:
@@ -176,3 +198,62 @@ static func _set_keys(action: StringName, keys: PackedInt32Array) -> void:
 		var event := InputEventKey.new()
 		event.physical_keycode = keycode as Key
 		InputMap.action_add_event(action, event)
+
+
+## As teclas padrão de cada ação do jogo, registradas no InputMap por quem
+## abre a cena (a taverna ou a masmorra) antes de ler as teclas salvas. Uma
+## ação pode ter mais de uma tecla.
+const DEFAULT_KEYS := {
+	"move_forward": [KEY_W],
+	"move_back": [KEY_S],
+	"move_left": [KEY_A],
+	"move_right": [KEY_D],
+	"interact": [KEY_E],
+	"run": [KEY_SHIFT],
+	"dash": [KEY_SPACE],
+	"attack": [KEY_J],
+	"block": [KEY_K],
+	"restart_shift": [KEY_R],
+	"start_day": [KEY_ENTER],
+	"build_cancel": [KEY_X],
+	"debug_mode": [KEY_F1],
+	"toggle_camera": [KEY_V],
+	"select_next_group": [KEY_Q],
+	"inventario": [KEY_TAB],
+	"select_group_1": [KEY_1],
+	"select_group_2": [KEY_2],
+	"select_group_3": [KEY_3],
+}
+
+
+## Botões do mouse que valem junto com as teclas.
+const DEFAULT_BUTTONS := {
+	"attack": MOUSE_BUTTON_LEFT,
+	"block": MOUSE_BUTTON_RIGHT,
+}
+
+## Põe no InputMap as ações que ainda não estão lá, com as teclas padrão.
+## Atacar também vale com o botão esquerdo do mouse, e bloquear com o direito.
+static func add_default_actions() -> void:
+	for action: String in DEFAULT_KEYS:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		for key: Key in DEFAULT_KEYS[action]:
+			_add_key(action, key)
+	for action: String in DEFAULT_BUTTONS:
+		var has_mouse := false
+		for event in InputMap.action_get_events(action):
+			has_mouse = has_mouse or event is InputEventMouseButton
+		if not has_mouse:
+			var click := InputEventMouseButton.new()
+			click.button_index = DEFAULT_BUTTONS[action]
+			InputMap.action_add_event(action, click)
+
+
+static func _add_key(action: String, key: Key) -> void:
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey and (event as InputEventKey).physical_keycode == key:
+			return
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	InputMap.action_add_event(action, event)

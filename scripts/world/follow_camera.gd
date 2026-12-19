@@ -11,6 +11,13 @@ extends Node3D
 ## ele olha sempre para onde a câmera aponta.
 ##
 ## Clique na janela para prender o mouse; o menu do Esc solta.
+##
+## Em primeira pessoa o que o garçom segura fica preso à câmera, no canto de
+## baixo da tela (hand_anchor), como nos jogos de tiro, com um leve balanço
+## ao andar. Fica perto da câmera e pequeno, então não entra na parede.
+
+## Trocou entre primeira e terceira pessoa.
+signal view_changed(first_person: bool)
 
 ## Altura do ponto que a câmera segue, mais ou menos no peito do garçom.
 const PIVOT_HEIGHT := 1.1
@@ -43,6 +50,15 @@ const ARM_IN_SPEED := 14.0
 const ARM_OUT_SPEED := 3.0
 ## Quanto a câmera pode ficar além do ponto livre enquanto se aproxima.
 const ARM_SLACK := 0.3
+## Primeira pessoa: onde ficam as mãos em relação à câmera (0 = direita,
+## 1 = esquerda, como os ossos handslot.r e handslot.l). O garçom fica a pelo
+## menos 0,4 m da parede e os olhos 0,18 m à frente, então a 0,34 m as mãos
+## nunca chegam na parede.
+const FP_HAND_OFFSETS: Array[Vector3] = [Vector3(0.19, -0.17, -0.36), Vector3(-0.19, -0.17, -0.36)]
+## Balanço das mãos ao andar: passos por segundo na velocidade de caminhada
+## e o tamanho do balanço em metros.
+const FP_BOB_SPEED := 9.0
+const FP_BOB_SIZE := 0.012
 
 var target: Node3D
 var _arm: SpringArm3D
@@ -53,6 +69,9 @@ var first_person := false
 ## Multiplica MOUSE_SENSITIVITY (vem do menu).
 var mouse_sensitivity := 1.0
 var invert_y := false
+var _hand_anchors: Array[Node3D] = []
+var _bob_time := 0.0
+var _bob_amount := 0.0
 
 
 func _init(p_target: Node3D) -> void:
@@ -85,8 +104,19 @@ func _ready() -> void:
 	_camera.near = 0.1
 	add_child(_camera)
 	_camera.current = true
+	for index in range(FP_HAND_OFFSETS.size()):
+		var anchor := Node3D.new()
+		anchor.name = "FirstPersonHand%d" % index
+		anchor.position = FP_HAND_OFFSETS[index]
+		_camera.add_child(anchor)
+		_hand_anchors.append(anchor)
 	_put_body_on_hidden_layer()
 	snap()
+
+
+## Onde pôr o que a mão `index` segura em primeira pessoa.
+func hand_anchor(index: int) -> Node3D:
+	return _hand_anchors[index] if index < _hand_anchors.size() else null
 
 
 ## O corpo do garçom vai para BODY_LAYER; o que ele segura depois (pratos,
@@ -107,6 +137,7 @@ func set_first_person(enabled: bool) -> void:
 	_arm.rotation_degrees.x = FP_PITCH_DEGREES if first_person else PITCH_DEGREES
 	_arm_length = DISTANCE
 	_place_camera()
+	view_changed.emit(first_person)
 
 
 func set_fov(degrees: float) -> void:
@@ -167,6 +198,7 @@ func _process(delta: float) -> void:
 		# Nos olhos: sem atraso, senão a vista balança atrás do corpo.
 		global_position = _target_position()
 		_place_camera()
+		_bob_hands(delta)
 		return
 
 	global_position = global_position.lerp(_target_position(), 1.0 - exp(-FOLLOW_SPEED * delta))
@@ -183,6 +215,25 @@ func _place_camera() -> void:
 		_camera.transform = Transform3D(Basis(Vector3.RIGHT, _arm.rotation.x), Vector3(0.0, 0.0, -EYE_FORWARD))
 		return
 	_camera.transform = _arm.transform * Transform3D(Basis(), Vector3(0.0, 0.0, _arm_length))
+
+
+## As mãos sobem e descem a cada passo e balançam de leve para os lados,
+## mais forte quanto mais rápido o garçom anda.
+func _bob_hands(delta: float) -> void:
+	var speed := 0.0
+	var body := target as CharacterBody3D
+	if body != null:
+		speed = Vector2(body.velocity.x, body.velocity.z).length()
+	_bob_amount = lerpf(_bob_amount, clampf(speed / 3.0, 0.0, 1.5), 1.0 - exp(-8.0 * delta))
+	_bob_time += delta * FP_BOB_SPEED * maxf(_bob_amount, 0.2)
+	for index in range(_hand_anchors.size()):
+		var side := 1.0 if index == 0 else -1.0
+		var sway := Vector3(
+			sin(_bob_time * 0.5) * FP_BOB_SIZE * 0.8 * side,
+			-absf(sin(_bob_time)) * FP_BOB_SIZE,
+			0.0
+		)
+		_hand_anchors[index].position = FP_HAND_OFFSETS[index] + sway * _bob_amount
 
 
 func _target_position() -> Vector3:

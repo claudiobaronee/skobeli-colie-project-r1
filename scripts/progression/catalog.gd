@@ -1,0 +1,169 @@
+class_name Catalog
+extends RefCounted
+## Todos os ingredientes, receitas, melhorias e peças de armadura do jogo, lidos de data/. Para criar um
+## novo, faça o .tres no inspetor (ou copie um que já existe) e acrescente o
+## caminho aqui.
+
+const INGREDIENT_PATHS: Array[String] = [
+	"res://data/ingredients/pao.tres",
+	"res://data/ingredients/carne.tres",
+	"res://data/ingredients/legumes.tres",
+	"res://data/ingredients/especiarias.tres",
+	"res://data/ingredients/cogumelo_das_cavernas.tres",
+]
+
+const RECIPE_PATHS: Array[String] = [
+	"res://data/recipes/hamburguer.tres",
+	"res://data/recipes/prato_executivo.tres",
+	"res://data/recipes/jantar_especial.tres",
+	"res://data/recipes/ensopado_de_cogumelo.tres",
+]
+
+const UPGRADE_PATHS: Array[String] = [
+	"res://data/upgrades/mesa_2_lugares.tres",
+	"res://data/upgrades/mesa_4_lugares.tres",
+	"res://data/upgrades/fogao_a_lenha.tres",
+	"res://data/upgrades/ampliacao_1.tres",
+	"res://data/upgrades/ampliacao_2.tres",
+]
+
+## As peças de armadura, set por set, na ordem dos espaços (elmo, peitoral,
+## escudo, botas). Só se acham na masmorra.
+const ARMOR_PATHS: Array[String] = [
+	"res://data/armor/couro_elmo.tres",
+	"res://data/armor/couro_peitoral.tres",
+	"res://data/armor/couro_escudo.tres",
+	"res://data/armor/couro_botas.tres",
+	"res://data/armor/ferro_elmo.tres",
+	"res://data/armor/ferro_peitoral.tres",
+	"res://data/armor/ferro_escudo.tres",
+	"res://data/armor/ferro_botas.tres",
+	"res://data/armor/barbaro_elmo.tres",
+	"res://data/armor/barbaro_peitoral.tres",
+	"res://data/armor/barbaro_escudo.tres",
+	"res://data/armor/barbaro_botas.tres",
+]
+
+## Os sets: nome, o bônus de vestir as quatro peças (em texto, para o painel)
+## e o que ele muda: corações a mais, segundos a mais de tocha, dano a mais
+## do golpe de espada.
+const ARMOR_SETS := {
+	"couro_do_batedor": {"name": "Couro do Batedor", "bonus": "A tocha dura 30 s a mais", "torch": 30.0},
+	"ferro_da_guarda": {"name": "Ferro da Guarda", "bonus": "+2 corações", "hearts": 2},
+	"pele_do_barbaro": {"name": "Pele do Bárbaro", "bonus": "O golpe de espada tira o dobro", "damage": 1},
+}
+
+static var _ingredients: Dictionary = {}
+static var _upgrades: Dictionary = {}
+static var _recipes: Dictionary = {}
+static var _armor: Dictionary = {}
+
+
+static func ingredients() -> Array[IngredientData]:
+	_load()
+	var list: Array[IngredientData] = []
+	for path in INGREDIENT_PATHS:
+		var item: IngredientData = _ingredients.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func recipes() -> Array[RecipeData]:
+	_load()
+	var list: Array[RecipeData] = []
+	for path in RECIPE_PATHS:
+		var item: RecipeData = _recipes.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func upgrades() -> Array[UpgradeData]:
+	_load()
+	var list: Array[UpgradeData] = []
+	for path in UPGRADE_PATHS:
+		var item: UpgradeData = _upgrades.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func upgrade(id: String) -> UpgradeData:
+	for item in upgrades():
+		if item.id == id:
+			return item
+	return null
+
+
+static func armors() -> Array[ArmorData]:
+	_load()
+	var list: Array[ArmorData] = []
+	for path in ARMOR_PATHS:
+		var item: ArmorData = _armor.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func armor(id: String) -> ArmorData:
+	for item in armors():
+		if item.id == id:
+			return item
+	return null
+
+
+## As peças de um set, na ordem dos espaços.
+static func armor_set_pieces(set_id: String) -> Array[ArmorData]:
+	var list: Array[ArmorData] = []
+	for item in armors():
+		if item.set_id == set_id:
+			list.append(item)
+	return list
+
+
+static func armor_set_name(set_id: String) -> String:
+	return String(ARMOR_SETS.get(set_id, {}).get("name", set_id))
+
+
+static func ingredient(id: String) -> IngredientData:
+	for item in ingredients():
+		if item.id == id:
+			return item
+	return null
+
+
+static func recipe(id: String) -> RecipeData:
+	for item in recipes():
+		if item.id == id:
+			return item
+	return null
+
+
+static func _load() -> void:
+	if not _ingredients.is_empty():
+		return
+	for path in INGREDIENT_PATHS:
+		var item := load(path) as IngredientData
+		if item == null:
+			push_error("Ingrediente não encontrado: " + path)
+			continue
+		_ingredients[path] = item
+	for path in RECIPE_PATHS:
+		var item := load(path) as RecipeData
+		if item == null:
+			push_error("Receita não encontrada: " + path)
+			continue
+		_recipes[path] = item
+	for path in UPGRADE_PATHS:
+		var item := load(path) as UpgradeData
+		if item == null:
+			push_error("Melhoria não encontrada: " + path)
+			continue
+		_upgrades[path] = item
+	for path in ARMOR_PATHS:
+		var item := load(path) as ArmorData
+		if item == null:
+			push_error("Armadura não encontrada: " + path)
+			continue
+		_armor[path] = item
