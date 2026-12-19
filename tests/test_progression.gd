@@ -43,31 +43,29 @@ func _test_menu_choice() -> void:
 
 
 func _test_game_state() -> void:
-	var state: Node = root.get_node("GameState")
-	state.new_game()
-	var start_coins: int = state.coins
+	GameState.new_game()
+	var start_coins: int = GameState.coins
 	var bread := Catalog.ingredient("pao")
-	_check(state.buy_pack(bread), "compra no fornecedor")
-	_check(state.coins == start_coins - state.pack_price(bread), "a compra sai do cofre")
-	_check(state.stock("pao") == GameState.START_PANTRY["pao"] + GameState.SUPPLIER_PACK, "a compra entra na despensa")
-	_check(not state.buy_pack(Catalog.ingredient("cogumelo_das_cavernas")), "ingrediente da masmorra não se compra")
-	_check(not state.toggle_on_board("ensopado_de_cogumelo"), "receita desconhecida não entra no quadro")
-	_check(state.toggle_on_board("hamburguer") and not state.is_on_board("hamburguer"), "tira um prato do quadro")
-	_check(state.toggle_on_board("hamburguer") and state.is_on_board("hamburguer"), "põe o prato de volta")
-	state.finish_day(55, 2)
-	_check(state.day == 2 and state.reputation == 2, "o dia avança e as estrelas viram reputação")
-	var saved := JSON.stringify(state.to_dict())
+	_check(GameState.buy_pack(bread), "compra no fornecedor")
+	_check(GameState.coins == start_coins - GameState.pack_price(bread), "a compra sai do cofre")
+	_check(GameState.stock("pao") == GameState.START_PANTRY["pao"] + GameState.SUPPLIER_PACK, "a compra entra na despensa")
+	_check(not GameState.buy_pack(Catalog.ingredient("cogumelo_das_cavernas")), "ingrediente da masmorra não se compra")
+	_check(not GameState.toggle_on_board("ensopado_de_cogumelo"), "receita desconhecida não entra no quadro")
+	_check(GameState.toggle_on_board("hamburguer") and not GameState.is_on_board("hamburguer"), "tira um prato do quadro")
+	_check(GameState.toggle_on_board("hamburguer") and GameState.is_on_board("hamburguer"), "põe o prato de volta")
+	GameState.finish_day(55, 2)
+	_check(GameState.day == 2 and GameState.reputation == 2, "o dia avança e as estrelas viram reputação")
+	var saved := JSON.stringify(GameState.to_dict())
 	# Muda só na memória, sem salvar, e carrega o que está no arquivo.
-	state.coins = 0
-	state.pantry = {}
-	state.menu_board.clear()
-	_check(state.load_game(), "o save carrega")
-	_check(JSON.stringify(state.to_dict()) == saved, "o save devolve o mesmo estado")
+	GameState.coins = 0
+	GameState.pantry = {}
+	GameState.menu_board.clear()
+	_check(GameState.load_game(), "o save carrega")
+	_check(JSON.stringify(GameState.to_dict()) == saved, "o save devolve o mesmo estado")
 
 
 func _test_order_uses_pantry() -> void:
-	var state: Node = root.get_node("GameState")
-	state.new_game()
+	GameState.new_game()
 	var scene: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	await process_frame
@@ -85,13 +83,13 @@ func _test_order_uses_pantry() -> void:
 	_check(table != null, "o grupo senta")
 	if table == null:
 		return
-	var before: Dictionary = state.pantry.duplicate()
+	var before: Dictionary = GameState.pantry.duplicate()
 	scene._interact_with_table(table)
 	_check(table.order != null, "o pedido é anotado")
 	if table.order != null:
 		var used: int = 0
 		for ingredient_id in before:
-			used += int(before[ingredient_id]) - state.stock(ingredient_id)
+			used += int(before[ingredient_id]) - GameState.stock(ingredient_id)
 		var expected: int = 0
 		for amount in table.order.dish.ingredients.values():
 			expected += int(amount) * group.size

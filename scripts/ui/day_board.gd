@@ -25,7 +25,6 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_root.visible = false
-	GameState.changed.connect(_refresh)
 
 
 func is_open() -> bool:
@@ -163,7 +162,9 @@ func _refresh() -> void:
 			check.button_pressed = GameState.is_on_board(recipe.id)
 			check.disabled = board_full and not check.button_pressed
 			var recipe_id := recipe.id
-			check.toggled.connect(func(_on: bool) -> void: GameState.toggle_on_board(recipe_id))
+			check.toggled.connect(func(_on: bool) -> void:
+				GameState.toggle_on_board(recipe_id)
+				_refresh.call_deferred())
 		else:
 			check.text = "%s   (receita da masmorra)" % recipe.name
 			check.disabled = true
@@ -181,7 +182,9 @@ func _refresh() -> void:
 		if ingredient.sold_by_supplier():
 			buy.text = "+%d por $%d" % [GameState.SUPPLIER_PACK, GameState.pack_price(ingredient)]
 			buy.disabled = GameState.coins < GameState.pack_price(ingredient)
-			buy.pressed.connect(func() -> void: GameState.buy_pack(ingredient))
+			buy.pressed.connect(func() -> void:
+				GameState.buy_pack(ingredient)
+				_refresh.call_deferred())
 		else:
 			buy.text = "só na masmorra"
 			buy.disabled = true

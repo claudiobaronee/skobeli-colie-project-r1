@@ -12,7 +12,7 @@ descreve as regras, os controles e o cardápio.
   salão, garçom, turno e interações).
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
-- `scripts/progression/`: o progresso entre dias. `GameState` (autoload) guarda cofre,
+- `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
   reputação, despensa, receitas conhecidas e o quadro do cardápio, e salva em
   `user://save_1.json`; `RecipeData` e `IngredientData` são os Resources de `data/`, que o
   `Catalog` carrega.

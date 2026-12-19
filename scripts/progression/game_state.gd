@@ -1,13 +1,13 @@
-extends Node
+class_name GameState
+extends RefCounted
 ## O progresso que passa de um dia para o outro: o cofre, a reputação, a
-## despensa, as receitas conhecidas e o quadro do cardápio. É um autoload
-## (GameState), então qualquer cena lê e muda o mesmo estado, e nenhuma cena
-## guarda progresso sozinha.
+## despensa, as receitas conhecidas e o quadro do cardápio. Tudo é estático
+## (GameState.coins, GameState.buy_pack(...)), então qualquer cena lê e muda
+## o mesmo estado sem precisar de autoload, e nenhuma cena guarda progresso
+## sozinha. O save é lido no primeiro uso da classe.
 ##
 ## Fica salvo em user://save_1.json. SAVE_VERSION sobe quando o formato muda,
 ## e _migrate() leva saves antigos para o formato novo.
-
-signal changed
 
 const SAVE_PATH := "user://save_1.json"
 const SAVE_VERSION := 1
@@ -25,23 +25,23 @@ const START_PANTRY := {
 }
 const START_RECIPES: Array[String] = ["hamburguer", "prato_executivo", "jantar_especial"]
 
-var day := 1
-var coins := START_COINS
+static var day := 1
+static var coins := START_COINS
 ## Soma das estrelas de todos os turnos.
-var reputation := 0
+static var reputation := 0
 ## id do ingrediente -> unidades na despensa.
-var pantry: Dictionary = {}
-var known_recipes: Array[String] = []
+static var pantry: Dictionary = {}
+static var known_recipes: Array[String] = []
 ## As receitas escolhidas para o próximo turno, na ordem do quadro.
-var menu_board: Array[String] = []
+static var menu_board: Array[String] = []
 
 
-func _ready() -> void:
+static func _static_init() -> void:
 	if not load_game():
 		new_game()
 
 
-func new_game() -> void:
+static func new_game() -> void:
 	day = 1
 	coins = START_COINS
 	reputation = 0
@@ -50,21 +50,20 @@ func new_game() -> void:
 	menu_board = START_RECIPES.duplicate()
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
 	save_game()
-	changed.emit()
 
 
 # --- Despensa e cardápio ------------------------------------------------------
 
-func stock(ingredient_id: String) -> int:
+static func stock(ingredient_id: String) -> int:
 	return int(pantry.get(ingredient_id, 0))
 
 
-func knows(recipe_id: String) -> bool:
+static func knows(recipe_id: String) -> bool:
 	return known_recipes.has(recipe_id)
 
 
 ## As receitas do quadro, prontas para o Menu.
-func board_recipes() -> Array[RecipeData]:
+static func board_recipes() -> Array[RecipeData]:
 	var list: Array[RecipeData] = []
 	for recipe_id in menu_board:
 		var recipe := Catalog.recipe(recipe_id)
@@ -73,13 +72,13 @@ func board_recipes() -> Array[RecipeData]:
 	return list
 
 
-func is_on_board(recipe_id: String) -> bool:
+static func is_on_board(recipe_id: String) -> bool:
 	return menu_board.has(recipe_id)
 
 
 ## Põe ou tira uma receita do quadro. Devolve false se o quadro está cheio
 ## ou se a receita ainda não é conhecida.
-func toggle_on_board(recipe_id: String) -> bool:
+static func toggle_on_board(recipe_id: String) -> bool:
 	if menu_board.has(recipe_id):
 		menu_board.erase(recipe_id)
 	elif not knows(recipe_id) or menu_board.size() >= BOARD_SLOTS:
@@ -87,53 +86,49 @@ func toggle_on_board(recipe_id: String) -> bool:
 	else:
 		menu_board.append(recipe_id)
 	save_game()
-	changed.emit()
 	return true
 
 
-func portions_available(recipe: RecipeData) -> int:
+static func portions_available(recipe: RecipeData) -> int:
 	return recipe.portions_in(pantry)
 
 
 ## Gasta da despensa os ingredientes de `portions` porções. Devolve false
 ## (sem gastar nada) se não há o bastante.
-func consume(recipe: RecipeData, portions: int) -> bool:
+static func consume(recipe: RecipeData, portions: int) -> bool:
 	if portions_available(recipe) < portions:
 		return false
 	for ingredient_id in recipe.ingredients:
 		pantry[ingredient_id] = stock(ingredient_id) - recipe.ingredients[ingredient_id] * portions
-	changed.emit()
 	return true
 
 
-func pack_price(ingredient: IngredientData) -> int:
+static func pack_price(ingredient: IngredientData) -> int:
 	return ingredient.supplier_price * SUPPLIER_PACK
 
 
 ## Compra um pacote do fornecedor com as moedas do cofre.
-func buy_pack(ingredient: IngredientData) -> bool:
+static func buy_pack(ingredient: IngredientData) -> bool:
 	if not ingredient.sold_by_supplier() or coins < pack_price(ingredient):
 		return false
 	coins -= pack_price(ingredient)
 	pantry[ingredient.id] = stock(ingredient.id) + SUPPLIER_PACK
 	save_game()
-	changed.emit()
 	return true
 
 
 ## Fecha o dia: o que o turno rendeu vai para o cofre, as estrelas viram
 ## reputação e o jogo salva.
-func finish_day(earned: int, stars: int) -> void:
+static func finish_day(earned: int, stars: int) -> void:
 	coins += earned
 	reputation += stars
 	day += 1
 	save_game()
-	changed.emit()
 
 
 # --- Save ---------------------------------------------------------------------
 
-func to_dict() -> Dictionary:
+static func to_dict() -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
 		"day": day,
@@ -145,7 +140,7 @@ func to_dict() -> Dictionary:
 	}
 
 
-func from_dict(data: Dictionary) -> void:
+static func from_dict(data: Dictionary) -> void:
 	data = _migrate(data)
 	day = int(data.get("day", 1))
 	coins = int(data.get("coins", START_COINS))
@@ -166,7 +161,7 @@ func from_dict(data: Dictionary) -> void:
 
 ## Grava num arquivo temporário e só então troca pelo save de verdade, para
 ## que um jogo fechado no meio da gravação não estrague o save.
-func save_game() -> bool:
+static func save_game() -> bool:
 	var temp_path := SAVE_PATH + ".tmp"
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
@@ -181,7 +176,7 @@ func save_game() -> bool:
 	return true
 
 
-func load_game() -> bool:
+static func load_game() -> bool:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return false
 	var text := FileAccess.get_file_as_string(SAVE_PATH)
@@ -190,12 +185,11 @@ func load_game() -> bool:
 		push_warning("Save ilegível em %s; começando um jogo novo." % SAVE_PATH)
 		return false
 	from_dict(data)
-	changed.emit()
 	return true
 
 
 ## Leva um save de uma versão antiga para a atual. Ainda só existe a 1.
-func _migrate(data: Dictionary) -> Dictionary:
+static func _migrate(data: Dictionary) -> Dictionary:
 	var version := int(data.get("version", 1))
 	if version > SAVE_VERSION:
 		push_warning("Save de uma versão mais nova do jogo (%d)." % version)
