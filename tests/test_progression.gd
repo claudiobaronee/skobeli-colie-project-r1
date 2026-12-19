@@ -12,7 +12,9 @@ func _initialize() -> void:
 	_test_recipe_portions()
 	_test_menu_choice()
 	_test_game_state()
+	_test_upgrades()
 	await _test_order_uses_pantry()
+	await _test_bought_table_appears()
 	print("progressão: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -62,6 +64,54 @@ func _test_game_state() -> void:
 	GameState.menu_board.clear()
 	_check(GameState.load_game(), "o save carrega")
 	_check(JSON.stringify(GameState.to_dict()) == saved, "o save devolve o mesmo estado")
+
+
+func _test_upgrades() -> void:
+	GameState.new_game()
+	var table := Catalog.upgrade("mesa_parede_direita")
+	var corner := Catalog.upgrade("mesa_canto_direito")
+	var stove := Catalog.upgrade("fogao_a_lenha")
+	_check(Catalog.upgrades().size() == Catalog.UPGRADE_PATHS.size(), "todas as melhorias carregam")
+	GameState.coins = table.cost - 1
+	_check(not GameState.buy_upgrade(table), "sem moedas não compra")
+	GameState.coins = 1000
+	_check(GameState.buy_upgrade(table), "compra a mesa")
+	_check(GameState.coins == 1000 - table.cost, "a mesa sai do cofre")
+	_check(not GameState.buy_upgrade(table), "a mesma melhoria não se compra duas vezes")
+	_check(not GameState.buy_upgrade(corner), "sem reputação não compra")
+	GameState.reputation = stove.min_reputation
+	_check(GameState.buy_upgrade(stove), "compra o fogão com reputação")
+	_check(is_equal_approx(GameState.prep_multiplier(), stove.prep_multiplier), "o fogão acelera o preparo")
+	var order := Order.new(1, Catalog.recipe("hamburguer"), 2)
+	_check(is_equal_approx(order.prep_total, 4.0 * stove.prep_multiplier), "o pedido usa o tempo com o fogão")
+	var saved := JSON.stringify(GameState.to_dict())
+	GameState.upgrades.clear()
+	GameState.load_game()
+	_check(JSON.stringify(GameState.to_dict()) == saved and GameState.owns("fogao_a_lenha"), "as melhorias ficam no save")
+
+
+func _test_bought_table_appears() -> void:
+	GameState.new_game()
+	GameState.coins = 1000
+	GameState.reputation = 10
+	var scene: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(scene)
+	await process_frame
+	var before: int = scene.tables.size()
+	_check(before == 6, "o salão começa com 6 mesas")
+	var upgrade := Catalog.upgrade("mesa_canto_direito")
+	GameState.buy_upgrade(upgrade)
+	scene._on_upgrade_bought(upgrade)
+	_check(scene.tables.size() == before + 1, "a mesa comprada aparece no salão")
+	_check(scene.tables[-1].capacity == upgrade.table_capacity, "com os lugares da melhoria")
+	scene.queue_free()
+	await process_frame
+	var again: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(again)
+	await process_frame
+	_check(again.tables.size() == before + 1, "a mesa comprada continua no dia seguinte")
+	again.queue_free()
+	await process_frame
 
 
 func _test_order_uses_pantry() -> void:

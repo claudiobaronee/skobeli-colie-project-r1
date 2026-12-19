@@ -2,11 +2,14 @@ class_name DayBoard
 extends CanvasLayer
 ## O quadro do dia, antes de abrir o salão: o jogador escolhe até três pratos
 ## para o turno entre as receitas que conhece, vê quantas porções a despensa
-## dá de cada um e compra ingredientes do fornecedor com as moedas do cofre.
+## dá de cada um, compra ingredientes do fornecedor e melhorias para o salão
+## com as moedas do cofre.
 ## Tudo vem do GameState e volta para ele.
 
 ## O jogador apertou "Abrir o salão".
 signal open_requested
+## Uma melhoria acabou de ser comprada (uma mesa nova já pode aparecer).
+signal upgrade_bought(upgrade: UpgradeData)
 
 const PANEL_WIDTH := 1280.0
 const FONT_SIZE := 26
@@ -16,6 +19,7 @@ var _title: Label
 var _status: Label
 var _recipe_list: VBoxContainer
 var _pantry_list: GridContainer
+var _upgrade_list: GridContainer
 var _hint: Label
 var _open_button: Button
 
@@ -111,6 +115,15 @@ func _build() -> void:
 	_pantry_list.add_theme_constant_override("v_separation", 8)
 	pantry_column.add_child(_pantry_list)
 
+	var upgrades_title := _label(32, UiIcons.ACCENT)
+	upgrades_title.text = "Melhorias"
+	column.add_child(upgrades_title)
+	_upgrade_list = GridContainer.new()
+	_upgrade_list.columns = 2
+	_upgrade_list.add_theme_constant_override("h_separation", 24)
+	_upgrade_list.add_theme_constant_override("v_separation", 8)
+	column.add_child(_upgrade_list)
+
 	var note := _label(22, Color(UiIcons.CREAM, 0.75))
 	note.text = "Cada pessoa do grupo come uma porção. Um prato que esgota sai do cardápio no meio do turno, e quem não tem o que pedir vai embora."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -189,6 +202,31 @@ func _refresh() -> void:
 			buy.text = "só na masmorra"
 			buy.disabled = true
 		_pantry_list.add_child(buy)
+
+	for child in _upgrade_list.get_children():
+		child.queue_free()
+	for upgrade in Catalog.upgrades():
+		var about := _label(FONT_SIZE)
+		about.text = "%s: %s" % [upgrade.name, upgrade.description]
+		about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_upgrade_list.add_child(about)
+		var buy := Button.new()
+		buy.custom_minimum_size.x = 300.0
+		if GameState.owns(upgrade.id):
+			buy.text = "Comprada"
+			buy.disabled = true
+		elif GameState.reputation < upgrade.min_reputation:
+			buy.text = "Precisa de %d estrelas" % upgrade.min_reputation
+			buy.disabled = true
+		else:
+			buy.text = "Comprar por $%d" % upgrade.cost
+			buy.disabled = GameState.coins < upgrade.cost
+			buy.pressed.connect(func() -> void:
+				if GameState.buy_upgrade(upgrade):
+					_hint.text = "%s comprada." % upgrade.name
+					upgrade_bought.emit(upgrade)
+				_refresh.call_deferred())
+		_upgrade_list.add_child(buy)
 
 	_open_button.disabled = GameState.menu_board.is_empty()
 

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/upgrade_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "mesa_parede_direita"
+name = "Mesa junto à parede"
+description = "Mais uma mesa de 2 lugares, na frente do salão."
+cost = 60
+min_reputation = 0
+kind = 0
+table_spot = Vector2(14.6, 3.3)
+table_capacity = 2

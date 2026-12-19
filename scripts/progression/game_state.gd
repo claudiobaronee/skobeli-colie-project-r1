@@ -1,7 +1,7 @@
 class_name GameState
 extends RefCounted
 ## O progresso que passa de um dia para o outro: o cofre, a reputação, a
-## despensa, as receitas conhecidas e o quadro do cardápio. Tudo é estático
+## despensa, as receitas conhecidas, o quadro do cardápio e as melhorias. Tudo é estático
 ## (GameState.coins, GameState.buy_pack(...)), então qualquer cena lê e muda
 ## o mesmo estado sem precisar de autoload, e nenhuma cena guarda progresso
 ## sozinha. O save é lido no primeiro uso da classe.
@@ -34,6 +34,8 @@ static var pantry: Dictionary = {}
 static var known_recipes: Array[String] = []
 ## As receitas escolhidas para o próximo turno, na ordem do quadro.
 static var menu_board: Array[String] = []
+## As melhorias compradas, na ordem da compra.
+static var upgrades: Array[String] = []
 
 
 static func _static_init() -> void:
@@ -49,6 +51,7 @@ static func new_game() -> void:
 	known_recipes = START_RECIPES.duplicate()
 	menu_board = START_RECIPES.duplicate()
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
+	upgrades.clear()
 	save_game()
 
 
@@ -117,6 +120,43 @@ static func buy_pack(ingredient: IngredientData) -> bool:
 	return true
 
 
+# --- Melhorias ----------------------------------------------------------------
+
+static func owns(upgrade_id: String) -> bool:
+	return upgrades.has(upgrade_id)
+
+
+static func can_buy(upgrade: UpgradeData) -> bool:
+	return not owns(upgrade.id) and reputation >= upgrade.min_reputation and coins >= upgrade.cost
+
+
+static func buy_upgrade(upgrade: UpgradeData) -> bool:
+	if not can_buy(upgrade):
+		return false
+	coins -= upgrade.cost
+	upgrades.append(upgrade.id)
+	save_game()
+	return true
+
+
+## As melhorias compradas de um tipo, na ordem da compra.
+static func owned(kind: UpgradeData.Kind) -> Array[UpgradeData]:
+	var list: Array[UpgradeData] = []
+	for upgrade_id in upgrades:
+		var upgrade := Catalog.upgrade(upgrade_id)
+		if upgrade != null and upgrade.kind == kind:
+			list.append(upgrade)
+	return list
+
+
+## Quanto do tempo normal a cozinha leva para preparar um prato.
+static func prep_multiplier() -> float:
+	var multiplier := 1.0
+	for upgrade in owned(UpgradeData.Kind.KITCHEN):
+		multiplier *= upgrade.prep_multiplier
+	return multiplier
+
+
 ## Fecha o dia: o que o turno rendeu vai para o cofre, as estrelas viram
 ## reputação e o jogo salva.
 static func finish_day(earned: int, stars: int) -> void:
@@ -137,6 +177,7 @@ static func to_dict() -> Dictionary:
 		"pantry": pantry,
 		"known_recipes": known_recipes,
 		"menu_board": menu_board,
+		"upgrades": upgrades,
 	}
 
 
@@ -153,6 +194,10 @@ static func from_dict(data: Dictionary) -> void:
 	for recipe_id in data.get("known_recipes", START_RECIPES):
 		if Catalog.recipe(String(recipe_id)) != null:
 			known_recipes.append(String(recipe_id))
+	upgrades.clear()
+	for upgrade_id in data.get("upgrades", []):
+		if Catalog.upgrade(String(upgrade_id)) != null and not upgrades.has(String(upgrade_id)):
+			upgrades.append(String(upgrade_id))
 	menu_board.clear()
 	for recipe_id in data.get("menu_board", []):
 		if knows(String(recipe_id)) and menu_board.size() < BOARD_SLOTS:

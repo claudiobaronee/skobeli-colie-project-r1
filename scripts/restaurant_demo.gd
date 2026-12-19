@@ -358,28 +358,36 @@ func _build_tables() -> void:
 	]
 
 	for index in range(table_spots.size()):
-		var spot := table_spots[index]
-		var capacity := TABLE_CAPACITIES[index]
-		# Mesa quadrada de madeira com toalha (quatro lugares) ou mesinha
-		# simples (dois lugares), do KayKit Dungeon Remastered.
-		var table_model: StaticBody3D
-		if capacity >= 4:
-			table_model = _make_dungeon_static("table_medium_tablecloth", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(0.65, Table.TOP, 0.65))
-		else:
-			table_model = _make_dungeon_static("table_small", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(1.0, Table.TOP, 1.0))
-		DungeonTavern.add_table_candle(self, Vector3(spot.x, Table.TOP, spot.y), capacity >= 4)
-		table_model.name = "DiningTable_%02d" % (index + 1)
-		var table := Table.new(index, spot, capacity)
-		table.group_gave_up.connect(_on_table_group_gave_up)
-		table.group_left.connect(_on_table_group_left)
-		table.order_ready.connect(_on_table_order_ready)
-		tables.append(table)
+		_add_table(table_spots[index], TABLE_CAPACITIES[index])
+	# As mesas compradas no quadro do dia.
+	for upgrade in GameState.owned(UpgradeData.Kind.TABLE):
+		_add_table(upgrade.table_spot, upgrade.table_capacity)
 
-		_add_chair(Vector3(spot.x, 0.0, spot.y - 1.05), 0.0, index)
-		_add_chair(Vector3(spot.x, 0.0, spot.y + 1.05), PI, index + 1)
-		if capacity >= 4:
-			_add_chair(Vector3(spot.x - 1.05, 0.0, spot.y), PI * 0.5, index + 1)
-			_add_chair(Vector3(spot.x + 1.05, 0.0, spot.y), -PI * 0.5, index)
+
+## Uma mesa com as cadeiras dela. As da montagem do salão e as compradas
+## no quadro do dia passam por aqui.
+func _add_table(spot: Vector2, capacity: int) -> void:
+	var index := tables.size()
+	# Mesa quadrada de madeira com toalha (quatro lugares) ou mesinha
+	# simples (dois lugares), do KayKit Dungeon Remastered.
+	var table_model: StaticBody3D
+	if capacity >= 4:
+		table_model = _make_dungeon_static("table_medium_tablecloth", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(0.65, Table.TOP, 0.65))
+	else:
+		table_model = _make_dungeon_static("table_small", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(1.0, Table.TOP, 1.0))
+	DungeonTavern.add_table_candle(self, Vector3(spot.x, Table.TOP, spot.y), capacity >= 4)
+	table_model.name = "DiningTable_%02d" % (index + 1)
+	var table := Table.new(index, spot, capacity)
+	table.group_gave_up.connect(_on_table_group_gave_up)
+	table.group_left.connect(_on_table_group_left)
+	table.order_ready.connect(_on_table_order_ready)
+	tables.append(table)
+
+	_add_chair(Vector3(spot.x, 0.0, spot.y - 1.05), 0.0, index)
+	_add_chair(Vector3(spot.x, 0.0, spot.y + 1.05), PI, index + 1)
+	if capacity >= 4:
+		_add_chair(Vector3(spot.x - 1.05, 0.0, spot.y), PI * 0.5, index + 1)
+		_add_chair(Vector3(spot.x + 1.05, 0.0, spot.y), -PI * 0.5, index)
 
 
 func _add_chair(position: Vector3, yaw: float, _variation: int) -> void:
@@ -630,6 +638,7 @@ func _build_day_board() -> void:
 	day_board.name = "DayBoard"
 	add_child(day_board)
 	day_board.open_requested.connect(_open_restaurant)
+	day_board.upgrade_bought.connect(_on_upgrade_bought)
 	_open_day_board()
 
 
@@ -637,6 +646,12 @@ func _open_day_board() -> void:
 	planning = true
 	if day_board != null:
 		day_board.open()
+
+
+## Uma mesa comprada aparece no salão na hora.
+func _on_upgrade_bought(upgrade: UpgradeData) -> void:
+	if upgrade.kind == UpgradeData.Kind.TABLE:
+		_add_table(upgrade.table_spot, upgrade.table_capacity)
 
 
 ## Monta o cardápio com os pratos do quadro e começa o relógio do turno.
@@ -741,7 +756,7 @@ func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
 				icon = table.order.dish.icon
 				match table.order.state:
 					Order.State.PREPARING:
-						progress = 1.0 - table.order.prep_time_left / table.order.dish.prep_time
+						progress = 1.0 - table.order.prep_time_left / table.order.prep_total
 					Order.State.READY:
 						badge = UiIcons.CHECK
 					Order.State.IN_HAND:

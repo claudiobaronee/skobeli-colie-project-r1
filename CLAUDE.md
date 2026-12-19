@@ -13,8 +13,8 @@ descreve as regras, os controles e o cardápio.
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação, despensa, receitas conhecidas e o quadro do cardápio, e salva em
-  `user://save_1.json`; `RecipeData` e `IngredientData` são os Resources de `data/`, que o
+  reputação, despensa, receitas conhecidas, quadro do cardápio e melhorias, e salva em
+  `user://save_1.json`; `RecipeData`, `IngredientData` e `UpgradeData` são os Resources de `data/`, que o
   `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
   (`UiIcons`) o menu do Esc (`PauseMenu`) e o quadro do dia antes do turno (`DayBoard`).

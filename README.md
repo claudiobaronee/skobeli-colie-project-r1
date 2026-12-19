@@ -26,11 +26,12 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 
 - Escolha até três pratos para o cardápio do turno. Cada um mostra quantas porções a despensa dá.
 - Compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas não se compra: ele e o ensopado que o usa vão vir da masmorra.
+- Compre melhorias com o cofre. Cada uma pede uma reputação mínima e fica para sempre: **Mesa junto à parede** ($60, 2 lugares, na frente), **Mesa do canto** ($90 e 3 estrelas, 2 lugares, no fundo) e **Fogão a lenha** ($120 e 5 estrelas, todos os pratos 25% mais rápidos). A mesa comprada aparece no salão na hora.
 - **Abrir o salão** começa o relógio. Até lá o garçom pode andar e encher canecas, mas ninguém chega.
 - Cada pessoa do grupo come uma porção e gasta os ingredientes dela ao fazer o pedido. A pílula do bloquinho, no topo, mostra quantas porções restam de cada prato; o que esgota sai da escolha, e um grupo que não tem nada que dê para todos vai embora e conta como perdido.
 - No fim do turno o caixa e as gorjetas vão para o cofre, as estrelas viram reputação e o jogo salva.
 
-As receitas e os ingredientes são arquivos `.tres` em `data/`, editáveis no inspetor do Godot; `scripts/progression/catalog.gd` lista quais entram no jogo.
+As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, editáveis no inspetor do Godot; `scripts/progression/catalog.gd` lista quais entram no jogo.
 
 ## Ciclo do turno
 

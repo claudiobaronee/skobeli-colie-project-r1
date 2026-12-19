@@ -1,6 +1,6 @@
 class_name Catalog
 extends RefCounted
-## Todos os ingredientes e receitas do jogo, lidos de data/. Para criar um
+## Todos os ingredientes, receitas e melhorias do jogo, lidos de data/. Para criar um
 ## novo, faça o .tres no inspetor (ou copie um que já existe) e acrescente o
 ## caminho aqui.
 
@@ -19,7 +19,14 @@ const RECIPE_PATHS: Array[String] = [
 	"res://data/recipes/ensopado_de_cogumelo.tres",
 ]
 
+const UPGRADE_PATHS: Array[String] = [
+	"res://data/upgrades/mesa_parede_direita.tres",
+	"res://data/upgrades/mesa_canto_direito.tres",
+	"res://data/upgrades/fogao_a_lenha.tres",
+]
+
 static var _ingredients: Dictionary = {}
+static var _upgrades: Dictionary = {}
 static var _recipes: Dictionary = {}
 
 
@@ -41,6 +48,23 @@ static func recipes() -> Array[RecipeData]:
 		if item != null:
 			list.append(item)
 	return list
+
+
+static func upgrades() -> Array[UpgradeData]:
+	_load()
+	var list: Array[UpgradeData] = []
+	for path in UPGRADE_PATHS:
+		var item: UpgradeData = _upgrades.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func upgrade(id: String) -> UpgradeData:
+	for item in upgrades():
+		if item.id == id:
+			return item
+	return null
 
 
 static func ingredient(id: String) -> IngredientData:
@@ -72,3 +96,9 @@ static func _load() -> void:
 			push_error("Receita não encontrada: " + path)
 			continue
 		_recipes[path] = item
+	for path in UPGRADE_PATHS:
+		var item := load(path) as UpgradeData
+		if item == null:
+			push_error("Melhoria não encontrada: " + path)
+			continue
+		_upgrades[path] = item
