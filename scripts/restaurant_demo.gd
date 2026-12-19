@@ -53,15 +53,15 @@ const ENTRANCE_Z := 3.0
 const MENU_BOARD_SPOT := Vector3(1.0, 0.0, 9.6)
 ## O baú de melhorias, encostado na parede da frente; o garçom o abre daqui.
 const UPGRADE_CHEST_SPOT := Vector3(6.0, 0.0, 1.6)
-## Posicionar mesas: a que distância à frente do garçom a mesa fica, de quanto
-## em quanto ela anda e quanto espaço sobra entre mesas para passar.
-const PLACE_DISTANCE := 2.2
-const PLACE_SNAP := 0.5
+## Posicionar mesas: quanto espaço fica entre o garçom e a borda da mesa que
+## ele carrega, de quanto em quanto ela anda e quanto espaço livre ela deixa
+## em volta (contando as cadeiras) para o garçom passar (ele tem 0,6 m de largura).
+const PLACE_REACH := 0.8
+const PLACE_SNAP := 0.25
 const PLACE_GAP := 0.7
-## Até onde as mesas vão no salão (x e z); depois de PLACE_MAX_Z fica o
-## corredor do balcão.
-const PLACE_MIN := 0.5
-const PLACE_MAX_X := 15.5
+## Encostar na parede pode; atravessar não.
+const PLACE_MIN := 0.1
+## Depois de PLACE_MAX_Z fica o corredor do balcão, onde o garçom pega os pratos.
 const PLACE_MAX_Z := 12.0
 ## Height of the pickup counter's top.
 const COUNTER_TOP := 0.85
@@ -156,6 +156,11 @@ var table_rigs: Array[Node3D] = []
 ## {"rig": Node3D, "capacity": int, "index": int (-1 = mesa comprada),
 ##  "upgrade": UpgradeData ou null, "origin": Vector2, "valid": bool, "spot": Vector2}.
 var placing: Dictionary = {}
+## Largura do salão (x), que cresce com as ampliações; a profundidade (z) é
+## sempre ROOM_SIZE.
+var room_width := ROOM_SIZE
+## O cenário (paredes, chão, decoração); é refeito quando o salão cresce.
+var tavern_scene: DungeonTavern
 var _placement_marker: MeshInstance3D
 var _placement_material: StandardMaterial3D
 ## After the shift time runs out the restaurant closes: no new groups, the queue
@@ -193,7 +198,9 @@ func _ready() -> void:
 	# Only the waiter is drawn between physics steps (see _build_player); the
 	# rest of the scene moves in _process and must not be interpolated.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(DungeonTavern.new(ROOM_SIZE, ENTRANCE_Z))
+	room_width = GameState.room_width()
+	tavern_scene = DungeonTavern.new(room_width, ROOM_SIZE, ENTRANCE_Z)
+	add_child(tavern_scene)
 	_load_customer_animations()
 	_build_tables()
 	_build_service_counter()
@@ -262,6 +269,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_confirm_placement()
 		elif key_event.is_action_pressed("build_cancel"):
 			_cancel_placement()
+		return
+	if key_event.is_action_pressed("debug_mode"):
+		var on := GameState.toggle_debug()
+		if hud != null:
+			hud.flash("Modo debug ligado: dinheiro infinito e melhorias liberadas." if on else "Modo debug desligado.")
 		return
 	if key_event.is_action_pressed("start_day") and planning:
 		_try_open_restaurant()
@@ -349,7 +361,7 @@ func _physics_process(delta: float) -> void:
 ## the tavern (the queue comes to him at the door).
 func _keep_player_in_room() -> void:
 	var spot := player.global_position
-	spot.x = clampf(spot.x, WALL_CLEARANCE, ROOM_SIZE - WALL_CLEARANCE)
+	spot.x = clampf(spot.x, WALL_CLEARANCE, room_width - WALL_CLEARANCE)
 	spot.z = clampf(spot.z, WALL_CLEARANCE, ROOM_SIZE - WALL_CLEARANCE)
 	player.global_position = spot
 
@@ -365,6 +377,7 @@ func _setup_input() -> void:
 	_add_key_action("restart_shift", KEY_R)
 	_add_key_action("start_day", KEY_ENTER)
 	_add_key_action("build_cancel", KEY_X)
+	_add_key_action("debug_mode", KEY_F1)
 	_add_key_action("toggle_camera", KEY_V)
 	_add_key_action("select_next_group", KEY_Q)
 	_add_key_action("select_next_group", KEY_TAB)
@@ -679,6 +692,23 @@ func _build_tavern_panels() -> void:
 	upgrade_panel.name = "UpgradePanel"
 	add_child(upgrade_panel)
 	upgrade_panel.place_requested.connect(_start_buying_table)
+	upgrade_panel.bought.connect(_on_upgrade_bought)
+
+
+func _on_upgrade_bought(upgrade: UpgradeData) -> void:
+	if upgrade.kind == UpgradeData.Kind.EXPANSION:
+		_rebuild_room()
+
+
+## O salão cresceu: troca o cenário por um com a parede da direita mais longe.
+## As mesas, o balcão e a pia ficam onde estão.
+func _rebuild_room() -> void:
+	room_width = GameState.room_width()
+	if tavern_scene != null:
+		remove_child(tavern_scene)
+		tavern_scene.queue_free()
+	tavern_scene = DungeonTavern.new(room_width, ROOM_SIZE, ENTRANCE_Z)
+	add_child(tavern_scene)
 
 
 func _panel_open() -> bool:
@@ -743,10 +773,11 @@ func _hint_parts() -> Array:
 	if _panel_open():
 		return []
 	if not placing.is_empty():
-		return [
-			[GameSettings.key_text("interact"), "deixar a mesa aqui"],
-			[GameSettings.key_text("build_cancel"), "cancelar"],
-		]
+		# Onde a mesa não cabe, o aviso diz o porquê no lugar de "deixar".
+		var place: Array = [GameSettings.key_text("interact"), "deixar a mesa aqui"]
+		if not placing["valid"]:
+			place = ["!", String(placing.get("problem", "A mesa não cabe aí."))]
+		return [place, [GameSettings.key_text("build_cancel"), "cancelar"]]
 	if planning:
 		return [[GameSettings.key_text("start_day"), "abrir o salão"]]
 	return []
@@ -1409,7 +1440,7 @@ func _serve_beer(table: Table) -> void:
 func _spawn_mess(spot: Vector3, kind: FloorMess.Kind) -> void:
 	if messes.size() >= MAX_MESSES:
 		return
-	spot.x = clampf(spot.x, WALL_CLEARANCE + 0.3, ROOM_SIZE - WALL_CLEARANCE - 0.3)
+	spot.x = clampf(spot.x, WALL_CLEARANCE + 0.3, room_width - WALL_CLEARANCE - 0.3)
 	spot.z = clampf(spot.z, WALL_CLEARANCE + 0.3, ROOM_SIZE - WALL_CLEARANCE - 0.3)
 	messes.append(FloorMess.spawn(self, spot, kind))
 
@@ -1812,78 +1843,115 @@ func _begin_placement(rig: Node3D, capacity: int, index: int, upgrade: UpgradeDa
 		_placement_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_placement_marker.material_override = _placement_material
 		add_child(_placement_marker)
-	var half := _table_half_size(capacity)
+	var footprint := _rig_footprint(rig)
+	placing["footprint"] = footprint
 	var marker_mesh := BoxMesh.new()
-	marker_mesh.size = Vector3(half.x * 2.0, 0.02, half.y * 2.0)
+	marker_mesh.size = Vector3(footprint.size.x, 0.02, footprint.size.z)
 	_placement_marker.mesh = marker_mesh
 	_placement_marker.visible = true
 	_update_placement()
 
 
-## A mesa segue um ponto à frente do garçom, de meio em meio metro, e o chão
-## embaixo dela fica verde onde ela cabe e vermelho onde não cabe.
+## A mesa fica logo à frente do garçom, para o lado (dos quatro) para onde ele
+## está virado, andando de PLACE_SNAP em PLACE_SNAP. O chão embaixo dela fica
+## verde onde ela cabe e vermelho onde não cabe.
 func _update_placement() -> void:
-	var facing := Vector3(sin(player.rotation.y), 0.0, cos(player.rotation.y))
-	var ahead := player.global_position + facing * PLACE_DISTANCE
-	var spot := Vector2(snappedf(ahead.x, PLACE_SNAP), snappedf(ahead.z, PLACE_SNAP))
-	var valid := _placement_fits(spot, int(placing["capacity"]), int(placing["index"]))
+	var footprint: AABB = placing["footprint"]
+	var yaw := player.rotation.y
+	var axis := Vector2(sin(yaw), cos(yaw))
+	var reach := PLACE_REACH
+	if absf(axis.x) >= absf(axis.y):
+		axis = Vector2(signf(axis.x), 0.0)
+		reach += footprint.size.x * 0.5
+	else:
+		axis = Vector2(0.0, signf(axis.y))
+		reach += footprint.size.z * 0.5
+	var feet := Vector2(player.global_position.x, player.global_position.z)
+	var ahead := feet + axis * reach
+	var spot := Vector2(snappedf(ahead.x, PLACE_SNAP), snappedf(ahead.y, PLACE_SNAP))
+	var problem := _placement_problem(spot, footprint)
 	placing["spot"] = spot
-	placing["valid"] = valid
+	placing["valid"] = problem == ""
+	placing["problem"] = problem
 	var rig: Node3D = placing["rig"]
 	rig.position = Vector3(spot.x, 0.0, spot.y)
-	_placement_marker.position = Vector3(spot.x, 0.02, spot.y)
-	_placement_material.albedo_color = Color(0.35, 0.85, 0.4, 0.45) if valid else Color(0.95, 0.3, 0.25, 0.45)
+	_placement_marker.position = Vector3(spot.x + footprint.get_center().x, 0.02, spot.y + footprint.get_center().z)
+	_placement_material.albedo_color = Color(0.35, 0.85, 0.4, 0.45) if problem == "" else Color(0.95, 0.3, 0.25, 0.45)
 
 
-## Metade da largura (x) e da profundidade (z) da mesa com as cadeiras.
-func _table_half_size(capacity: int) -> Vector2:
-	return Vector2(1.5, 1.5) if capacity >= 4 else Vector2(0.55, 1.45)
-
-
-## A mesa cabe em `spot` se fica dentro do salão, longe da porta, do balcão,
-## da lousa, do baú e dos móveis, e deixa espaço para passar entre ela e as
-## outras mesas. `ignore` é o índice da mesa que está sendo movida.
-func _placement_fits(spot: Vector2, capacity: int, ignore: int) -> bool:
-	var half := _table_half_size(capacity)
-	if spot.x - half.x < PLACE_MIN or spot.x + half.x > PLACE_MAX_X:
-		return false
-	if spot.y - half.y < PLACE_MIN or spot.y + half.y > PLACE_MAX_Z:
-		return false
-	for index in range(tables.size()):
-		if index == ignore:
+## A caixa (no espaço da mesa, sem a altura) que a mesa ocupa com as cadeiras,
+## tirada das próprias caixas de colisão: é o que o garçom e os outros móveis
+## sentem de verdade.
+func _rig_footprint(rig: Node3D) -> AABB:
+	var inverse := rig.global_transform.affine_inverse()
+	var footprint := AABB()
+	var first := true
+	for node in rig.find_children("*", "CollisionShape3D", true, false):
+		var shape := node as CollisionShape3D
+		var box := shape.shape as BoxShape3D
+		if box == null:
 			continue
-		var other := tables[index]
-		var other_half := _table_half_size(other.capacity)
-		if absf(spot.x - other.position.x) < half.x + other_half.x + PLACE_GAP \
-				and absf(spot.y - other.position.y) < half.y + other_half.y + PLACE_GAP:
-			return false
-	# Lugares que precisam ficar livres: (x, z, raio).
-	var blocked: Array[Vector3] = [
-		Vector3(0.8, ENTRANCE_Z, 1.8),
-		Vector3(UPGRADE_CHEST_SPOT.x, 0.9, 1.4),
-		Vector3(MENU_BOARD_SPOT.x, MENU_BOARD_SPOT.z, 1.2),
-		Vector3(1.0, 1.0, 0.7),
-		Vector3(ROOM_SIZE - 1.0, 1.0, 0.7),
-		Vector3(1.1, ROOM_SIZE - 4.0, 0.8),
-		Vector3(ROOM_SIZE - 1.0, ROOM_SIZE - 4.0, 0.8),
-		Vector3(ROOM_SIZE - 0.8, 7.0, 0.4),
-		Vector3(0.8, 8.0, 0.4),
+		var local := inverse * shape.global_transform * AABB(-box.size * 0.5, box.size)
+		footprint = local if first else footprint.merge(local)
+		first = false
+	if first:
+		return AABB(Vector3(-0.75, 0.0, -0.75), Vector3(1.5, 1.0, 1.5))
+	return footprint
+
+
+## Por que a mesa não cabe em `spot`, ou "" se cabe. Ela não pode atravessar
+## paredes nem móveis, precisa deixar PLACE_GAP de corredor para as outras
+## mesas e móveis (encostar na parede pode) e não pode tapar a porta, o
+## corredor do balcão, o baú nem a lousa.
+func _placement_problem(spot: Vector2, footprint: AABB) -> String:
+	var area := Rect2(spot.x + footprint.position.x, spot.y + footprint.position.z, footprint.size.x, footprint.size.z)
+	if area.position.x < PLACE_MIN or area.end.x > room_width - PLACE_MIN or area.position.y < PLACE_MIN:
+		return "A mesa não passa da parede."
+	if area.end.y > PLACE_MAX_Z:
+		return "Deixe livre o corredor do balcão."
+	var keep_free := [
+		[Rect2(0.0, ENTRANCE_Z - 1.4, 2.6, 2.8), "Não tape a porta da fila."],
+		[Rect2(UPGRADE_CHEST_SPOT.x - 1.2, 0.0, 2.4, 2.6), "Deixe livre a frente do baú."],
+		[Rect2(0.0, MENU_BOARD_SPOT.z - 1.1, 2.3, 2.2), "Deixe livre a frente da lousa."],
 	]
-	for area in blocked:
-		var nearest := Vector2(clampf(area.x, spot.x - half.x, spot.x + half.x), clampf(area.y, spot.y - half.y, spot.y + half.y))
-		if nearest.distance_to(Vector2(area.x, area.y)) < area.z:
-			return false
-	# O garçom não pode ficar preso dentro da mesa.
+	for entry in keep_free:
+		if area.intersects(entry[0]):
+			return entry[1]
 	var feet := Vector2(player.global_position.x, player.global_position.z)
-	if absf(feet.x - spot.x) < half.x + 0.3 and absf(feet.y - spot.y) < half.y + 0.3:
-		return false
-	return true
+	if area.grow(0.35).has_point(feet):
+		return "O garçom ficaria preso na mesa."
+	var center := Vector3(area.get_center().x, 0.6, area.get_center().y)
+	if not _solid_hits(center, Vector3(area.size.x, 1.0, area.size.y), true).is_empty():
+		return "A mesa bate em outra coisa."
+	if not _solid_hits(center, Vector3(area.size.x + PLACE_GAP * 2.0, 1.0, area.size.y + PLACE_GAP * 2.0), false).is_empty():
+		return "Deixe espaço para o garçom passar."
+	return ""
+
+
+## Os corpos sólidos dentro de uma caixa no salão (sem o garçom e sem o chão).
+## Sem `with_walls`, as paredes não contam.
+func _solid_hits(center: Vector3, size: Vector3, with_walls: bool) -> Array[Node]:
+	var box := BoxShape3D.new()
+	box.size = size
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = Transform3D(Basis.IDENTITY, center)
+	query.exclude = [player.get_rid()]
+	var found: Array[Node] = []
+	for hit in get_world_3d().direct_space_state.intersect_shape(query, 16):
+		var body := hit["collider"] as CollisionObject3D
+		if body == null:
+			continue
+		if not with_walls and (body.collision_layer & DungeonTavern.WALL_LAYER) != 0:
+			continue
+		found.append(body)
+	return found
 
 
 func _confirm_placement() -> void:
 	if not placing["valid"]:
 		if hud != null:
-			hud.flash("A mesa não cabe aí.")
+			hud.flash(String(placing.get("problem", "A mesa não cabe aí.")))
 		return
 	var spot: Vector2 = placing["spot"]
 	var rig: Node3D = placing["rig"]

@@ -8,6 +8,8 @@ var _failures := 0
 
 
 func _initialize() -> void:
+	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
+	GameState.save_path = "user://save_teste.json"
 	await process_frame
 	_test_recipe_portions()
 	_test_menu_choice()
@@ -94,12 +96,31 @@ func _test_upgrades() -> void:
 	GameState.load_game()
 	_check(JSON.stringify(GameState.to_dict()) == saved, "melhorias e mesas ficam no save")
 	_check(is_equal_approx(GameState.table_layout[0]["x"], 5.0), "a mesa movida fica no lugar novo")
-	while GameState.table_layout.size() < GameState.MAX_TABLES:
+	while GameState.table_layout.size() < GameState.max_tables():
 		GameState.table_layout.append({"x": 0.0, "z": 0.0, "capacity": 2})
 	_check(GameState.why_not_buy(small) != "", "com o salão cheio não compra mais mesa")
+	# Modo debug: compra sem gastar e sem reputação.
+	GameState.coins = 0
+	GameState.reputation = 0
+	GameState.table_layout = GameState.START_TABLES.duplicate(true)
+	GameState.toggle_debug()
+	_check(GameState.buy_table(big, Vector2(1.0, 1.0)) and GameState.coins == 0, "no modo debug compra sem gastar")
+	GameState.toggle_debug()
+	_check(not GameState.buy_table(big, Vector2(1.0, 1.0)), "sem o modo debug volta a pedir moedas")
 	# Um save da versão 1, com as mesas de lugar fixo.
 	GameState.from_dict({"version": 1, "upgrades": ["mesa_parede_direita", "fogao_a_lenha"]})
 	_check(GameState.table_layout.size() == GameState.START_TABLES.size() + 1 and GameState.owns("fogao_a_lenha"), "save antigo vira o formato novo")
+	# Ampliações: uma depois da outra, alargam o salão e deixam mais mesas.
+	GameState.new_game()
+	GameState.coins = 1000
+	GameState.reputation = 20
+	var wing := Catalog.upgrade("ampliacao_1")
+	var hall := Catalog.upgrade("ampliacao_2")
+	_check(is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH), "o salão começa sem ampliação")
+	_check(not GameState.buy_upgrade(hall), "a segunda ampliação pede a primeira")
+	_check(GameState.buy_upgrade(wing) and is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH + wing.room_extra), "a ampliação alarga o salão")
+	_check(GameState.max_tables() == GameState.MAX_TABLES + wing.extra_tables, "a ampliação deixa mais mesas")
+	_check(GameState.buy_upgrade(hall) and not GameState.buy_upgrade(wing), "cada ampliação se compra uma vez")
 
 
 func _test_tables_in_room() -> void:
@@ -109,17 +130,28 @@ func _test_tables_in_room() -> void:
 	var scene: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	await process_frame
+	await physics_frame
 	_check(scene.planning and not scene.menu_panel.is_open(), "o dia começa sem painel aberto")
 	_check(scene.tables.size() == 6, "o salão começa com 6 mesas")
 	# Comprar uma mesa: ela segue o garçom e só é paga quando ele a deixa.
 	scene.player.global_position = Vector3(8.0, 0.0, 6.0)
-	scene.player.rotation.y = PI * 0.5
+	scene.player.rotation.y = 0.0
 	var coins_before: int = GameState.coins
 	scene._start_buying_table(Catalog.upgrade("mesa_2_lugares"))
-	_check(not scene.placing["valid"], "não cabe em cima das outras mesas")
-	scene.player.global_position = Vector3(12.3, 0.0, 3.5)
+	_check(not scene.placing["valid"], "não cabe em cima das outras mesas: %s" % [scene.placing["spot"]])
+	# Encostada no balcão, não: o corredor do balcão fica livre.
+	scene.player.global_position = Vector3(14.5, 0.0, 9.5)
 	scene._update_placement()
-	_check(scene.placing["valid"], "cabe na ponta direita do salão: %s" % [scene.placing["spot"]])
+	_check(not scene.placing["valid"], "não tapa o corredor do balcão: %s" % [scene.placing["spot"]])
+	# Na porta da fila, não.
+	scene.player.global_position = Vector3(2.5, 0.0, 6.0)
+	scene.player.rotation.y = PI
+	scene._update_placement()
+	_check(not scene.placing["valid"], "não tapa a porta: %s %s" % [scene.placing["spot"], scene.placing["problem"]])
+	scene.player.global_position = Vector3(12.8, 0.0, 3.5)
+	scene.player.rotation.y = PI * 0.5
+	scene._update_placement()
+	_check(scene.placing["valid"], "cabe na ponta direita do salão: %s %s" % [scene.placing["spot"], scene.placing["problem"]])
 	scene._confirm_placement()
 	_check(scene.tables.size() == 7 and scene.placing.is_empty(), "a mesa comprada fica no salão")
 	_check(GameState.coins == coins_before - 60, "a mesa é paga ao ser deixada")
@@ -135,6 +167,31 @@ func _test_tables_in_room() -> void:
 	root.add_child(again)
 	await process_frame
 	_check(again.tables.size() == 7, "a mesa comprada continua no dia seguinte")
+	# Ampliar o salão: a parede da direita vai para longe e cabe mesa lá.
+	await physics_frame
+	again.player.global_position = Vector3(15.0, 0.0, 6.0)
+	again.player.rotation.y = PI * 0.5
+	again._start_buying_table(Catalog.upgrade("mesa_2_lugares"))
+	_check(not again.placing["valid"], "sem ampliação a mesa não passa da parede: %s" % [again.placing["spot"]])
+	again._cancel_placement()
+	var wing := Catalog.upgrade("ampliacao_1")
+	_check(GameState.buy_upgrade(wing), "compra a ampliação")
+	again._on_upgrade_bought(wing)
+	await physics_frame
+	_check(is_equal_approx(again.room_width, GameState.ROOM_DEPTH + wing.room_extra), "o salão fica mais largo")
+	again.player.global_position = Vector3(16.5, 0.0, 6.0)
+	again._start_buying_table(Catalog.upgrade("mesa_2_lugares"))
+	_check(again.placing["valid"], "na parte nova do salão cabe mesa: %s %s" % [again.placing["spot"], again.placing["problem"]])
+	again._cancel_placement()
+	# A imagem do baú monta sem erro para todas as melhorias.
+	for upgrade in Catalog.upgrades():
+		var preview := UpgradePreview.make(upgrade, Vector2i(64, 40))
+		_check(preview.get_child_count() == 1, "imagem de %s" % upgrade.id)
+		preview.free()
+	again.upgrade_panel.open()
+	await process_frame
+	_check(again.upgrade_panel._cards.get_child_count() == Catalog.upgrades().size(), "o baú mostra um cartão por melhoria")
+	again.upgrade_panel.close()
 	again.queue_free()
 	await process_frame
 

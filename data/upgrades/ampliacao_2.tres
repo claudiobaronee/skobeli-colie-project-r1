@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/upgrade_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "ampliacao_2"
+name = "Salão grande"
+description = "Mais 4 metros para a direita e lugar para mais 3 mesas."
+cost = 350
+min_reputation = 10
+kind = 2
+room_extra = 4.0
+extra_tables = 3
+requires = "ampliacao_1"

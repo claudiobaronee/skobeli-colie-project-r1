@@ -30,6 +30,7 @@ const ACTION_LABELS := {
 	"restart_shift": "Próximo dia (no resumo)",
 	"start_day": "Abrir o salão (antes do turno)",
 	"build_cancel": "Cancelar ao posicionar uma mesa",
+	"debug_mode": "Modo debug (dinheiro infinito)",
 }
 
 ## Nomes das teclas em português, quando o do Godot fica estranho.

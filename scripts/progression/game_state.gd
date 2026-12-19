@@ -10,6 +10,9 @@ extends RefCounted
 ## e _migrate() leva saves antigos para o formato novo.
 
 const SAVE_PATH := "user://save_1.json"
+## Onde o jogo salva. Os testes trocam por outro arquivo para não mexer no
+## save de quem joga.
+static var save_path := SAVE_PATH
 const SAVE_VERSION := 2
 ## Quantos pratos cabem no quadro do cardápio de um turno.
 const BOARD_SLOTS := 3
@@ -34,8 +37,11 @@ const START_TABLES: Array[Dictionary] = [
 	{"x": 8.0, "z": 8.8, "capacity": 4},
 	{"x": 12.0, "z": 8.8, "capacity": 4},
 ]
-## Quantas mesas cabem no salão, contando as compradas.
+## Quantas mesas cabem no salão sem ampliação, contando as compradas.
 const MAX_TABLES := 10
+## O salão sem ampliação é um quadrado de ROOM_DEPTH metros; as ampliações
+## o alargam para a direita (veja room_width()).
+const ROOM_DEPTH := 16.0
 
 static var day := 1
 static var coins := START_COINS
@@ -52,6 +58,9 @@ static var upgrades: Array[String] = []
 ## Onde está cada mesa do salão: {"x", "z", "capacity"}. O jogador move as
 ## mesas e posiciona as compradas antes de abrir o salão.
 static var table_layout: Array[Dictionary] = []
+## Modo debug (F1), só para testar: dinheiro infinito e melhorias sem pedir
+## reputação. Não vai para o save e desliga ao fechar o jogo.
+static var debug_mode := false
 
 
 static func _static_init() -> void:
@@ -129,12 +138,34 @@ static func pack_price(ingredient: IngredientData) -> int:
 
 ## Compra um pacote do fornecedor com as moedas do cofre.
 static func buy_pack(ingredient: IngredientData) -> bool:
-	if not ingredient.sold_by_supplier() or coins < pack_price(ingredient):
+	if not ingredient.sold_by_supplier() or not can_afford(pack_price(ingredient)):
 		return false
-	coins -= pack_price(ingredient)
+	_spend(pack_price(ingredient))
 	pantry[ingredient.id] = stock(ingredient.id) + SUPPLIER_PACK
 	save_game()
 	return true
+
+
+# --- Moedas -------------------------------------------------------------------
+
+static func can_afford(amount: int) -> bool:
+	return debug_mode or coins >= amount
+
+
+## Tira do cofre; no modo debug o dinheiro é infinito e nada sai.
+static func _spend(amount: int) -> void:
+	if not debug_mode:
+		coins -= amount
+
+
+static func toggle_debug() -> bool:
+	debug_mode = not debug_mode
+	return debug_mode
+
+
+## O cofre como texto para os painéis.
+static func coins_text() -> String:
+	return "∞ (debug)" if debug_mode else "$%d" % coins
 
 
 # --- Melhorias ----------------------------------------------------------------
@@ -147,11 +178,14 @@ static func owns(upgrade_id: String) -> bool:
 static func why_not_buy(upgrade: UpgradeData) -> String:
 	if upgrade.kind != UpgradeData.Kind.TABLE and owns(upgrade.id):
 		return "Comprada"
-	if upgrade.kind == UpgradeData.Kind.TABLE and table_layout.size() >= MAX_TABLES:
+	if upgrade.kind == UpgradeData.Kind.TABLE and table_layout.size() >= max_tables():
 		return "Salão cheio"
-	if reputation < upgrade.min_reputation:
+	if upgrade.requires != "" and not owns(upgrade.requires):
+		var before := Catalog.upgrade(upgrade.requires)
+		return "Antes: %s" % (before.name if before != null else upgrade.requires)
+	if reputation < upgrade.min_reputation and not debug_mode:
 		return "Precisa de %d estrelas" % upgrade.min_reputation
-	if coins < upgrade.cost:
+	if not can_afford(upgrade.cost):
 		return "Faltam $%d" % (upgrade.cost - coins)
 	return ""
 
@@ -164,7 +198,7 @@ static func can_buy(upgrade: UpgradeData) -> bool:
 static func buy_upgrade(upgrade: UpgradeData) -> bool:
 	if upgrade.kind == UpgradeData.Kind.TABLE or not can_buy(upgrade):
 		return false
-	coins -= upgrade.cost
+	_spend(upgrade.cost)
 	upgrades.append(upgrade.id)
 	save_game()
 	return true
@@ -174,10 +208,27 @@ static func buy_upgrade(upgrade: UpgradeData) -> bool:
 static func buy_table(upgrade: UpgradeData, spot: Vector2) -> bool:
 	if upgrade.kind != UpgradeData.Kind.TABLE or not can_buy(upgrade):
 		return false
-	coins -= upgrade.cost
+	_spend(upgrade.cost)
 	table_layout.append({"x": spot.x, "z": spot.y, "capacity": upgrade.table_capacity})
 	save_game()
 	return true
+
+
+## A largura do salão (x), contando as ampliações compradas. A profundidade
+## (z) não muda: a cozinha e o balcão ficam sempre no fundo.
+static func room_width() -> float:
+	var width := ROOM_DEPTH
+	for upgrade in owned(UpgradeData.Kind.EXPANSION):
+		width += upgrade.room_extra
+	return width
+
+
+## Quantas mesas cabem no salão, contando as ampliações.
+static func max_tables() -> int:
+	var count := MAX_TABLES
+	for upgrade in owned(UpgradeData.Kind.EXPANSION):
+		count += upgrade.extra_tables
+	return count
 
 
 static func move_table(index: int, spot: Vector2) -> void:
@@ -251,7 +302,7 @@ static func from_dict(data: Dictionary) -> void:
 			upgrades.append(upgrade.id)
 	table_layout.clear()
 	for entry in data.get("table_layout", START_TABLES):
-		if entry is Dictionary and table_layout.size() < MAX_TABLES:
+		if entry is Dictionary and table_layout.size() < max_tables():
 			table_layout.append({
 				"x": float(entry.get("x", 0.0)),
 				"z": float(entry.get("z", 0.0)),
@@ -266,14 +317,14 @@ static func from_dict(data: Dictionary) -> void:
 ## Grava num arquivo temporário e só então troca pelo save de verdade, para
 ## que um jogo fechado no meio da gravação não estrague o save.
 static func save_game() -> bool:
-	var temp_path := SAVE_PATH + ".tmp"
+	var temp_path := save_path + ".tmp"
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
 		push_error("Não deu para salvar o jogo: %s" % error_string(FileAccess.get_open_error()))
 		return false
 	file.store_string(JSON.stringify(to_dict(), "\t"))
 	file.close()
-	var error := DirAccess.rename_absolute(temp_path, SAVE_PATH)
+	var error := DirAccess.rename_absolute(temp_path, save_path)
 	if error != OK:
 		push_error("Não deu para salvar o jogo: %s" % error_string(error))
 		return false
@@ -281,12 +332,12 @@ static func save_game() -> bool:
 
 
 static func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(save_path):
 		return false
-	var text := FileAccess.get_file_as_string(SAVE_PATH)
+	var text := FileAccess.get_file_as_string(save_path)
 	var data: Variant = JSON.parse_string(text)
 	if not data is Dictionary:
-		push_warning("Save ilegível em %s; começando um jogo novo." % SAVE_PATH)
+		push_warning("Save ilegível em %s; começando um jogo novo." % save_path)
 		return false
 	from_dict(data)
 	return true

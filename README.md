@@ -20,6 +20,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Q` ou `Tab`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
 - `Enter`: abrir o salão e começar o turno.
 - `X`: desistir de posicionar uma mesa.
+- `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação (não fica salvo).
 - `R`: passar para o próximo dia depois do resumo final.
 
 ## Dias, cardápio, despensa e melhorias
@@ -27,8 +28,8 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
 
 - **Lousa do cardápio**, na parede esquerda: chegue perto e aperte `E`. Escolha até três pratos para o turno (cada um mostra quantas porções a despensa dá) e compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas não se compra: ele e o ensopado que o usa vão vir da masmorra.
-- **Baú de melhorias**, encostado na parede da frente: `E` abre a lista. Mesas de 2 lugares ($60) e de 4 lugares ($110, a partir de 3 estrelas) podem ser compradas várias vezes, até 10 mesas no salão; o **Fogão a lenha** ($120, a partir de 5 estrelas) deixa todos os pratos 25% mais rápidos.
-- **Posicionar e mover mesas**: a mesa comprada aparece à frente do garçom, e o chão embaixo dela fica verde onde ela cabe e vermelho onde não cabe (longe da porta, do balcão, da lousa, do baú e com espaço para passar entre as mesas). `E` deixa a mesa e só então ela é paga; `X` desiste. Antes de abrir o salão, `E` perto de qualquer mesa a levanta para mudar de lugar.
+- **Baú de melhorias**, encostado na parede da frente: `E` abre os cartões, cada um com a imagem do que se compra, o preço e as estrelas que pede. Mesas de 2 lugares ($60) e de 4 lugares ($110, a partir de 3 estrelas) podem ser compradas várias vezes, até 10 mesas no salão; o **Fogão a lenha** ($120, a partir de 5 estrelas) deixa todos os pratos 25% mais rápidos. **Ampliar o salão** ($180, 4 estrelas) e depois **Salão grande** ($350, 10 estrelas) levam a parede da direita 4 metros mais longe cada um, com lugar para mais 3 mesas.
+- **Posicionar e mover mesas**: a mesa comprada aparece à frente do garçom, e o chão embaixo dela fica verde onde ela cabe e vermelho onde não cabe, e o aviso no alto diz o porquê. A mesa (com as cadeiras) não pode atravessar paredes nem móveis, precisa deixar 70 cm para o garçom passar entre ela e as outras mesas e móveis (encostar na parede pode) e não pode tapar a porta, o corredor do balcão, a frente do baú nem a da lousa. Ela fica logo à frente do garçom, para o lado para onde ele está virado. `E` deixa a mesa e só então ela é paga; `X` desiste. Antes de abrir o salão, `E` perto de qualquer mesa a levanta para mudar de lugar.
 - Cada pessoa do grupo come uma porção e gasta os ingredientes dela ao fazer o pedido. A pílula do bloquinho, no topo, mostra quantas porções restam de cada prato; o que esgota sai da escolha, e um grupo que não tem nada que dê para todos vai embora e conta como perdido.
 - No fim do turno o caixa e as gorjetas vão para o cofre, as estrelas viram reputação (a soma das estrelas de todos os turnos) e o jogo salva. `R` passa para o próximo dia.
 

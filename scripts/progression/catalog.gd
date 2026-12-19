@@ -23,6 +23,8 @@ const UPGRADE_PATHS: Array[String] = [
 	"res://data/upgrades/mesa_2_lugares.tres",
 	"res://data/upgrades/mesa_4_lugares.tres",
 	"res://data/upgrades/fogao_a_lenha.tres",
+	"res://data/upgrades/ampliacao_1.tres",
+	"res://data/upgrades/ampliacao_2.tres",
 ]
 
 static var _ingredients: Dictionary = {}

@@ -79,7 +79,7 @@ func _refresh() -> void:
 		var buy := Button.new()
 		if ingredient.sold_by_supplier():
 			buy.text = "+%d por $%d" % [GameState.SUPPLIER_PACK, GameState.pack_price(ingredient)]
-			buy.disabled = GameState.coins < GameState.pack_price(ingredient)
+			buy.disabled = not GameState.can_afford(GameState.pack_price(ingredient))
 			buy.pressed.connect(func() -> void:
 				GameState.buy_pack(ingredient)
 				_refresh_all.call_deferred())

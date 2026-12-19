@@ -498,7 +498,7 @@ func show_summary(stats: Dictionary) -> void:
 
 	if stats.has("vault"):
 		var vault := _make_label(30, UiIcons.INK)
-		vault.text = "Cofre: $%d" % int(stats["vault"])
+		vault.text = "Cofre: %s" % GameState.coins_text()
 		vault.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(vault)
 

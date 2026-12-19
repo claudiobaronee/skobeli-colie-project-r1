@@ -75,7 +75,7 @@ func _refresh() -> void:
 
 
 func _refresh_all() -> void:
-	_status.text = "Dia %d     Cofre: $%d     Reputação: %d estrelas" % [GameState.day, GameState.coins, GameState.reputation]
+	_status.text = "Dia %d     Cofre: %s     Reputação: %d estrelas" % [GameState.day, GameState.coins_text(), GameState.reputation]
 	_refresh()
 
 
