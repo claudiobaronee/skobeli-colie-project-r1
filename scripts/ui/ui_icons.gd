@@ -23,9 +23,9 @@ const KEG := preload("res://assets/ui_icons/keg.svg")
 const MOP := preload("res://assets/ui_icons/mop.svg")
 const HAMMER := preload("res://assets/ui_icons/hammer.svg")
 
-## Cores da interface, iguais às dos ícones.
-const INK := Color("3a2a22")
-const CREAM := Color("fff8e9")
-const PANEL := Color(0.125, 0.157, 0.173, 0.86)
-const ACCENT := Color("ffd166")
-const PROGRESS := Color("5ab4e5")
+## Cores da interface (as da taverna, veja UiTheme): tinta, pergaminho, madeira e latão.
+const INK := Color("3b2516")
+const CREAM := Color("f6e6c4")
+const PANEL := Color(0.2, 0.12, 0.07, 0.94)
+const ACCENT := Color("f4c95d")
+const PROGRESS := Color("e3a83b")

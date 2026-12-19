@@ -74,6 +74,30 @@ func _refresh() -> void:
 	pass
 
 
+## O visual do painel. As subclasses trocam (a lousa é quadro-negro, o baú é
+## madeira com cartas de pergaminho).
+func _panel_style() -> StyleBox:
+	return UiTheme.wood_panel(40)
+
+
+## Cor do texto comum e dos destaques sobre o fundo do painel.
+func _text_color() -> Color:
+	return UiTheme.CREAM
+
+
+func _accent_color() -> Color:
+	return UiTheme.GOLD
+
+
+## Fonte dos títulos e das seções; null usa a de título da taverna.
+func _heading_font() -> Font:
+	return null
+
+
+func _panel_theme() -> Theme:
+	return PauseMenu.make_theme()
+
+
 func _refresh_all() -> void:
 	_status.text = "Dia %d     Cofre: %s     Reputação: %d estrelas" % [GameState.day, GameState.coins_text(), GameState.reputation]
 	_refresh()
@@ -83,7 +107,7 @@ func _build() -> void:
 	_root = Control.new()
 	_root.name = "Panel"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.theme = PauseMenu.make_theme()
+	_root.theme = _panel_theme()
 	add_child(_root)
 
 	var dim := ColorRect.new()
@@ -97,18 +121,24 @@ func _build() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = PANEL_WIDTH
-	panel.add_theme_stylebox_override("panel", PauseMenu.box_style(UiIcons.PANEL, UiIcons.ACCENT, 4, 22, 32))
+	panel.add_theme_stylebox_override("panel", _panel_style())
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 16)
+	column.add_theme_constant_override("separation", 14)
 	panel.add_child(column)
 
-	_title = _label(44, UiIcons.ACCENT)
-	_title.text = _panel_title()
-	column.add_child(_title)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 24)
+	column.add_child(heading)
+	_title = UiTheme.title_label(_panel_title(), 50, _accent_color(), _heading_font(), _heading_font() == null)
+	heading.add_child(_title)
 	_status = _label(FONT_SIZE)
-	column.add_child(_status)
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.add_child(_status)
+	column.add_child(UiTheme.divider(PANEL_WIDTH - 80.0, _accent_color() if _heading_font() != null else UiTheme.BRASS))
 
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 12)
@@ -118,7 +148,7 @@ func _build() -> void:
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 24)
 	column.add_child(footer)
-	_hint = _label(FONT_SIZE, UiIcons.ACCENT)
+	_hint = _label(FONT_SIZE, _accent_color())
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(_hint)
 	var close_button := Button.new()
@@ -127,17 +157,16 @@ func _build() -> void:
 	footer.add_child(close_button)
 
 
-func _label(font_size: int, color: Color = UiIcons.CREAM) -> Label:
+## Sem cor (alfa 0), usa a cor de texto do painel.
+func _label(font_size: int, color: Color = Color(0, 0, 0, 0)) -> Label:
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_color", color if color.a > 0.0 else _text_color())
 	return label
 
 
 func _section(text: String) -> Label:
-	var title := _label(32, UiIcons.ACCENT)
-	title.text = text
-	return title
+	return UiTheme.title_label(text, 34, _accent_color(), _heading_font(), _heading_font() == null)
 
 
 func _grid() -> GridContainer:

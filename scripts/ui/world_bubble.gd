@@ -119,7 +119,7 @@ func _draw() -> void:
 	style.bg_color = fill
 	style.border_color = border
 	style.set_border_width_all(int(BORDER + (2.0 if highlighted else 0.0)))
-	style.set_corner_radius_all(18)
+	style.set_corner_radius_all(8)
 	draw_style_box(style, body)
 	var tail_top := body.size.y - 1.0
 	var center_x := size.x * 0.5
@@ -140,7 +140,7 @@ func _draw() -> void:
 		if progress >= 0.0:
 			var ring_center := icon_rect.get_center()
 			var radius := ICON_SIZE * 0.5 + RING_WIDTH * 0.5
-			draw_arc(ring_center, radius, 0.0, TAU, 48, Color("d6dde3"), RING_WIDTH, true)
+			draw_arc(ring_center, radius, 0.0, TAU, 48, Color("d9c6a0"), RING_WIDTH, true)
 			if progress > 0.0:
 				draw_arc(ring_center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress, 0.0, 1.0), 48, UiIcons.PROGRESS, RING_WIDTH, true)
 			# O ícone encolhe um pouco para caber dentro do anel.

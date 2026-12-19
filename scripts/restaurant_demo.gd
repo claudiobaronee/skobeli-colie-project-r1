@@ -16,6 +16,8 @@ const WAITER_SCALE := 0.55
 ## Aumenta a comida além da proporção real para o jogador enxergá-la de
 ## longe. Vale para o balcão, a mão do atendente e a mesa.
 const FOOD_DISPLAY_SCALE := 2.5
+## Primeira pessoa: o que está na mão aparece a esta escala no canto da tela.
+const FP_ITEM_SCALE := 0.17
 ## O prato cresce menos que a comida para não tomar a mesa inteira.
 const PLATE_DISPLAY_SCALE := 2.0
 ## Size of a table's dirty dishes (plate and leftovers) in the waiter's hand.
@@ -194,6 +196,8 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
 func _ready() -> void:
+	# Fontes, madeira e pergaminho em toda a interface (antes de montar o HUD).
+	UiTheme.install()
 	_setup_input()
 	# Only the waiter is drawn between physics steps (see _build_player); the
 	# rest of the scene moves in _process and must not be interpolated.
@@ -658,6 +662,7 @@ func _build_camera() -> void:
 	follow_camera = FollowCamera.new(player)
 	follow_camera.name = "FollowCamera"
 	add_child(follow_camera)
+	follow_camera.view_changed.connect(_on_view_changed)
 
 
 func _build_hud() -> void:
@@ -1590,20 +1595,48 @@ func _move_counter_food_to_hand(hand: int, order: Order) -> void:
 ## Moves a model into one of the waiter's hands, shrinking it to scale.
 func _put_in_hand(hand: int, item: Node3D, item_scale: float) -> void:
 	hands[hand]["food"] = item
+	hands[hand]["item_scale"] = item_scale
+	var place := _hand_place(hand, item_scale)
+	item.reparent(place["parent"], true)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(item, "position", place["position"], 0.35)
+	tween.tween_property(item, "rotation", place["rotation"], 0.35)
+	tween.tween_property(item, "scale", Vector3.ONE * float(place["scale"]), 0.35)
+
+
+## Onde fica o que a mão segura: no osso da mão em terceira pessoa ou no canto
+## da tela em primeira pessoa (FollowCamera.hand_anchor), com a escala certa
+## para cada pai. Devolve {"parent", "position", "rotation", "scale"}.
+func _hand_place(hand: int, item_scale: float) -> Dictionary:
+	if follow_camera != null and follow_camera.first_person and follow_camera.hand_anchor(hand) != null:
+		# Perto da câmera tudo parece maior: encolhe e inclina para mostrar o topo.
+		return {
+			"parent": follow_camera.hand_anchor(hand),
+			"position": Vector3.ZERO,
+			"rotation": Vector3(deg_to_rad(18.0), 0.0, 0.0),
+			"scale": item_scale * FP_ITEM_SCALE,
+		}
 	var attachment: BoneAttachment3D = hands[hand]["attachment"]
-	var target_parent: Node3D = attachment if attachment != null else player
-	item.reparent(target_parent, true)
+	if attachment != null:
+		# The hand bone sits inside the scaled waiter, so undo that scale.
+		return {"parent": attachment, "position": Vector3(0.0, 0.1, 0.0), "rotation": Vector3.ZERO, "scale": item_scale / WAITER_SCALE}
 	# Without a hand bone, the item floats in front of the waiter, right or left.
 	var side := -0.25 if hand == 0 else 0.25
-	var hand_position := Vector3(0.0, 0.1, 0.0) if attachment != null else Vector3(side, 1.0, 0.28)
-	# The hand bone sits inside the scaled waiter, so undo that scale.
-	var hand_scale := item_scale
-	if attachment != null:
-		hand_scale /= WAITER_SCALE
-	var tween := create_tween().set_parallel(true)
-	tween.tween_property(item, "position", hand_position, 0.35)
-	tween.tween_property(item, "rotation", Vector3.ZERO, 0.35)
-	tween.tween_property(item, "scale", Vector3.ONE * hand_scale, 0.35)
+	return {"parent": player, "position": Vector3(side, 1.0, 0.28), "rotation": Vector3.ZERO, "scale": item_scale}
+
+
+## Trocou a câmera: o que está nas mãos vai para o osso da mão ou para o
+## canto da tela.
+func _on_view_changed(_first_person: bool) -> void:
+	for hand in range(hands.size()):
+		var item: Node3D = hands[hand].get("food")
+		if item == null or not is_instance_valid(item):
+			continue
+		var place := _hand_place(hand, float(hands[hand].get("item_scale", 1.0)))
+		item.reparent(place["parent"], false)
+		item.position = place["position"]
+		item.rotation = place["rotation"]
+		item.scale = Vector3.ONE * float(place["scale"])
 
 
 func _spawn_waiting_group() -> void:

@@ -7,5 +7,9 @@
 - Customer animations: KayKit Character Animations by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Character_Animations_1.1_License.txt`.
 - Interface icons (`assets/ui_icons/`): drawn for this project as SVG. CC0 1.0, like the rest of the repository.
 - Waiter character: the Knight from KayKit Adventurers by Kay Lousberg, shown without helmet and cape. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Adventurers_2.0_FREE_License.txt`.
+- Fonts (`assets/fonts/`), from the google/fonts repository (github.com/google/fonts), SIL Open Font License 1.1, not CC0:
+  - IM FELL English SC by Igino Marini (titles). License copy: `assets/fonts/OFL-IMFellEnglishSC.txt`.
+  - EB Garamond by The EB Garamond Project Authors (body text). License copy: `assets/fonts/OFL-EBGaramond.txt`.
+  - Caveat by The Caveat Project Authors (the chalkboard menu). License copy: `assets/fonts/OFL-Caveat.txt`.
 
-Every asset in this repository is CC0, so all of them can be committed and redistributed.
+Every asset in this repository is CC0, except the fonts, which are OFL 1.1. OFL fonts can be bundled and redistributed with the game, as long as each keeps its license file and is not sold on its own.

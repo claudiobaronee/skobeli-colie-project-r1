@@ -12,7 +12,7 @@ signal bought(upgrade: UpgradeData)
 
 const COLUMNS := 3
 const CARD_WIDTH := 356.0
-const PREVIEW_SIZE := Vector2i(332, 132)
+const PREVIEW_SIZE := Vector2i(300, 120)
 
 var _cards: GridContainer
 
@@ -27,7 +27,7 @@ func _build_content() -> void:
 	_cards.add_theme_constant_override("h_separation", 18)
 	_cards.add_theme_constant_override("v_separation", 18)
 	_content.add_child(_cards)
-	var note := _label(20, Color(UiIcons.CREAM, 0.7))
+	var note := _label(20, Color(_text_color(), 0.75))
 	note.text = "Mesa comprada: ande até o lugar e aperte E para deixá-la. Para mover uma mesa, aperte E perto dela."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = PANEL_WIDTH - 64.0
@@ -46,8 +46,10 @@ func _make_card(upgrade: UpgradeData) -> Control:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size.x = CARD_WIDTH
-	var border := UiIcons.ACCENT if reason == "" else Color(UiIcons.CREAM, 0.25)
-	card.add_theme_stylebox_override("panel", PauseMenu.box_style(Color(0.08, 0.1, 0.12, 0.9), border, 2, 14, 12))
+	# Cada melhoria é uma carta de pergaminho; a que não dá para comprar fica apagada.
+	card.add_theme_stylebox_override("panel", UiTheme.parchment(24))
+	if reason != "" and not owned:
+		card.modulate = Color(0.82, 0.78, 0.74)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
 	card.add_child(column)
@@ -57,8 +59,7 @@ func _make_card(upgrade: UpgradeData) -> Control:
 		preview.modulate = Color(1, 1, 1, 0.55)
 	column.add_child(preview)
 
-	var title := _label(26, UiIcons.ACCENT)
-	title.text = upgrade.name
+	var title := UiTheme.title_label(upgrade.name, 28, UiTheme.INK)
 	column.add_child(title)
 
 	var tags := HBoxContainer.new()
@@ -73,7 +74,7 @@ func _make_card(upgrade: UpgradeData) -> Control:
 		UpgradeData.Kind.EXPANSION:
 			tags.add_child(_tag(UiIcons.HAMMER, "+%d m" % int(upgrade.room_extra), true))
 
-	var about := _label(18, Color(UiIcons.CREAM, 0.8))
+	var about := _label(18, Color(UiTheme.INK, 0.85))
 	about.text = upgrade.description
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(CARD_WIDTH - 24.0, 0.0)
@@ -110,7 +111,7 @@ func _tag(icon: Texture2D, text: String, ok: bool) -> Control:
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = Vector2(26, 26)
 	row.add_child(image)
-	var label := _label(22, UiIcons.CREAM if ok else Color("ff7b6b"))
+	var label := _label(22, UiTheme.INK if ok else Color("a3261b"))
 	label.text = text
 	row.add_child(label)
 	return row

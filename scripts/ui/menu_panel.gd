@@ -12,6 +12,36 @@ func _panel_title() -> String:
 	return "Lousa do cardápio"
 
 
+## Um quadro-negro de verdade: ardósia, moldura de madeira e tudo a giz.
+func _panel_style() -> StyleBox:
+	return UiTheme.chalkboard(52)
+
+
+func _text_color() -> Color:
+	return UiTheme.CHALK
+
+
+func _accent_color() -> Color:
+	return Color("f6e7a1")
+
+
+func _heading_font() -> Font:
+	return UiTheme.chalk_font()
+
+
+func _panel_theme() -> Theme:
+	var theme := PauseMenu.make_theme()
+	theme.default_font = UiTheme.chalk_font()
+	for type in ["Label", "CheckBox"]:
+		theme.set_color("font_color", type, UiTheme.CHALK)
+		theme.set_constant("outline_size", type, 0)
+	theme.set_color("font_disabled_color", "CheckBox", Color(UiTheme.CHALK, 0.4))
+	theme.set_color("font_hover_color", "CheckBox", _accent_color())
+	theme.set_color("font_pressed_color", "CheckBox", _accent_color())
+	theme.set_color("font_hover_pressed_color", "CheckBox", _accent_color())
+	return theme
+
+
 func _build_content() -> void:
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 48)
@@ -34,7 +64,7 @@ func _build_content() -> void:
 	_pantry_list = _grid()
 	pantry_column.add_child(_pantry_list)
 
-	var note := _label(22, Color(UiIcons.CREAM, 0.75))
+	var note := _label(24, Color(_text_color(), 0.75))
 	note.text = "Cada pessoa do grupo come uma porção. Um prato que esgota sai do cardápio no meio do turno, e quem não tem o que pedir vai embora."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = PANEL_WIDTH - 64.0
