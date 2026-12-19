@@ -4,11 +4,10 @@
 
 [resource]
 script = ExtResource("1_script")
-id = "mesa_canto_direito"
-name = "Mesa do canto"
-description = "Mais uma mesa de 2 lugares, no fundo do salão."
-cost = 90
+id = "mesa_4_lugares"
+name = "Mesa de 4 lugares"
+description = "Uma mesa com toalha para grupos grandes."
+cost = 110
 min_reputation = 3
 kind = 0
-table_spot = Vector2(14.6, 9.8)
-table_capacity = 2
+table_capacity = 4

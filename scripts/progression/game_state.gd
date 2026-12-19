@@ -10,7 +10,7 @@ extends RefCounted
 ## e _migrate() leva saves antigos para o formato novo.
 
 const SAVE_PATH := "user://save_1.json"
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 ## Quantos pratos cabem no quadro do cardápio de um turno.
 const BOARD_SLOTS := 3
 ## O fornecedor vende em pacotes.
@@ -24,6 +24,18 @@ const START_PANTRY := {
 	"especiarias": 3,
 }
 const START_RECIPES: Array[String] = ["hamburguer", "prato_executivo", "jantar_especial"]
+## As mesas do salão no primeiro dia: (x, z) e lugares. A fileira da frente
+## tem mesas de dois lugares e a do fundo, de quatro.
+const START_TABLES: Array[Dictionary] = [
+	{"x": 4.0, "z": 3.3, "capacity": 2},
+	{"x": 8.0, "z": 3.3, "capacity": 2},
+	{"x": 12.0, "z": 3.3, "capacity": 2},
+	{"x": 4.0, "z": 8.8, "capacity": 4},
+	{"x": 8.0, "z": 8.8, "capacity": 4},
+	{"x": 12.0, "z": 8.8, "capacity": 4},
+]
+## Quantas mesas cabem no salão, contando as compradas.
+const MAX_TABLES := 10
 
 static var day := 1
 static var coins := START_COINS
@@ -34,8 +46,12 @@ static var pantry: Dictionary = {}
 static var known_recipes: Array[String] = []
 ## As receitas escolhidas para o próximo turno, na ordem do quadro.
 static var menu_board: Array[String] = []
-## As melhorias compradas, na ordem da compra.
+## As melhorias únicas compradas (como o fogão), na ordem da compra. As mesas
+## compradas entram em table_layout.
 static var upgrades: Array[String] = []
+## Onde está cada mesa do salão: {"x", "z", "capacity"}. O jogador move as
+## mesas e posiciona as compradas antes de abrir o salão.
+static var table_layout: Array[Dictionary] = []
 
 
 static func _static_init() -> void:
@@ -52,6 +68,7 @@ static func new_game() -> void:
 	menu_board = START_RECIPES.duplicate()
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
 	upgrades.clear()
+	table_layout = START_TABLES.duplicate(true)
 	save_game()
 
 
@@ -126,17 +143,49 @@ static func owns(upgrade_id: String) -> bool:
 	return upgrades.has(upgrade_id)
 
 
+## Por que a melhoria não pode ser comprada agora, ou "" se pode.
+static func why_not_buy(upgrade: UpgradeData) -> String:
+	if upgrade.kind != UpgradeData.Kind.TABLE and owns(upgrade.id):
+		return "Comprada"
+	if upgrade.kind == UpgradeData.Kind.TABLE and table_layout.size() >= MAX_TABLES:
+		return "Salão cheio"
+	if reputation < upgrade.min_reputation:
+		return "Precisa de %d estrelas" % upgrade.min_reputation
+	if coins < upgrade.cost:
+		return "Faltam $%d" % (upgrade.cost - coins)
+	return ""
+
+
 static func can_buy(upgrade: UpgradeData) -> bool:
-	return not owns(upgrade.id) and reputation >= upgrade.min_reputation and coins >= upgrade.cost
+	return why_not_buy(upgrade) == ""
 
 
+## Compra uma melhoria única (as mesas usam buy_table).
 static func buy_upgrade(upgrade: UpgradeData) -> bool:
-	if not can_buy(upgrade):
+	if upgrade.kind == UpgradeData.Kind.TABLE or not can_buy(upgrade):
 		return false
 	coins -= upgrade.cost
 	upgrades.append(upgrade.id)
 	save_game()
 	return true
+
+
+## Compra uma mesa e a põe no salão em `spot` (x, z).
+static func buy_table(upgrade: UpgradeData, spot: Vector2) -> bool:
+	if upgrade.kind != UpgradeData.Kind.TABLE or not can_buy(upgrade):
+		return false
+	coins -= upgrade.cost
+	table_layout.append({"x": spot.x, "z": spot.y, "capacity": upgrade.table_capacity})
+	save_game()
+	return true
+
+
+static func move_table(index: int, spot: Vector2) -> void:
+	if index < 0 or index >= table_layout.size():
+		return
+	table_layout[index]["x"] = spot.x
+	table_layout[index]["z"] = spot.y
+	save_game()
 
 
 ## As melhorias compradas de um tipo, na ordem da compra.
@@ -178,6 +227,7 @@ static func to_dict() -> Dictionary:
 		"known_recipes": known_recipes,
 		"menu_board": menu_board,
 		"upgrades": upgrades,
+		"table_layout": table_layout,
 	}
 
 
@@ -196,8 +246,17 @@ static func from_dict(data: Dictionary) -> void:
 			known_recipes.append(String(recipe_id))
 	upgrades.clear()
 	for upgrade_id in data.get("upgrades", []):
-		if Catalog.upgrade(String(upgrade_id)) != null and not upgrades.has(String(upgrade_id)):
-			upgrades.append(String(upgrade_id))
+		var upgrade := Catalog.upgrade(String(upgrade_id))
+		if upgrade != null and upgrade.kind != UpgradeData.Kind.TABLE and not upgrades.has(upgrade.id):
+			upgrades.append(upgrade.id)
+	table_layout.clear()
+	for entry in data.get("table_layout", START_TABLES):
+		if entry is Dictionary and table_layout.size() < MAX_TABLES:
+			table_layout.append({
+				"x": float(entry.get("x", 0.0)),
+				"z": float(entry.get("z", 0.0)),
+				"capacity": int(entry.get("capacity", 2)),
+			})
 	menu_board.clear()
 	for recipe_id in data.get("menu_board", []):
 		if knows(String(recipe_id)) and menu_board.size() < BOARD_SLOTS:
@@ -233,9 +292,17 @@ static func load_game() -> bool:
 	return true
 
 
-## Leva um save de uma versão antiga para a atual. Ainda só existe a 1.
+## Leva um save de uma versão antiga para a atual.
 static func _migrate(data: Dictionary) -> Dictionary:
 	var version := int(data.get("version", 1))
 	if version > SAVE_VERSION:
 		push_warning("Save de uma versão mais nova do jogo (%d)." % version)
+	if version < 2:
+		# Na versão 1 as mesas compradas eram melhorias com lugar fixo.
+		var layout: Array = START_TABLES.duplicate(true)
+		var fixed_spots := {"mesa_parede_direita": Vector2(14.6, 3.3), "mesa_canto_direito": Vector2(14.6, 9.8)}
+		for upgrade_id in data.get("upgrades", []):
+			if fixed_spots.has(upgrade_id):
+				layout.append({"x": fixed_spots[upgrade_id].x, "z": fixed_spots[upgrade_id].y, "capacity": 2})
+		data["table_layout"] = layout
 	return data

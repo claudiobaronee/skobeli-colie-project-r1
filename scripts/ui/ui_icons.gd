@@ -21,6 +21,7 @@ const DASH := preload("res://assets/ui_icons/dash.svg")
 const BEER := preload("res://assets/ui_icons/beer.svg")
 const KEG := preload("res://assets/ui_icons/keg.svg")
 const MOP := preload("res://assets/ui_icons/mop.svg")
+const HAMMER := preload("res://assets/ui_icons/hammer.svg")
 
 ## Cores da interface, iguais às dos ícones.
 const INK := Color("3a2a22")

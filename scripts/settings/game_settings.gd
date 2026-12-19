@@ -28,6 +28,8 @@ const ACTION_LABELS := {
 	"camera_right": "Girar câmera para a direita",
 	"toggle_camera": "Alternar 1ª / 3ª pessoa",
 	"restart_shift": "Próximo dia (no resumo)",
+	"start_day": "Abrir o salão (antes do turno)",
+	"build_cancel": "Cancelar ao posicionar uma mesa",
 }
 
 ## Nomes das teclas em português, quando o do Godot fica estranho.

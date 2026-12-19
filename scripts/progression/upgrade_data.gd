@@ -1,7 +1,8 @@
 class_name UpgradeData
 extends Resource
-## Uma melhoria que o cofre compra no quadro do dia. Cada uma pede moedas e
-## uma reputação mínima e fica para sempre.
+## Uma melhoria que o cofre compra no baú de melhorias. Cada uma pede moedas
+## e uma reputação mínima. As mesas podem ser compradas várias vezes e o
+## jogador escolhe onde ficam; as da cozinha são compradas uma vez só.
 
 enum Kind { TABLE, KITCHEN }
 
@@ -13,8 +14,6 @@ enum Kind { TABLE, KITCHEN }
 @export var min_reputation := 0
 @export var kind := Kind.TABLE
 @export_group("Mesa")
-## Onde a mesa nova fica no salão (x, z).
-@export var table_spot := Vector2.ZERO
 @export var table_capacity := 2
 @export_group("Cozinha")
 ## Multiplica o tempo de preparo de todos os pratos (0,75 = 25% mais rápido).

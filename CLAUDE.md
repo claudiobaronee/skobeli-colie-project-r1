@@ -13,11 +13,12 @@ descreve as regras, os controles e o cardápio.
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação, despensa, receitas conhecidas, quadro do cardápio e melhorias, e salva em
+  reputação, despensa, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
   `user://save_1.json`; `RecipeData`, `IngredientData` e `UpgradeData` são os Resources de `data/`, que o
   `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
-  (`UiIcons`) o menu do Esc (`PauseMenu`) e o quadro do dia antes do turno (`DayBoard`).
+  (`UiIcons`) o menu do Esc (`PauseMenu`) e os painéis da taverna antes do turno (`TavernPanel`, com a
+  lousa do cardápio `MenuPanel` e o baú de melhorias `UpgradePanel`).
 - `scripts/settings/`: `GameSettings`, as teclas e a câmera que o jogador escolhe no menu,
   salvas em `user://configuracoes.cfg`. Ação nova no InputMap aparece sozinha no menu;
   dê um nome a ela em `GameSettings.ACTION_LABELS`.

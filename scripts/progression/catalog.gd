@@ -20,8 +20,8 @@ const RECIPE_PATHS: Array[String] = [
 ]
 
 const UPGRADE_PATHS: Array[String] = [
-	"res://data/upgrades/mesa_parede_direita.tres",
-	"res://data/upgrades/mesa_canto_direito.tres",
+	"res://data/upgrades/mesa_2_lugares.tres",
+	"res://data/upgrades/mesa_4_lugares.tres",
 	"res://data/upgrades/fogao_a_lenha.tres",
 ]
 

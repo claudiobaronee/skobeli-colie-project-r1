@@ -18,18 +18,19 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Shift` (segurando): correr.
 - `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.
 - `Q` ou `Tab`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
-- `R`: ir para o quadro do próximo dia depois do resumo final.
+- `Enter`: abrir o salão e começar o turno.
+- `X`: desistir de posicionar uma mesa.
+- `R`: passar para o próximo dia depois do resumo final.
 
-## Dias, cardápio e despensa
+## Dias, cardápio, despensa e melhorias
 
-O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Antes de cada turno abre o **quadro do dia**: o cofre, a reputação (a soma das estrelas de todos os turnos), as receitas conhecidas e a despensa.
+O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
 
-- Escolha até três pratos para o cardápio do turno. Cada um mostra quantas porções a despensa dá.
-- Compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas não se compra: ele e o ensopado que o usa vão vir da masmorra.
-- Compre melhorias com o cofre. Cada uma pede uma reputação mínima e fica para sempre: **Mesa junto à parede** ($60, 2 lugares, na frente), **Mesa do canto** ($90 e 3 estrelas, 2 lugares, no fundo) e **Fogão a lenha** ($120 e 5 estrelas, todos os pratos 25% mais rápidos). A mesa comprada aparece no salão na hora.
-- **Abrir o salão** começa o relógio. Até lá o garçom pode andar e encher canecas, mas ninguém chega.
+- **Lousa do cardápio**, na parede esquerda: chegue perto e aperte `E`. Escolha até três pratos para o turno (cada um mostra quantas porções a despensa dá) e compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas não se compra: ele e o ensopado que o usa vão vir da masmorra.
+- **Baú de melhorias**, encostado na parede da frente: `E` abre a lista. Mesas de 2 lugares ($60) e de 4 lugares ($110, a partir de 3 estrelas) podem ser compradas várias vezes, até 10 mesas no salão; o **Fogão a lenha** ($120, a partir de 5 estrelas) deixa todos os pratos 25% mais rápidos.
+- **Posicionar e mover mesas**: a mesa comprada aparece à frente do garçom, e o chão embaixo dela fica verde onde ela cabe e vermelho onde não cabe (longe da porta, do balcão, da lousa, do baú e com espaço para passar entre as mesas). `E` deixa a mesa e só então ela é paga; `X` desiste. Antes de abrir o salão, `E` perto de qualquer mesa a levanta para mudar de lugar.
 - Cada pessoa do grupo come uma porção e gasta os ingredientes dela ao fazer o pedido. A pílula do bloquinho, no topo, mostra quantas porções restam de cada prato; o que esgota sai da escolha, e um grupo que não tem nada que dê para todos vai embora e conta como perdido.
-- No fim do turno o caixa e as gorjetas vão para o cofre, as estrelas viram reputação e o jogo salva.
+- No fim do turno o caixa e as gorjetas vão para o cofre, as estrelas viram reputação (a soma das estrelas de todos os turnos) e o jogo salva. `R` passa para o próximo dia.
 
 As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, editáveis no inspetor do Godot; `scripts/progression/catalog.gd` lista quais entram no jogo.
 
@@ -62,7 +63,7 @@ No fornecedor: pão $1, carne $3, legumes $2 e especiarias $4 a unidade.
 
 | Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
 
-A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir do quadro do dia.
+A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
 
 ### Paciência e gorjeta
 

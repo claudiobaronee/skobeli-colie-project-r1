@@ -9,9 +9,6 @@ const ROOM_SIZE := 16.0
 const SHIFT_DURATION := 120.0
 const INTERACTION_RANGE := 2.0
 const MAX_QUEUE_SIZE := 3
-## Lugares de cada mesa, na ordem de _build_tables: a fileira da frente tem
-## mesas de dois lugares e a do fundo, de quatro.
-const TABLE_CAPACITIES: Array[int] = [2, 2, 2, 4, 4, 4]
 ## Chance de cada tamanho de grupo (1 a 4 pessoas) chegar.
 const PARTY_SIZE_WEIGHTS: Array[float] = [0.3, 0.4, 0.15, 0.15]
 const WAITER_CHARACTER := CUSTOMER_CHARACTER_DIR + "Knight.glb"
@@ -52,6 +49,20 @@ var tables: Array[Table] = []
 ## The entrance is on the side wall near the front; the queue waits outside it,
 ## in the dungeon hall.
 const ENTRANCE_Z := 3.0
+## A lousa do cardápio fica na parede esquerda; o garçom a lê parado aqui.
+const MENU_BOARD_SPOT := Vector3(1.0, 0.0, 9.6)
+## O baú de melhorias, encostado na parede da frente; o garçom o abre daqui.
+const UPGRADE_CHEST_SPOT := Vector3(6.0, 0.0, 1.6)
+## Posicionar mesas: a que distância à frente do garçom a mesa fica, de quanto
+## em quanto ela anda e quanto espaço sobra entre mesas para passar.
+const PLACE_DISTANCE := 2.2
+const PLACE_SNAP := 0.5
+const PLACE_GAP := 0.7
+## Até onde as mesas vão no salão (x e z); depois de PLACE_MAX_Z fica o
+## corredor do balcão.
+const PLACE_MIN := 0.5
+const PLACE_MAX_X := 15.5
+const PLACE_MAX_Z := 12.0
 ## Height of the pickup counter's top.
 const COUNTER_TOP := 0.85
 ## Mesas e cadeiras do KayKit Dungeon são grandes para personagens deste
@@ -136,7 +147,17 @@ var shift_finished := false
 ## Antes de abrir o salão o jogador monta o cardápio no quadro do dia; o
 ## relógio só começa quando ele abre.
 var planning := true
-var day_board: DayBoard
+var menu_panel: MenuPanel
+var upgrade_panel: UpgradePanel
+## Para cada mesa (mesmo índice de `tables`), o nó com o tampo, a vela e as
+## cadeiras: mover a mesa é mover esse nó.
+var table_rigs: Array[Node3D] = []
+## A mesa que o garçom está posicionando, ou vazio:
+## {"rig": Node3D, "capacity": int, "index": int (-1 = mesa comprada),
+##  "upgrade": UpgradeData ou null, "origin": Vector2, "valid": bool, "spot": Vector2}.
+var placing: Dictionary = {}
+var _placement_marker: MeshInstance3D
+var _placement_material: StandardMaterial3D
 ## After the shift time runs out the restaurant closes: no new groups, the queue
 ## goes home, and the waiter finishes the tables that are already seated.
 var closing := false
@@ -180,7 +201,7 @@ func _ready() -> void:
 	_build_camera()
 	_build_hud()
 	_build_pause_menu()
-	_build_day_board()
+	_build_tavern_panels()
 	_update_hud()
 
 
@@ -234,7 +255,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key_event := event as InputEventKey
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
-	if key_event.is_action_pressed("interact"):
+	if _panel_open():
+		return
+	if not placing.is_empty():
+		if key_event.is_action_pressed("interact"):
+			_confirm_placement()
+		elif key_event.is_action_pressed("build_cancel"):
+			_cancel_placement()
+		return
+	if key_event.is_action_pressed("start_day") and planning:
+		_try_open_restaurant()
+	elif key_event.is_action_pressed("interact"):
 		_perform_interaction()
 	elif key_event.is_action_pressed("dash"):
 		_start_dash()
@@ -244,7 +275,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
 		_restart_shift()
-		_open_day_board()
 	else:
 		for slot in range(1, MAX_QUEUE_SIZE + 1):
 			if key_event.is_action_pressed("select_group_%d" % slot) and not shift_finished:
@@ -260,6 +290,8 @@ func _physics_process(delta: float) -> void:
 	# the arrow keys turn the camera), and the waiter turns smoothly to face
 	# where he is walking.
 	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	if _panel_open():
+		input = Vector2.ZERO
 	var direction := Vector3.ZERO
 	if follow_camera != null:
 		direction = follow_camera.ground_right() * input.x + follow_camera.ground_forward() * input.y
@@ -309,6 +341,8 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = 0.0
 	player.move_and_slide()
 	_keep_player_in_room()
+	if not placing.is_empty():
+		_update_placement()
 
 
 ## The walls stop the waiter, but the door has no wall: this keeps him inside
@@ -329,6 +363,8 @@ func _setup_input() -> void:
 	_add_key_action("run", KEY_SHIFT)
 	_add_key_action("dash", KEY_SPACE)
 	_add_key_action("restart_shift", KEY_R)
+	_add_key_action("start_day", KEY_ENTER)
+	_add_key_action("build_cancel", KEY_X)
 	_add_key_action("toggle_camera", KEY_V)
 	_add_key_action("select_next_group", KEY_Q)
 	_add_key_action("select_next_group", KEY_TAB)
@@ -348,52 +384,53 @@ func _add_key_action(action_name: String, key: Key) -> void:
 
 
 func _build_tables() -> void:
-	var table_spots: Array[Vector2] = [
-		Vector2(4.0, 3.3),
-		Vector2(8.0, 3.3),
-		Vector2(12.0, 3.3),
-		Vector2(4.0, 8.8),
-		Vector2(8.0, 8.8),
-		Vector2(12.0, 8.8),
-	]
-
-	for index in range(table_spots.size()):
-		_add_table(table_spots[index], TABLE_CAPACITIES[index])
-	# As mesas compradas no quadro do dia.
-	for upgrade in GameState.owned(UpgradeData.Kind.TABLE):
-		_add_table(upgrade.table_spot, upgrade.table_capacity)
+	for entry in GameState.table_layout:
+		_add_table(Vector2(entry["x"], entry["z"]), int(entry["capacity"]))
+	_build_menu_board()
+	_build_upgrade_chest()
 
 
-## Uma mesa com as cadeiras dela. As da montagem do salão e as compradas
-## no quadro do dia passam por aqui.
-func _add_table(spot: Vector2, capacity: int) -> void:
+## Uma mesa com as cadeiras dela, todas dentro de um nó na posição da mesa.
+## As da montagem do salão e as compradas no baú passam por aqui.
+func _add_table(spot: Vector2, capacity: int) -> Table:
 	var index := tables.size()
-	# Mesa quadrada de madeira com toalha (quatro lugares) ou mesinha
-	# simples (dois lugares), do KayKit Dungeon Remastered.
-	var table_model: StaticBody3D
-	if capacity >= 4:
-		table_model = _make_dungeon_static("table_medium_tablecloth", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(0.65, Table.TOP, 0.65))
-	else:
-		table_model = _make_dungeon_static("table_small", Vector3(spot.x, 0.0, spot.y), 0.0, Vector3(1.0, Table.TOP, 1.0))
-	DungeonTavern.add_table_candle(self, Vector3(spot.x, Table.TOP, spot.y), capacity >= 4)
-	table_model.name = "DiningTable_%02d" % (index + 1)
+	var rig := _make_table_rig(capacity)
+	rig.name = "DiningTable_%02d" % (index + 1)
+	rig.position = Vector3(spot.x, 0.0, spot.y)
 	var table := Table.new(index, spot, capacity)
 	table.group_gave_up.connect(_on_table_group_gave_up)
 	table.group_left.connect(_on_table_group_left)
 	table.order_ready.connect(_on_table_order_ready)
 	tables.append(table)
+	table_rigs.append(rig)
+	return table
 
-	_add_chair(Vector3(spot.x, 0.0, spot.y - 1.05), 0.0, index)
-	_add_chair(Vector3(spot.x, 0.0, spot.y + 1.05), PI, index + 1)
+
+## O tampo, a vela e as cadeiras de uma mesa, em volta da origem do nó.
+## Mesa quadrada com toalha (quatro lugares) ou mesinha simples (dois), do
+## KayKit Dungeon Remastered.
+func _make_table_rig(capacity: int) -> Node3D:
+	var rig := Node3D.new()
+	add_child(rig)
+	var parts: Array[Node3D] = []
 	if capacity >= 4:
-		_add_chair(Vector3(spot.x - 1.05, 0.0, spot.y), PI * 0.5, index + 1)
-		_add_chair(Vector3(spot.x + 1.05, 0.0, spot.y), -PI * 0.5, index)
+		parts.append(_make_dungeon_static("table_medium_tablecloth", Vector3.ZERO, 0.0, Vector3(0.65, Table.TOP, 0.65)))
+	else:
+		parts.append(_make_dungeon_static("table_small", Vector3.ZERO, 0.0, Vector3(1.0, Table.TOP, 1.0)))
+	parts.append(_add_chair(Vector3(0.0, 0.0, -1.05), 0.0))
+	parts.append(_add_chair(Vector3(0.0, 0.0, 1.05), PI))
+	if capacity >= 4:
+		parts.append(_add_chair(Vector3(-1.05, 0.0, 0.0), PI * 0.5))
+		parts.append(_add_chair(Vector3(1.05, 0.0, 0.0), -PI * 0.5))
+	for part in parts:
+		part.reparent(rig, false)
+	DungeonTavern.add_table_candle(rig, Vector3(0.0, Table.TOP, 0.0), capacity >= 4)
+	return rig
 
-
-func _add_chair(position: Vector3, yaw: float, _variation: int) -> void:
+func _add_chair(position: Vector3, yaw: float) -> StaticBody3D:
 	# The KayKit Dungeon chair faces -X (backrest on +X); turned a quarter so
 	# it faces +Z like the seats in GuestGroup.SEATS.
-	_make_dungeon_static("chair", position, yaw, Vector3.ONE * CHAIR_SCALE, PI * 0.5)
+	return _make_dungeon_static("chair", position, yaw, Vector3.ONE * CHAIR_SCALE, PI * 0.5)
 
 
 ## The pickup counter is two long tavern tables end to end in front of the
@@ -632,26 +669,66 @@ func _build_pause_menu() -> void:
 		hud.refresh_controls()
 
 
-## O quadro do dia: abre ao começar o jogo e depois de cada resumo.
-func _build_day_board() -> void:
-	day_board = DayBoard.new()
-	day_board.name = "DayBoard"
-	add_child(day_board)
-	day_board.open_requested.connect(_open_restaurant)
-	day_board.upgrade_bought.connect(_on_upgrade_bought)
-	_open_day_board()
+## A lousa do cardápio e o baú de melhorias: cada um abre o seu painel
+## quando o garçom aperta E perto dele, antes de abrir o salão.
+func _build_tavern_panels() -> void:
+	menu_panel = MenuPanel.new()
+	menu_panel.name = "MenuPanel"
+	add_child(menu_panel)
+	upgrade_panel = UpgradePanel.new()
+	upgrade_panel.name = "UpgradePanel"
+	add_child(upgrade_panel)
+	upgrade_panel.place_requested.connect(_start_buying_table)
 
 
-func _open_day_board() -> void:
-	planning = true
-	if day_board != null:
-		day_board.open()
+func _panel_open() -> bool:
+	return (menu_panel != null and menu_panel.is_open()) or (upgrade_panel != null and upgrade_panel.is_open())
 
 
-## Uma mesa comprada aparece no salão na hora.
-func _on_upgrade_bought(upgrade: UpgradeData) -> void:
-	if upgrade.kind == UpgradeData.Kind.TABLE:
-		_add_table(upgrade.table_spot, upgrade.table_capacity)
+## A lousa na parede esquerda: um quadro escuro com moldura de madeira e
+## riscos de giz no lugar dos pratos.
+func _build_menu_board() -> void:
+	var board := Node3D.new()
+	board.name = "MenuBoard"
+	board.position = Vector3(0.08, 1.55, MENU_BOARD_SPOT.z)
+	board.rotation.y = PI * 0.5
+	add_child(board)
+	var pieces := [
+		[Vector3(1.5, 1.1, 0.06), Vector3.ZERO, Color(0.42, 0.26, 0.15)],
+		[Vector3(1.3, 0.9, 0.02), Vector3(0.0, 0.0, 0.035), Color(0.12, 0.2, 0.16)],
+		[Vector3(0.9, 0.05, 0.01), Vector3(0.0, 0.22, 0.05), Color(0.9, 0.9, 0.85)],
+		[Vector3(0.75, 0.05, 0.01), Vector3(-0.05, 0.0, 0.05), Color(0.9, 0.9, 0.85)],
+		[Vector3(0.6, 0.05, 0.01), Vector3(-0.1, -0.22, 0.05), Color(0.9, 0.9, 0.85)],
+	]
+	for piece in pieces:
+		var mesh_instance := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = piece[0]
+		mesh_instance.mesh = mesh
+		mesh_instance.position = piece[1]
+		mesh_instance.material_override = _material(piece[2])
+		board.add_child(mesh_instance)
+
+
+## O baú de melhorias, encostado na parede da frente e virado para o salão.
+func _build_upgrade_chest() -> void:
+	var chest := _make_dungeon_static("chest", Vector3(UPGRADE_CHEST_SPOT.x, 0.0, 0.75), 0.0, Vector3.ONE * 0.6)
+	chest.name = "UpgradeChest"
+
+
+## Enter antes do turno: abre o salão se o cardápio tem o que servir.
+func _try_open_restaurant() -> void:
+	var recipes := GameState.board_recipes()
+	if recipes.is_empty():
+		if hud != null:
+			hud.flash("Escolha os pratos na lousa do cardápio antes de abrir.")
+		return
+	for recipe in recipes:
+		if GameState.portions_available(recipe) > 0:
+			_open_restaurant()
+			return
+	if hud != null:
+		hud.flash("A despensa não dá nenhuma porção do cardápio. Compre ingredientes na lousa.")
 
 
 ## Monta o cardápio com os pratos do quadro e começa o relógio do turno.
@@ -659,6 +736,20 @@ func _open_restaurant() -> void:
 	menu = Menu.from_board(GameState.board_recipes())
 	planning = false
 	spawn_timer = 2.0
+
+
+## As teclas que valem agora, para a dica no alto da tela.
+func _hint_parts() -> Array:
+	if _panel_open():
+		return []
+	if not placing.is_empty():
+		return [
+			[GameSettings.key_text("interact"), "deixar a mesa aqui"],
+			[GameSettings.key_text("build_cancel"), "cancelar"],
+		]
+	if planning:
+		return [[GameSettings.key_text("start_day"), "abrir o salão"]]
+	return []
 
 
 ## Os pratos do cardápio com quantas porções a despensa ainda dá de cada um.
@@ -700,6 +791,7 @@ func _update_hud() -> void:
 	hud.update_stats(shift_time_left, shift_time_left / SHIFT_DURATION, closing, closing_time, cash, tips, served_groups, lost_groups)
 	hud.update_hands(_hand_icons())
 	hud.update_menu_stock(_menu_stock())
+	hud.set_hint(_hint_parts())
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or player == null:
 		return
@@ -876,10 +968,29 @@ func _hand_holding(order: Order) -> int:
 
 
 func _get_available_action() -> Dictionary:
-	if shift_finished or player == null:
+	if shift_finished or player == null or _panel_open():
 		return {}
+	if not placing.is_empty():
+		return {"kind": "place", "icon": UiIcons.HAMMER} if placing["valid"] else {"kind": "blocked", "icon": UiIcons.HAMMER}
 	var best_action: Dictionary = {}
 	var best_distance := INTERACTION_RANGE
+
+	if planning:
+		# Antes de abrir o salão: a lousa do cardápio, o baú de melhorias e
+		# as mesas, que o garçom pode mudar de lugar.
+		var board_distance := _distance_to(MENU_BOARD_SPOT)
+		if board_distance < best_distance:
+			best_distance = board_distance
+			best_action = {"kind": "menu_board", "icon": UiIcons.NOTEPAD}
+		var chest_distance := _distance_to(UPGRADE_CHEST_SPOT)
+		if chest_distance < best_distance:
+			best_distance = chest_distance
+			best_action = {"kind": "upgrades", "icon": UiIcons.HAMMER}
+		for table in tables:
+			var move_distance := _distance_to(table.position_3d())
+			if move_distance < best_distance:
+				best_distance = move_distance
+				best_action = {"kind": "move_table", "mesa": table, "icon": UiIcons.HAMMER}
 
 	var selected_group := _selected_group()
 	if selected_group != null:
@@ -1024,6 +1135,12 @@ func _perform_interaction() -> void:
 			_start_task("scrub", FloorMess.SCRUB_TIME, scrub_target.global_position)
 		"table":
 			_interact_with_table(action["mesa"])
+		"menu_board":
+			menu_panel.open()
+		"upgrades":
+			upgrade_panel.open()
+		"move_table":
+			_start_moving_table(action["mesa"])
 
 
 func _seat_group(group: GuestGroup) -> void:
@@ -1540,6 +1657,7 @@ func _restart_shift() -> void:
 	lost_groups = 0
 	cleaned_tables = 0
 	shift_finished = false
+	planning = true
 	closing = false
 	closing_time = 0.0
 	sent_home_groups = 0
@@ -1664,3 +1782,151 @@ func _material(color: Color) -> StandardMaterial3D:
 	material.albedo_color = color
 	material.roughness = 0.9
 	return material
+
+
+# --- Posicionar mesas -----------------------------------------------------
+
+## Pegou uma mesa comprada no baú: ela aparece à frente do garçom até ele
+## escolher o lugar. Só é paga quando ele a deixa.
+func _start_buying_table(upgrade: UpgradeData) -> void:
+	var rig := _make_table_rig(upgrade.table_capacity)
+	_begin_placement(rig, upgrade.table_capacity, -1, upgrade, Vector2.ZERO)
+
+
+## E perto de uma mesa antes do turno: o garçom a levanta para mudar de lugar.
+func _start_moving_table(table: Table) -> void:
+	var index := tables.find(table)
+	if index < 0:
+		return
+	_begin_placement(table_rigs[index], table.capacity, index, null, table.position)
+
+
+func _begin_placement(rig: Node3D, capacity: int, index: int, upgrade: UpgradeData, origin: Vector2) -> void:
+	_set_rig_solid(rig, false)
+	placing = {"rig": rig, "capacity": capacity, "index": index, "upgrade": upgrade, "origin": origin, "valid": false, "spot": origin}
+	if _placement_marker == null:
+		_placement_marker = MeshInstance3D.new()
+		_placement_marker.name = "PlacementMarker"
+		_placement_material = StandardMaterial3D.new()
+		_placement_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_placement_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_placement_marker.material_override = _placement_material
+		add_child(_placement_marker)
+	var half := _table_half_size(capacity)
+	var marker_mesh := BoxMesh.new()
+	marker_mesh.size = Vector3(half.x * 2.0, 0.02, half.y * 2.0)
+	_placement_marker.mesh = marker_mesh
+	_placement_marker.visible = true
+	_update_placement()
+
+
+## A mesa segue um ponto à frente do garçom, de meio em meio metro, e o chão
+## embaixo dela fica verde onde ela cabe e vermelho onde não cabe.
+func _update_placement() -> void:
+	var facing := Vector3(sin(player.rotation.y), 0.0, cos(player.rotation.y))
+	var ahead := player.global_position + facing * PLACE_DISTANCE
+	var spot := Vector2(snappedf(ahead.x, PLACE_SNAP), snappedf(ahead.z, PLACE_SNAP))
+	var valid := _placement_fits(spot, int(placing["capacity"]), int(placing["index"]))
+	placing["spot"] = spot
+	placing["valid"] = valid
+	var rig: Node3D = placing["rig"]
+	rig.position = Vector3(spot.x, 0.0, spot.y)
+	_placement_marker.position = Vector3(spot.x, 0.02, spot.y)
+	_placement_material.albedo_color = Color(0.35, 0.85, 0.4, 0.45) if valid else Color(0.95, 0.3, 0.25, 0.45)
+
+
+## Metade da largura (x) e da profundidade (z) da mesa com as cadeiras.
+func _table_half_size(capacity: int) -> Vector2:
+	return Vector2(1.5, 1.5) if capacity >= 4 else Vector2(0.55, 1.45)
+
+
+## A mesa cabe em `spot` se fica dentro do salão, longe da porta, do balcão,
+## da lousa, do baú e dos móveis, e deixa espaço para passar entre ela e as
+## outras mesas. `ignore` é o índice da mesa que está sendo movida.
+func _placement_fits(spot: Vector2, capacity: int, ignore: int) -> bool:
+	var half := _table_half_size(capacity)
+	if spot.x - half.x < PLACE_MIN or spot.x + half.x > PLACE_MAX_X:
+		return false
+	if spot.y - half.y < PLACE_MIN or spot.y + half.y > PLACE_MAX_Z:
+		return false
+	for index in range(tables.size()):
+		if index == ignore:
+			continue
+		var other := tables[index]
+		var other_half := _table_half_size(other.capacity)
+		if absf(spot.x - other.position.x) < half.x + other_half.x + PLACE_GAP \
+				and absf(spot.y - other.position.y) < half.y + other_half.y + PLACE_GAP:
+			return false
+	# Lugares que precisam ficar livres: (x, z, raio).
+	var blocked: Array[Vector3] = [
+		Vector3(0.8, ENTRANCE_Z, 1.8),
+		Vector3(UPGRADE_CHEST_SPOT.x, 0.9, 1.4),
+		Vector3(MENU_BOARD_SPOT.x, MENU_BOARD_SPOT.z, 1.2),
+		Vector3(1.0, 1.0, 0.7),
+		Vector3(ROOM_SIZE - 1.0, 1.0, 0.7),
+		Vector3(1.1, ROOM_SIZE - 4.0, 0.8),
+		Vector3(ROOM_SIZE - 1.0, ROOM_SIZE - 4.0, 0.8),
+		Vector3(ROOM_SIZE - 0.8, 7.0, 0.4),
+		Vector3(0.8, 8.0, 0.4),
+	]
+	for area in blocked:
+		var nearest := Vector2(clampf(area.x, spot.x - half.x, spot.x + half.x), clampf(area.y, spot.y - half.y, spot.y + half.y))
+		if nearest.distance_to(Vector2(area.x, area.y)) < area.z:
+			return false
+	# O garçom não pode ficar preso dentro da mesa.
+	var feet := Vector2(player.global_position.x, player.global_position.z)
+	if absf(feet.x - spot.x) < half.x + 0.3 and absf(feet.y - spot.y) < half.y + 0.3:
+		return false
+	return true
+
+
+func _confirm_placement() -> void:
+	if not placing["valid"]:
+		if hud != null:
+			hud.flash("A mesa não cabe aí.")
+		return
+	var spot: Vector2 = placing["spot"]
+	var rig: Node3D = placing["rig"]
+	var index := int(placing["index"])
+	if index < 0:
+		var upgrade: UpgradeData = placing["upgrade"]
+		if not GameState.buy_table(upgrade, spot):
+			if hud != null:
+				hud.flash("Não deu para comprar a mesa.")
+			_cancel_placement()
+			return
+		rig.queue_free()
+		_add_table(spot, upgrade.table_capacity)
+	else:
+		GameState.move_table(index, spot)
+		tables[index].position = spot
+		_set_rig_solid(rig, true)
+	_end_placement()
+	_play_waiter_action("interact")
+
+
+func _cancel_placement() -> void:
+	var rig: Node3D = placing["rig"]
+	var index := int(placing["index"])
+	if index < 0:
+		rig.queue_free()
+	else:
+		var origin: Vector2 = placing["origin"]
+		rig.position = Vector3(origin.x, 0.0, origin.y)
+		_set_rig_solid(rig, true)
+	_end_placement()
+
+
+func _end_placement() -> void:
+	placing = {}
+	if _placement_marker != null:
+		_placement_marker.visible = false
+
+
+## Enquanto é carregada, a mesa não esbarra no garçom.
+func _set_rig_solid(rig: Node3D, solid: bool) -> void:
+	for node in rig.find_children("*", "StaticBody3D", true, false):
+		var body := node as StaticBody3D
+		if not body.has_meta("collision_layer"):
+			body.set_meta("collision_layer", body.collision_layer)
+		body.collision_layer = int(body.get_meta("collision_layer")) if solid else 0

@@ -36,6 +36,13 @@ var _prompt_badge: TextureRect
 var _prompt_key: PanelContainer
 var _summary: Control
 var _top_bar: HBoxContainer
+## A dica do momento no alto da tela (como abrir o salão) e um aviso curto.
+var _hint_pill: PanelContainer
+var _hint_row: HBoxContainer
+var _hint_key: PanelContainer
+var _hint_text := ""
+var _notice: Label
+var _notice_tween: Tween
 ## A pílula do cardápio: um ícone e o número de porções por prato.
 var _stock_pill: PanelContainer
 var _stock_row: HBoxContainer
@@ -54,6 +61,7 @@ func _ready() -> void:
 	_build_top_bar()
 	_build_hands()
 	_build_menu_hint()
+	_build_hint()
 
 
 # --- Topo ---------------------------------------------------------------
@@ -136,6 +144,65 @@ func update_stats(time_left: float, time_fraction: float, closing: bool, closing
 	_set_value(_tips_label, _tips_pill, "tips", tips)
 	_set_value(_served_label, _score_pill, "served", served)
 	_set_value(_lost_label, _score_pill, "lost", lost)
+
+
+# --- Dica e aviso -------------------------------------------------------
+
+func _build_hint() -> void:
+	var holder := VBoxContainer.new()
+	holder.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	holder.position.y = TOP_BAR_HEIGHT + MARGIN
+	holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	holder.alignment = BoxContainer.ALIGNMENT_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_theme_constant_override("separation", 10)
+	add_child(holder)
+	_hint_pill = PanelContainer.new()
+	_hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hint_pill.add_theme_stylebox_override("panel", _panel_style(UiIcons.PANEL, UiIcons.ACCENT, 3, 32, Vector4(12, 6, 20, 6)))
+	holder.add_child(_hint_pill)
+	_hint_row = HBoxContainer.new()
+	_hint_row.add_theme_constant_override("separation", 12)
+	_hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_pill.add_child(_hint_row)
+	_hint_pill.visible = false
+	_notice = _make_label(30, UiIcons.ACCENT)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_notice.visible = false
+	holder.add_child(_notice)
+
+
+## A dica fixa no alto da tela: uma tecla desenhada e o que ela faz. Sem
+## texto, a dica some. Pode ter mais de uma tecla: [["Enter", "abrir o salão"], ...].
+func set_hint(parts: Array) -> void:
+	var text := str(parts)
+	if text == _hint_text:
+		return
+	_hint_text = text
+	for child in _hint_row.get_children():
+		child.queue_free()
+	_hint_pill.visible = not parts.is_empty()
+	for part in parts:
+		_hint_row.add_child(_make_key(String(part[0])))
+		var label := _make_label(30)
+		label.text = String(part[1])
+		_hint_row.add_child(label)
+		_hint_row.add_child(_make_spacer(8))
+
+
+## Um aviso curto que some sozinho.
+func flash(text: String) -> void:
+	_notice.text = text
+	_notice.visible = true
+	_notice.modulate = Color.WHITE
+	if _notice_tween != null:
+		_notice_tween.kill()
+	_notice_tween = create_tween()
+	_notice_tween.tween_interval(2.5)
+	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.5)
+	_notice_tween.tween_callback(func() -> void: _notice.visible = false)
 
 
 ## Os pratos do cardápio do turno e quantas porções a despensa ainda dá de
