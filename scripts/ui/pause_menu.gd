@@ -105,7 +105,7 @@ func _build() -> void:
 	_root = Control.new()
 	_root.name = "PauseMenu"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.theme = _make_theme()
+	_root.theme = make_theme()
 	add_child(_root)
 
 	var dim := ColorRect.new()
@@ -119,7 +119,7 @@ func _build() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = PANEL_WIDTH
-	panel.add_theme_stylebox_override("panel", _box(UiIcons.PANEL, UiIcons.ACCENT, 4, 22, 32))
+	panel.add_theme_stylebox_override("panel", box_style(UiIcons.PANEL, UiIcons.ACCENT, 4, 22, 32))
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
@@ -157,9 +157,9 @@ func _build() -> void:
 	buttons.add_child(defaults)
 	_resume_button = Button.new()
 	_resume_button.text = "Continuar"
-	_resume_button.add_theme_stylebox_override("normal", _box(UiIcons.ACCENT, UiIcons.INK, 3, 12, 12))
-	_resume_button.add_theme_stylebox_override("hover", _box(UiIcons.CREAM, UiIcons.INK, 3, 12, 12))
-	_resume_button.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), UiIcons.CREAM, 3, 12, 12))
+	_resume_button.add_theme_stylebox_override("normal", box_style(UiIcons.ACCENT, UiIcons.INK, 3, 12, 12))
+	_resume_button.add_theme_stylebox_override("hover", box_style(UiIcons.CREAM, UiIcons.INK, 3, 12, 12))
+	_resume_button.add_theme_stylebox_override("focus", box_style(Color(0, 0, 0, 0), UiIcons.CREAM, 3, 12, 12))
 	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		_resume_button.add_theme_color_override(state, UiIcons.INK)
 	_resume_button.pressed.connect(close)
@@ -316,34 +316,35 @@ func _refresh() -> void:
 	_syncing = false
 
 
-func _make_theme() -> Theme:
+## O tema do menu, também usado pelo quadro do dia.
+static func make_theme() -> Theme:
 	var theme := Theme.new()
 	theme.default_font_size = FONT_SIZE
 	for type in ["Label", "Button", "OptionButton", "CheckButton"]:
 		theme.set_color("font_color", type, UiIcons.CREAM)
-	theme.set_stylebox("normal", "Button", _box(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.25), 2, 10, 10))
-	theme.set_stylebox("hover", "Button", _box(Color(1, 1, 1, 0.16), UiIcons.ACCENT, 2, 10, 10))
-	theme.set_stylebox("pressed", "Button", _box(Color(1, 1, 1, 0.22), UiIcons.ACCENT, 2, 10, 10))
-	theme.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), UiIcons.ACCENT, 2, 10, 10))
-	theme.set_stylebox("disabled", "Button", _box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), 2, 10, 10))
+	theme.set_stylebox("normal", "Button", box_style(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.25), 2, 10, 10))
+	theme.set_stylebox("hover", "Button", box_style(Color(1, 1, 1, 0.16), UiIcons.ACCENT, 2, 10, 10))
+	theme.set_stylebox("pressed", "Button", box_style(Color(1, 1, 1, 0.22), UiIcons.ACCENT, 2, 10, 10))
+	theme.set_stylebox("focus", "Button", box_style(Color(0, 0, 0, 0), UiIcons.ACCENT, 2, 10, 10))
+	theme.set_stylebox("disabled", "Button", box_style(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), 2, 10, 10))
 	theme.set_color("font_hover_color", "Button", UiIcons.ACCENT)
 	theme.set_color("font_disabled_color", "Button", Color(UiIcons.CREAM, 0.5))
-	var track := _box(Color(1, 1, 1, 0.18), Color(0, 0, 0, 0), 0, 4, 0)
+	var track := box_style(Color(1, 1, 1, 0.18), Color(0, 0, 0, 0), 0, 4, 0)
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
-	var filled := _box(UiIcons.ACCENT, Color(0, 0, 0, 0), 0, 4, 0)
+	var filled := box_style(UiIcons.ACCENT, Color(0, 0, 0, 0), 0, 4, 0)
 	filled.content_margin_top = 4
 	filled.content_margin_bottom = 4
 	theme.set_stylebox("slider", "HSlider", track)
 	theme.set_stylebox("grabber_area", "HSlider", filled)
 	theme.set_stylebox("grabber_area_highlight", "HSlider", filled)
-	theme.set_stylebox("panel", "TabContainer", _box(Color(0, 0, 0, 0.18), Color(0, 0, 0, 0), 0, 12, 18))
+	theme.set_stylebox("panel", "TabContainer", box_style(Color(0, 0, 0, 0.18), Color(0, 0, 0, 0), 0, 12, 18))
 	theme.set_color("font_selected_color", "TabContainer", UiIcons.ACCENT)
 	theme.set_color("font_unselected_color", "TabContainer", Color(UiIcons.CREAM, 0.7))
 	return theme
 
 
-func _box(fill: Color, border: Color, border_width: int, radius: int, margin: float) -> StyleBoxFlat:
+static func box_style(fill: Color, border: Color, border_width: int, radius: int, margin: float) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border

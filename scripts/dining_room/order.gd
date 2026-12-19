@@ -13,14 +13,14 @@ const TRANSITIONS := {
 }
 
 var table_number: int
-var dish: Dish
+var dish: RecipeData
 ## Quantas pessoas comem o prato; a conta é o preço vezes isso.
 var portions: int
 var state: State = State.PREPARING
 var prep_time_left: float
 
 
-func _init(p_table_number: int, p_dish: Dish, p_portions: int) -> void:
+func _init(p_table_number: int, p_dish: RecipeData, p_portions: int) -> void:
 	table_number = p_table_number
 	dish = p_dish
 	portions = p_portions

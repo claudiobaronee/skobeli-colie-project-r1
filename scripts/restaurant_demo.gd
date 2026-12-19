@@ -109,7 +109,8 @@ const BUBBLE_EDGE_MARGIN := 70.0
 ## Height of the bottom panel with the hands, which bubbles stay above.
 const BOTTOM_PANEL_HEIGHT := 140.0
 var guest_queue := GuestQueue.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z))
-var menu := Menu.create_default()
+## O cardápio do turno, montado do quadro do dia ao abrir o salão.
+var menu := Menu.new()
 var customer_animations: Dictionary = {}
 var customer_character_paths: Array[String] = [
 	CUSTOMER_CHARACTER_DIR + "Barbarian.glb",
@@ -132,6 +133,10 @@ var lost_groups := 0
 var cleaned_tables := 0
 var next_group_id := 1
 var shift_finished := false
+## Antes de abrir o salão o jogador monta o cardápio no quadro do dia; o
+## relógio só começa quando ele abre.
+var planning := true
+var day_board: DayBoard
 ## After the shift time runs out the restaurant closes: no new groups, the queue
 ## goes home, and the waiter finishes the tables that are already seated.
 var closing := false
@@ -175,11 +180,12 @@ func _ready() -> void:
 	_build_camera()
 	_build_hud()
 	_build_pause_menu()
+	_build_day_board()
 	_update_hud()
 
 
 func _process(delta: float) -> void:
-	if shift_finished:
+	if shift_finished or planning:
 		_update_hud()
 		return
 
@@ -200,6 +206,7 @@ func _process(delta: float) -> void:
 		_start_closing()
 	if closing and _service_done():
 		shift_finished = true
+		GameState.finish_day(cash, Hud.star_count(served_groups, lost_groups))
 	_update_hud()
 
 
@@ -237,6 +244,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
 		_restart_shift()
+		_open_day_board()
 	else:
 		for slot in range(1, MAX_QUEUE_SIZE + 1):
 			if key_event.is_action_pressed("select_group_%d" % slot) and not shift_finished:
@@ -616,6 +624,36 @@ func _build_pause_menu() -> void:
 		hud.refresh_controls()
 
 
+## O quadro do dia: abre ao começar o jogo e depois de cada resumo.
+func _build_day_board() -> void:
+	day_board = DayBoard.new()
+	day_board.name = "DayBoard"
+	add_child(day_board)
+	day_board.open_requested.connect(_open_restaurant)
+	_open_day_board()
+
+
+func _open_day_board() -> void:
+	planning = true
+	if day_board != null:
+		day_board.open()
+
+
+## Monta o cardápio com os pratos do quadro e começa o relógio do turno.
+func _open_restaurant() -> void:
+	menu = Menu.from_board(GameState.board_recipes())
+	planning = false
+	spawn_timer = 2.0
+
+
+## Os pratos do cardápio com quantas porções a despensa ainda dá de cada um.
+func _menu_stock() -> Array:
+	var items := []
+	for dish in menu.dishes:
+		items.append([dish.icon, GameState.portions_available(dish)])
+	return items
+
+
 func _apply_camera_settings() -> void:
 	if follow_camera == null:
 		return
@@ -632,6 +670,7 @@ func _update_hud() -> void:
 		return
 	if shift_finished:
 		hud.show_summary({
+			"vault": GameState.coins,
 			"cash": cash,
 			"tips": tips,
 			"served": served_groups,
@@ -645,6 +684,7 @@ func _update_hud() -> void:
 		return
 	hud.update_stats(shift_time_left, shift_time_left / SHIFT_DURATION, closing, closing_time, cash, tips, served_groups, lost_groups)
 	hud.update_hands(_hand_icons())
+	hud.update_menu_stock(_menu_stock())
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or player == null:
 		return
@@ -998,7 +1038,13 @@ func _pick_up_order(table: Table) -> void:
 func _interact_with_table(table: Table) -> void:
 	match table.state:
 		Table.State.WAITING_TO_ORDER:
-			table.take_order(menu.choose_for(table.group.profile), randf() < Table.BEER_CHANCE)
+			var portions := table.group.size
+			var chosen := menu.choose_for(table.group.profile, portions, GameState.pantry)
+			if chosen == null or not GameState.consume(chosen, portions):
+				# Tudo que o grupo poderia pedir esgotou.
+				table.turn_away()
+				return
+			table.take_order(chosen, randf() < Table.BEER_CHANCE)
 		Table.State.WAITING_FOR_FOOD:
 			var hand := _hand_holding(table.order)
 			if hand < 0:
@@ -1297,7 +1343,7 @@ func _drop_dishes_in_sink() -> void:
 		_sink_water.set_shader_parameter("agitation", 0.0)
 
 
-func _deliver_held_food(hand: int, meal: Node3D, spot: Vector2, dish: Dish) -> void:
+func _deliver_held_food(hand: int, meal: Node3D, spot: Vector2, dish: RecipeData) -> void:
 	var food_scale := Vector3.ONE * dish.model_scale * FOOD_DISPLAY_SCALE
 	var delivered_food: Node3D = hands[hand]["food"]
 	hands[hand]["food"] = null

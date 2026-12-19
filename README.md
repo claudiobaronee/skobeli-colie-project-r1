@@ -18,7 +18,19 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Shift` (segurando): correr.
 - `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.
 - `Q` ou `Tab`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição.
-- `R`: começar outro turno depois do resumo final.
+- `R`: ir para o quadro do próximo dia depois do resumo final.
+
+## Dias, cardápio e despensa
+
+O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Antes de cada turno abre o **quadro do dia**: o cofre, a reputação (a soma das estrelas de todos os turnos), as receitas conhecidas e a despensa.
+
+- Escolha até três pratos para o cardápio do turno. Cada um mostra quantas porções a despensa dá.
+- Compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas não se compra: ele e o ensopado que o usa vão vir da masmorra.
+- **Abrir o salão** começa o relógio. Até lá o garçom pode andar e encher canecas, mas ninguém chega.
+- Cada pessoa do grupo come uma porção e gasta os ingredientes dela ao fazer o pedido. A pílula do bloquinho, no topo, mostra quantas porções restam de cada prato; o que esgota sai da escolha, e um grupo que não tem nada que dê para todos vai embora e conta como perdido.
+- No fim do turno o caixa e as gorjetas vão para o cofre, as estrelas viram reputação e o jogo salva.
+
+As receitas e os ingredientes são arquivos `.tres` em `data/`, editáveis no inspetor do Godot; `scripts/progression/catalog.gd` lista quais entram no jogo.
 
 ## Ciclo do turno
 
@@ -38,15 +50,18 @@ A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto 
 
 ### Cardápio
 
-| Prato | Preparo | Preço por pessoa |
-| --- | --- | --- |
-| Hambúrguer | 4 s | $10 |
-| Prato executivo | 7 s | $16 |
-| Jantar especial | 11 s | $24 |
+| Prato | Preparo | Preço por pessoa | Ingredientes por porção |
+| --- | --- | --- | --- |
+| Hambúrguer | 4 s | $10 | pão, carne |
+| Prato executivo | 7 s | $16 | carne, 2 legumes |
+| Jantar especial | 11 s | $24 | 2 carnes, legumes, especiarias |
+| Ensopado de cogumelo das cavernas (receita da masmorra, ainda trancada) | 8 s | $30 | 2 cogumelos das cavernas, legumes |
+
+No fornecedor: pão $1, carne $3, legumes $2 e especiarias $4 a unidade.
 
 | Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
 
-A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio fica em `scripts/dining_room/menu.gd`.
+A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir do quadro do dia.
 
 ### Paciência e gorjeta
 

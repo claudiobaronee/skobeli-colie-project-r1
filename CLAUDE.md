@@ -12,8 +12,12 @@ descreve as regras, os controles e o cardápio.
   salão, garçom, turno e interações).
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
+- `scripts/progression/`: o progresso entre dias. `GameState` (autoload) guarda cofre,
+  reputação, despensa, receitas conhecidas e o quadro do cardápio, e salva em
+  `user://save_1.json`; `RecipeData` e `IngredientData` são os Resources de `data/`, que o
+  `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
-  (`UiIcons`) e o menu do Esc (`PauseMenu`).
+  (`UiIcons`) o menu do Esc (`PauseMenu`) e o quadro do dia antes do turno (`DayBoard`).
 - `scripts/settings/`: `GameSettings`, as teclas e a câmera que o jogador escolhe no menu,
   salvas em `user://configuracoes.cfg`. Ação nova no InputMap aparece sozinha no menu;
   dê um nome a ela em `GameSettings.ACTION_LABELS`.
@@ -31,6 +35,8 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Jogar: abrir `project.godot` no Godot 4.7 e apertar F5.
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
+  Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` (sai com
+  código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo

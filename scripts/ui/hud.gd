@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
 ## A interface do turno, feita de ícones em vez de texto:
-## - no topo, pílulas com o tempo, o caixa, as gorjetas, os atendidos e os perdidos;
+## - no topo, pílulas com o tempo, o caixa, as gorjetas, os atendidos e os perdidos
+##   e o cardápio do turno com as porções que restam de cada prato;
 ## - embaixo, as duas mãos do atendente com o que cada uma carrega;
 ## - sobre o salão, balões nas mesas e na fila e a tecla da ação sobre o atendente;
 ## - no fim do turno, um cartão com o resumo e as estrelas.
@@ -34,6 +35,12 @@ var _prompt_icon: TextureRect
 var _prompt_badge: TextureRect
 var _prompt_key: PanelContainer
 var _summary: Control
+var _top_bar: HBoxContainer
+## A pílula do cardápio: um ícone e o número de porções por prato.
+var _stock_pill: PanelContainer
+var _stock_row: HBoxContainer
+var _stock_labels: Array[Label] = []
+var _stock_icons: Array[TextureRect] = []
 var _last_values := {}
 
 
@@ -58,6 +65,7 @@ func _build_top_bar() -> void:
 	bar.add_theme_constant_override("separation", 16)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
+	_top_bar = bar
 
 	var time_parts := _make_pill(UiIcons.CLOCK)
 	_time_pill = time_parts[0]
@@ -128,6 +136,35 @@ func update_stats(time_left: float, time_fraction: float, closing: bool, closing
 	_set_value(_tips_label, _tips_pill, "tips", tips)
 	_set_value(_served_label, _score_pill, "served", served)
 	_set_value(_lost_label, _score_pill, "lost", lost)
+
+
+## Os pratos do cardápio do turno e quantas porções a despensa ainda dá de
+## cada um. items: [[ícone, porções], ...]. Um prato esgotado fica apagado.
+func update_menu_stock(items: Array) -> void:
+	if _stock_pill == null:
+		var parts := _make_pill(UiIcons.NOTEPAD)
+		_stock_pill = parts[0]
+		_stock_row = parts[2]
+		(parts[1] as Label).queue_free()
+		_top_bar.add_child(_stock_pill)
+	if _stock_labels.size() != items.size():
+		for child in _stock_row.get_children().slice(1):
+			child.queue_free()
+		_stock_labels.clear()
+		_stock_icons.clear()
+		for item in items:
+			var icon := _make_icon(item[0], PILL_ICON)
+			_stock_row.add_child(icon)
+			_stock_icons.append(icon)
+			var label := _make_label(PILL_FONT)
+			_stock_row.add_child(label)
+			_stock_labels.append(label)
+	_stock_pill.visible = not items.is_empty()
+	for index in range(items.size()):
+		var portions := int(items[index][1])
+		_stock_icons[index].texture = items[index][0]
+		_stock_icons[index].modulate = Color.WHITE if portions > 0 else Color(1, 1, 1, 0.3)
+		_set_value(_stock_labels[index], _stock_pill, "stock_%d" % index, portions)
 
 
 ## Atualiza um número e, se ele mudou, dá um pulinho na pílula.
@@ -392,12 +429,18 @@ func show_summary(stats: Dictionary) -> void:
 		cell.add_child(value)
 		grid.add_child(cell)
 
+	if stats.has("vault"):
+		var vault := _make_label(30, UiIcons.INK)
+		vault.text = "Cofre: $%d" % int(stats["vault"])
+		vault.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(vault)
+
 	var again := HBoxContainer.new()
 	again.alignment = BoxContainer.ALIGNMENT_CENTER
 	again.add_theme_constant_override("separation", 10)
 	again.add_child(_make_key("R"))
 	var again_label := _make_label(28, UiIcons.INK)
-	again_label.text = "novo turno"
+	again_label.text = "próximo dia"
 	again.add_child(again_label)
 	column.add_child(again)
 
