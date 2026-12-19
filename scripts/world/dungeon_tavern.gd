@@ -24,11 +24,9 @@ const WALL_LAYER := 2
 
 const TORCH_COLOR := Color("ff9a4a")
 const CANDLE_COLOR := Color("ffb45e")
-## O forro de madeira: altura das vigas e das tábuas, e a altura da câmera
-## acima da qual ele some.
+## O forro de madeira: altura das vigas e das tábuas.
 const CEILING_BEAM_Y := 4.45
 const CEILING_PLANK_Y := 4.65
-const CEILING_HIDE_ABOVE := 4.1
 ## A abóbada: altura no meio (sobre a taverna) e na borda do salão de pedra.
 const VAULT_HIGH := 12.5
 const VAULT_LOW := 3.1
@@ -372,11 +370,10 @@ static func _load(piece: String) -> Node3D:
 
 
 ## O forro: postes de madeira em cima das paredes de pedra, vigas de um lado
-## ao outro e tábuas por cima, com lustres de velas pendurados. Fica num
-## CeilingGroup, que o esconde quando a câmera sobe acima dele; as luzes dos
-## lustres ficam fora, para a luz do salão não mudar.
+## ao outro e tábuas por cima, com lustres de velas pendurados.
 func _build_ceiling() -> void:
-	var ceiling := CeilingGroup.new(CEILING_HIDE_ABOVE)
+	var ceiling := Node3D.new()
+	ceiling.name = "Ceiling"
 	add_child(ceiling)
 	var beam_material := _flat_material(WOOD_BEAM, 0.9)
 	var plank_materials := [_flat_material(WOOD_PLANK, 0.95), _flat_material(WOOD_PLANK.darkened(0.15), 0.95)]

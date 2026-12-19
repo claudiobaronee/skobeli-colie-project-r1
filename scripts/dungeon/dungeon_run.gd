@@ -93,8 +93,7 @@ func _ready() -> void:
 	follow_camera.name = "FollowCamera"
 	add_child(follow_camera)
 	explorer.camera = follow_camera
-	# A câmera esconde o corpo em primeira pessoa; a luz da tocha tem de
-	# continuar acesa nos dois modos.
+	# A câmera esconde o corpo; a luz da tocha tem de continuar acesa.
 	explorer.torch_light.layers = 1
 	_build_first_person_sword()
 	_build_first_person_shield()
@@ -126,9 +125,6 @@ func _apply_camera_settings() -> void:
 	follow_camera.mouse_sensitivity = settings.mouse_sensitivity
 	follow_camera.invert_y = settings.invert_y
 	follow_camera.set_fov(settings.fov)
-	if follow_camera.first_person != settings.first_person:
-		follow_camera.set_first_person(settings.first_person)
-		follow_camera.snap()
 
 
 ## Esqueletos em toda sala que não é a de entrada; mais nas salas fundas, e
@@ -192,8 +188,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		explorer.dash()
 	elif key.is_action_pressed("interact"):
 		_interact()
-	elif key.is_action_pressed("toggle_camera"):
-		pause_menu.toggle_camera_mode()
 	elif key.is_action_pressed("debug_mode"):
 		var on := GameState.toggle_debug()
 		explorer.invincible = on
@@ -413,7 +407,7 @@ func go_home() -> void:
 	get_tree().change_scene_to_file(return_scene)
 
 
-## Em primeira pessoa o corpo some; a espada fica presa à câmera, no canto de
+## O corpo some da vista; a espada fica presa à câmera, no canto de
 ## baixo à direita, e golpeia de cima para baixo.
 const FP_SWORD_REST := Vector3(-30.0, 10.0, -25.0)
 const FP_SWORD_SWING := Vector3(-105.0, 25.0, 30.0)
@@ -426,12 +420,10 @@ func _build_first_person_sword() -> void:
 	_fp_sword.position = Vector3(0.04, -0.06, 0.02)
 	_fp_sword.rotation_degrees = FP_SWORD_REST
 	follow_camera.hand_anchor(0).add_child(_fp_sword)
-	_fp_sword.visible = follow_camera.first_person
-	follow_camera.view_changed.connect(func(first_person: bool) -> void: _fp_sword.visible = first_person)
 
 
 func _swing_first_person_sword() -> void:
-	if _fp_sword == null or not _fp_sword.visible:
+	if _fp_sword == null:
 		return
 	if _fp_swing != null:
 		_fp_swing.kill()
@@ -440,7 +432,7 @@ func _swing_first_person_sword() -> void:
 	_fp_swing.tween_property(_fp_sword, "rotation_degrees", FP_SWORD_REST, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
-## Em primeira pessoa, o escudo (se vestido) fica no canto de baixo à
+## O escudo (se vestido) fica no canto de baixo à
 ## esquerda e sobe para a frente enquanto ele bloqueia.
 const FP_SHIELD_REST := Vector3(-0.02, -0.1, 0.06)
 const FP_SHIELD_UP := Vector3(0.06, 0.03, -0.04)
@@ -461,7 +453,7 @@ func _build_first_person_shield() -> void:
 
 ## Trocou de armadura pela tela de inventário: o explorador, os corações, a
 ## tocha (o bônus de tempo entra ou sai; o que já queimou não volta) e o
-## escudo da primeira pessoa.
+## escudo na mão.
 func _on_armor_changed() -> void:
 	explorer.refresh_armor()
 	var burned := torch_time - torch_left
@@ -477,6 +469,5 @@ func _on_armor_changed() -> void:
 func _update_first_person_shield() -> void:
 	if _fp_shield == null:
 		return
-	_fp_shield.visible = follow_camera.first_person
 	var goal := FP_SHIELD_UP if explorer.blocking else FP_SHIELD_REST
 	_fp_shield.position = _fp_shield.position.lerp(goal, 0.25)

@@ -1,6 +1,6 @@
 # Restaurante Pequeno — MVP de salão
 
-Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna medieval no meio de uma masmorra: um salão de madeira com seis mesas, balcão e cozinha, cercado por um grande salão de pedra iluminado por tochas e velas. A câmera fica atrás do garçom, em terceira pessoa, ou nos olhos dele, em primeira pessoa.
+Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna medieval no meio de uma masmorra: um salão de madeira com seis mesas, balcão e cozinha, cercado por um grande salão de pedra iluminado por tochas e velas. O jogo é em primeira pessoa: a câmera fica nos olhos do garçom.
 
 ## Como abrir
 
@@ -10,10 +10,9 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 
 ## Controles
 
-- `W` `A` `S` `D`: andar; o garçom vai para onde a câmera aponta e vira sozinho para o lado em que anda.
+- `W` `A` `S` `D`: andar; o garçom olha para onde a câmera aponta e `A`/`D` andam de lado.
 - Mouse ou setas `←` / `→`: girar a câmera (clique na janela para prender o mouse).
-- `V`: alternar entre terceira pessoa (atrás do garçom) e primeira pessoa (nos olhos dele; o garçom olha para onde a câmera aponta e `A`/`D` andam de lado).
-- `Esc`: pausa e abre o menu. Na aba **Controles**, clique na tecla de uma ação e aperte a nova (se ela já era de outra ação, as duas trocam). Na aba **Câmera**: modo (1ª ou 3ª pessoa), sensibilidade do mouse, campo de visão e eixo Y invertido. Tudo fica salvo e volta na próxima vez que o jogo abrir; **Restaurar padrões** desfaz a aba aberta.
+- `Esc`: pausa e abre o menu. Na aba **Controles**, clique na tecla de uma ação e aperte a nova (se ela já era de outra ação, as duas trocam). Na aba **Câmera**: sensibilidade do mouse, campo de visão e eixo Y invertido. Tudo fica salvo e volta na próxima vez que o jogo abrir; **Restaurar padrões** desfaz a aba aberta.
 - `E`: executar a ação mostrada sobre a cabeça do atendente (a tecla E com o ícone do que ela faz).
 - `Shift` (segurando): correr.
 - `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.
@@ -40,7 +39,7 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 
 Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pelo alçapão no chão, perto da parede da frente (à direita do baú): chegue perto e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
 
-- O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente (em terceira pessoa ele mira sozinho no esqueleto mais perto), e o dash (`Espaço`) desvia e deixa intocável por um instante.
+- O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. Cada um que cai deixa ingredientes no chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
 - A tocha dura 90 segundos. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
 - Depois da volta, o alçapão fica fechado até o dia seguinte.
@@ -72,7 +71,7 @@ As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, ed
 
 ### Interface
 
-A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto de cima fica só a dica `Esc` Menu, e as teclas ficam na aba **Controles** do menu; o balão de ação sobre o garçom mostra a tecla atual de interagir. No topo ficam o relógio do turno, o caixa, as gorjetas e os grupos atendidos e perdidos; os números dão um pulinho quando mudam. Sobre cada mesa que precisa de algo aparece um balão: o bloquinho quando o grupo quer pedir, o ícone do prato com um anel azul enquanto a cozinha prepara, um ✓ quando o prato está pronto no balcão, uma mão quando ele já está com o atendente e a louça suja depois que o grupo sai. O balão da mesa em que `E` vai agir fica com contorno amarelo. Ao servir, sobem da mesa o valor da conta e a gorjeta. Como a câmera fica atrás do garçom, mesas e grupos fora da tela continuam com o balão, preso na borda do lado em que estão. O código fica em `scripts/ui/`, e os ícones, em `assets/ui_icons/`.
+A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto de cima fica só a dica `Esc` Menu, e as teclas ficam na aba **Controles** do menu; o balão de ação sobre o garçom mostra a tecla atual de interagir. No topo ficam o relógio do turno, o caixa, as gorjetas e os grupos atendidos e perdidos; os números dão um pulinho quando mudam. Sobre cada mesa que precisa de algo aparece um balão: o bloquinho quando o grupo quer pedir, o ícone do prato com um anel azul enquanto a cozinha prepara, um ✓ quando o prato está pronto no balcão, uma mão quando ele já está com o atendente e a louça suja depois que o grupo sai. O balão da mesa em que `E` vai agir fica com contorno amarelo. Ao servir, sobem da mesa o valor da conta e a gorjeta. Mesas e grupos fora da tela continuam com o balão, preso na borda do lado em que estão. O código fica em `scripts/ui/`, e os ícones, em `assets/ui_icons/`.
 
 ### Cardápio
 
@@ -99,7 +98,7 @@ O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações d
 
 ## Cenário e câmera
 
-A taverna e a masmorra em volta são montadas por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, pedra fora, paredes com colisão, pilares com tochas, entulho, luz fria e fraca de cima, luzes quentes de tochas e velas, névoa escura e brilho nas chamas. Por cima do salão de madeira há um teto de vigas e tábuas com três lustres de velas; quando a câmera sobe acima das vigas, o teto some para não tapar o garçom. Em volta, o salão de pedra fica dentro de uma caverna: uma abóbada de rocha com estalactites, fachos de luz fraca que descem de fendas, poeira no ar e uma névoa azul-escura no fundo. Na masmorra, um teto de pedra baixo cobre corredores e salas (visto de cima ele some sozinho) e, por cima das paredes, há rocha bruta no lugar do vazio. Por cima do salão de madeira há um teto de vigas e tábuas com três lustres de velas; quando a câmera sobe acima das vigas, o teto some para não tapar o garçom. Em volta, o salão de pedra fica dentro de uma caverna: uma abóbada de rocha com estalactites, fachos de luz fraca que descem de fendas, poeira no ar e uma névoa azul-escura no fundo. Na masmorra, um teto de pedra baixo cobre corredores e salas (visto de cima ele some sozinho) e, por cima das paredes, há rocha bruta no lugar do vazio. A câmera em terceira pessoa fica em `scripts/world/follow_camera.gd`; ela segue o garçom com suavidade e chega mais perto quando uma parede ficaria no meio.
+A taverna e a masmorra em volta são montadas por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, pedra fora, paredes com colisão, pilares com tochas, entulho, luz fria e fraca de cima, luzes quentes de tochas e velas, névoa escura e brilho nas chamas. Por cima do salão de madeira há um teto de vigas e tábuas com três lustres de velas. Em volta, o salão de pedra fica dentro de uma caverna: uma abóbada de rocha com estalactites, fachos de luz fraca que descem de fendas, poeira no ar e uma névoa azul-escura no fundo. Na masmorra, um teto de pedra baixo cobre corredores e salas e, por cima das paredes, há rocha bruta no lugar do vazio. A câmera em primeira pessoa fica em `scripts/world/follow_camera.gd`: ela vai presa aos olhos do garçom (ou do explorador, na masmorra), esconde o corpo dele e mostra o que ele segura no canto de baixo da tela.
 
 ## Assets e licença
 

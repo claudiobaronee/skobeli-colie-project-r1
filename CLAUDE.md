@@ -30,10 +30,10 @@ descreve as regras, os controles e o cardápio.
   `DungeonFloor` monta as peças, `Explorer` é o herói com espada, `SkeletonEnemy` os inimigos,
   `LootPickup` o saque, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`).
-- `scripts/world/follow_camera.gd`: a câmera em terceira e primeira pessoa;
+- `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador);
   `scripts/world/rig_animations.gd` põe as animações KayKit nos bonecos.
-  `CaveDressing` (rocha, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) e `CeilingGroup`
-  (esconde o teto quando a câmera passa acima dele) vestem a caverna e os tetos.
+  `CaveDressing` (rocha, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) veste a
+  caverna.
 - `assets/`: modelos KayKit (CC0), creditados em `ASSET_CREDITS.md`.
 
 ## Skills

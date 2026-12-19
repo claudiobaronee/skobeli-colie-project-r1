@@ -16,7 +16,7 @@ const WAITER_SCALE := 0.55
 ## Aumenta a comida além da proporção real para o jogador enxergá-la de
 ## longe. Vale para o balcão, a mão do atendente e a mesa.
 const FOOD_DISPLAY_SCALE := 2.5
-## Primeira pessoa: o que está na mão aparece a esta escala no canto da tela.
+## O que está na mão aparece a esta escala no canto da tela.
 const FP_ITEM_SCALE := 0.17
 ## O prato cresce menos que a comida para não tomar a mesa inteira.
 const PLATE_DISPLAY_SCALE := 2.0
@@ -39,8 +39,7 @@ var waiter_action_lock := 0.0
 ## The waiter's two hands, right first. Each hand carries one thing at a time:
 ## an order to deliver, a mug of beer or the dirty dishes from a table, which
 ## go to the sink.
-## {"attachment": BoneAttachment3D or null, "order": Order or null,
-##  "dishes": bool, "beer": bool, "food": Node3D or null (what the hand shows)}.
+## {"order": Order or null, "dishes": bool, "beer": bool, "food": Node3D or null (what the hand shows)}.
 var hands: Array[Dictionary] = []
 ## Pratos prontos esperando no balcão, lado a lado, do mais antigo ao mais
 ## novo. Cada um guarda o seu Order no meta "order".
@@ -84,12 +83,8 @@ const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, COUNTER_TOP + 0.05, 14.15)
 const COUNTER_FOOD_SPACING := 0.85
 ## Where the waiter starts each shift, between the two rows of tables.
 const WAITER_START := Vector3(ROOM_SIZE * 0.5, 0.0, 6.0)
-## Roughly how tall the waiter is, for the action icon over his head.
-const WAITER_HEIGHT := 1.4
 ## How close to the walls the waiter can walk (the door has no wall to stop him).
 const WALL_CLEARANCE := 0.4
-## How quickly the waiter turns to face where he walks (higher is snappier).
-const WAITER_TURN_SPEED := 10.0
 ## How quickly the waiter reaches walking speed and stops again.
 const WALK_EASE := 12.0
 ## Holding Shift runs this many times faster than walking.
@@ -295,8 +290,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_perform_interaction()
 	elif key_event.is_action_pressed("dash"):
 		_start_dash()
-	elif key_event.is_action_pressed("toggle_camera") and pause_menu != null:
-		pause_menu.toggle_camera_mode()
 	elif key_event.is_action_pressed("select_next_group") and not shift_finished:
 		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
@@ -312,9 +305,8 @@ func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 
-	# Third-person controls: W A S D walk relative to the camera (the mouse or
-	# the arrow keys turn the camera), and the waiter turns smoothly to face
-	# where he is walking.
+	# First person: W A S D walk relative to the camera (the mouse or the
+	# arrow keys turn it), A/D strafe and the waiter looks where it looks.
 	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	if _panel_open():
 		input = Vector2.ZERO
@@ -328,12 +320,8 @@ func _physics_process(delta: float) -> void:
 		direction = Vector3.ZERO
 		_update_task(delta)
 	var moving := direction.length_squared() > 0.001
-	if follow_camera != null and follow_camera.first_person and task_time_left <= 0.0 and dash_time_left <= 0.0:
-		# First person: the waiter looks where the camera looks, and A/D strafe.
+	if follow_camera != null and task_time_left <= 0.0 and dash_time_left <= 0.0:
 		player.rotation.y = follow_camera.facing_yaw()
-	elif moving:
-		var facing := atan2(direction.x, direction.z)
-		player.rotation.y = lerp_angle(player.rotation.y, facing, 1.0 - exp(-WAITER_TURN_SPEED * delta))
 	var running := moving and Input.is_action_pressed("run")
 	var speed := walk_speed * (RUN_MULTIPLIER if running else 1.0)
 	if _on_spill():
@@ -597,19 +585,9 @@ func _build_player() -> void:
 	waiter_model = waiter
 	# A roupa: a armadura vestida no manequim, com o escudo nas costas.
 	ArmorLook.apply(waiter, GameState.equipped_armor(), false)
-	var skeleton_nodes := waiter.find_children("*", "Skeleton3D", true, false)
-	var skeleton: Skeleton3D = skeleton_nodes[0] as Skeleton3D if not skeleton_nodes.is_empty() else null
 	hands = []
-	for bone_name in ["handslot.r", "handslot.l"]:
-		var attachment: BoneAttachment3D = null
-		if skeleton != null and skeleton.find_bone(bone_name) >= 0:
-			attachment = BoneAttachment3D.new()
-			attachment.name = "FoodHand_" + bone_name
-			attachment.bone_name = bone_name
-			skeleton.add_child(attachment)
-		else:
-			push_warning("Waiter hand bone not found: %s; food will float in front of the waiter." % bone_name)
-		hands.append({"attachment": attachment, "order": null, "dishes": false, "beer": false, "food": null})
+	for _hand in range(2):
+		hands.append({"order": null, "dishes": false, "beer": false, "food": null})
 	waiter_animation_player = AnimationPlayer.new()
 	waiter_animation_player.name = "WaiterAnimationPlayer"
 	waiter_animation_player.root_node = NodePath("..")
@@ -649,7 +627,6 @@ func _build_camera() -> void:
 	follow_camera = FollowCamera.new(player)
 	follow_camera.name = "FollowCamera"
 	add_child(follow_camera)
-	follow_camera.view_changed.connect(_on_view_changed)
 
 
 func _build_hud() -> void:
@@ -923,9 +900,6 @@ func _apply_camera_settings() -> void:
 	follow_camera.mouse_sensitivity = settings.mouse_sensitivity
 	follow_camera.invert_y = settings.invert_y
 	follow_camera.set_fov(settings.fov)
-	if follow_camera.first_person != settings.first_person:
-		follow_camera.set_first_person(settings.first_person)
-		follow_camera.snap()
 
 
 func _update_hud() -> void:
@@ -955,11 +929,9 @@ func _update_hud() -> void:
 	var action := _get_available_action()
 	_update_table_bubbles(camera, action.get("mesa"))
 	_update_queue_bubbles(camera)
-	var head := camera.unproject_position(player.global_position + Vector3(0.0, WAITER_HEIGHT + 0.3, 0.0))
-	if follow_camera != null and follow_camera.first_person:
-		# In first person the waiter's head is the camera: the action shows
-		# a little below the middle of the screen.
-		head = get_viewport().get_visible_rect().size * Vector2(0.5, 0.62)
+	# The waiter's head is the camera: the action shows a little below the
+	# middle of the screen.
+	var head := get_viewport().get_visible_rect().size * Vector2(0.5, 0.62)
 	if task_time_left > 0.0:
 		# Busy: the chore's icon over his head with how much is left.
 		hud.show_action(head, null)
@@ -1741,11 +1713,10 @@ func _put_in_hand(hand: int, item: Node3D, item_scale: float) -> void:
 	tween.tween_property(item, "scale", Vector3.ONE * float(place["scale"]), 0.35)
 
 
-## Onde fica o que a mão segura: no osso da mão em terceira pessoa ou no canto
-## da tela em primeira pessoa (FollowCamera.hand_anchor), com a escala certa
-## para cada pai. Devolve {"parent", "position", "rotation", "scale"}.
+## Onde fica o que a mão segura: no canto da tela (FollowCamera.hand_anchor).
+## Devolve {"parent", "position", "rotation", "scale"}.
 func _hand_place(hand: int, item_scale: float) -> Dictionary:
-	if follow_camera != null and follow_camera.first_person and follow_camera.hand_anchor(hand) != null:
+	if follow_camera != null and follow_camera.hand_anchor(hand) != null:
 		# Perto da câmera tudo parece maior: encolhe e inclina para mostrar o topo.
 		return {
 			"parent": follow_camera.hand_anchor(hand),
@@ -1753,27 +1724,9 @@ func _hand_place(hand: int, item_scale: float) -> Dictionary:
 			"rotation": Vector3(deg_to_rad(18.0), 0.0, 0.0),
 			"scale": item_scale * FP_ITEM_SCALE,
 		}
-	var attachment: BoneAttachment3D = hands[hand]["attachment"]
-	if attachment != null:
-		# The hand bone sits inside the scaled waiter, so undo that scale.
-		return {"parent": attachment, "position": Vector3(0.0, 0.1, 0.0), "rotation": Vector3.ZERO, "scale": item_scale / WAITER_SCALE}
-	# Without a hand bone, the item floats in front of the waiter, right or left.
+	# Before the camera exists, the item floats in front of the waiter.
 	var side := -0.25 if hand == 0 else 0.25
 	return {"parent": player, "position": Vector3(side, 1.0, 0.28), "rotation": Vector3.ZERO, "scale": item_scale}
-
-
-## Trocou a câmera: o que está nas mãos vai para o osso da mão ou para o
-## canto da tela.
-func _on_view_changed(_first_person: bool) -> void:
-	for hand in range(hands.size()):
-		var item: Node3D = hands[hand].get("food")
-		if item == null or not is_instance_valid(item):
-			continue
-		var place := _hand_place(hand, float(hands[hand].get("item_scale", 1.0)))
-		item.reparent(place["parent"], false)
-		item.position = place["position"]
-		item.rotation = place["rotation"]
-		item.scale = Vector3.ONE * float(place["scale"])
 
 
 func _spawn_waiting_group() -> void:

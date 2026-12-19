@@ -14,7 +14,6 @@ const CHARACTER := "res://assets/kaykit_customers/characters/Knight.glb"
 const MODEL_SCALE := 0.55
 const WALK_SPEED := 4.2
 const RUN_MULTIPLIER := 1.6
-const TURN_SPEED := 12.0
 const WALK_EASE := 12.0
 const DASH_SPEED := 13.0
 const DASH_TIME := 0.22
@@ -30,8 +29,6 @@ const ATTACK_ARC_COS := 0.42
 const ATTACK_DAMAGE := 1
 ## Animação do golpe mais rápida que a original, para o ataque ser ágil.
 const ATTACK_ANIMATION_SPEED := 2.0
-## Até onde ele procura um esqueleto para mirar.
-const AIM_RANGE := 3.0
 ## Depois de levar um golpe ele pisca e fica intocável por este tempo.
 const INVULNERABLE_TIME := 0.8
 const KNOCKBACK := 5.0
@@ -184,10 +181,8 @@ func _physics_process(delta: float) -> void:
 	_swing_left = maxf(_swing_left - delta, 0.0)
 	var attacking := _swing_left > 0.0
 	blocking = has_shield() and controls_enabled and not dead and _dash_left <= 0.0 and not attacking and Input.is_action_pressed("block")
-	if camera != null and camera.first_person and _dash_left <= 0.0 and not dead:
+	if camera != null and _dash_left <= 0.0 and not dead:
 		rotation.y = camera.facing_yaw()
-	elif moving and not attacking:
-		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), 1.0 - exp(-TURN_SPEED * delta))
 	var running := moving and Input.is_action_pressed("run")
 	var speed := WALK_SPEED * (RUN_MULTIPLIER if running else 1.0)
 	if attacking:
@@ -230,7 +225,6 @@ func facing() -> Vector3:
 func attack() -> bool:
 	if dead or not controls_enabled or _attack_cooldown > 0.0 or _dash_left > 0.0 or blocking:
 		return false
-	_aim_at_nearest()
 	_combo = (_combo + 1) % 2
 	var clip_name := "attack_a" if _combo == 0 else "attack_b"
 	_play(clip_name, ATTACK_ANIMATION_SPEED)
@@ -258,28 +252,6 @@ func swing_hits() -> int:
 		enemy.take_hit(attack_damage(), to_enemy.normalized() if distance > 0.01 else facing())
 		hits += 1
 	return hits
-
-
-## Vira para o esqueleto vivo mais perto que esteja mais ou menos à frente
-## (em primeira pessoa quem mira é a câmera).
-func _aim_at_nearest() -> void:
-	if camera != null and camera.first_person:
-		return
-	var best: SkeletonEnemy = null
-	var best_distance := AIM_RANGE
-	for node in get_tree().get_nodes_in_group(SkeletonEnemy.GROUP):
-		var enemy := node as SkeletonEnemy
-		if enemy == null or not enemy.is_alive():
-			continue
-		var to_enemy := enemy.global_position - global_position
-		to_enemy.y = 0.0
-		var distance := to_enemy.length()
-		if distance < best_distance and (distance < 1.0 or facing().dot(to_enemy / distance) > -0.2):
-			best = enemy
-			best_distance = distance
-	if best != null:
-		var to_best := best.global_position - global_position
-		rotation.y = atan2(to_best.x, to_best.z)
 
 
 func dash() -> bool:

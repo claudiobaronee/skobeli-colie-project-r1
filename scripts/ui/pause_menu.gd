@@ -3,11 +3,10 @@ extends CanvasLayer
 ## O menu do Esc: pausa o turno e mostra duas abas.
 ## - Controles: cada ação com a tecla dela; clicar na tecla e apertar outra
 ##   troca (Esc cancela). Se a tecla nova já era de outra ação, as duas trocam.
-## - Câmera: terceira ou primeira pessoa, sensibilidade do mouse, campo de
-##   visão e eixo Y invertido.
+## - Câmera: sensibilidade do mouse, campo de visão e eixo Y invertido.
 ## Tudo fica salvo pelo GameSettings.
 
-## A câmera mudou (modo, sensibilidade, campo de visão ou eixo Y).
+## A câmera mudou (sensibilidade, campo de visão ou eixo Y).
 signal camera_changed
 ## Alguma tecla mudou.
 signal keys_changed
@@ -23,7 +22,6 @@ var _key_buttons := {}
 var _waiting_action := StringName()
 var _hint: Label
 var _resume_button: Button
-var _mode_option: OptionButton
 var _sensitivity_slider: HSlider
 var _sensitivity_label: Label
 var _fov_slider: HSlider
@@ -61,14 +59,6 @@ func close() -> void:
 	_root.visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-
-## A tecla de alternar a câmera, fora do menu.
-func toggle_camera_mode() -> void:
-	settings.first_person = not settings.first_person
-	settings.save_file()
-	_refresh()
-	camera_changed.emit()
 
 
 func _input(event: InputEvent) -> void:
@@ -205,15 +195,6 @@ func _build_camera_tab() -> Control:
 	box.name = "Câmera"
 	box.add_theme_constant_override("separation", 22)
 
-	_mode_option = OptionButton.new()
-	_mode_option.add_item("Terceira pessoa (atrás do garçom)")
-	_mode_option.add_item("Primeira pessoa (nos olhos do garçom)")
-	_mode_option.custom_minimum_size.x = 520
-	_mode_option.item_selected.connect(func(index: int) -> void:
-		settings.first_person = index == 1
-		_camera_setting_changed())
-	box.add_child(_setting_row("Modo", _mode_option))
-
 	_sensitivity_slider = _make_slider(GameSettings.SENSITIVITY_MIN, GameSettings.SENSITIVITY_MAX, 0.05)
 	_sensitivity_label = Label.new()
 	_sensitivity_slider.value_changed.connect(func(value: float) -> void:
@@ -307,7 +288,6 @@ func _refresh() -> void:
 	for action in _key_buttons:
 		(_key_buttons[action] as Button).text = GameSettings.key_text(action)
 	_syncing = true
-	_mode_option.select(1 if settings.first_person else 0)
 	_sensitivity_slider.value = settings.mouse_sensitivity
 	_sensitivity_label.text = "%.2fx" % settings.mouse_sensitivity
 	_fov_slider.value = settings.fov
