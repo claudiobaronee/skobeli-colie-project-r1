@@ -263,17 +263,19 @@ func take_hit(amount: int, direction: Vector3) -> void:
 	_play("hit", 1.4)
 
 
+## O golpe final: o esqueleto some na hora numa nuvenzinha de poeira, como os
+## clientes que perdem a paciência, e o saque salta dela (DungeonRun ouve
+## `died` neste mesmo instante).
 func _die() -> void:
 	state = State.DEAD
 	remove_from_group(GROUP)
-	# Não bloqueia mais ninguém, mas continua no chão.
 	collision_layer = 0
-	_play("death")
 	died.emit(self)
-	var tween := create_tween()
-	tween.tween_interval(2.5)
-	tween.tween_property(self, "position:y", position.y - 0.9, 1.2)
-	tween.tween_callback(queue_free)
+	var parent := get_parent() as Node3D
+	if parent != null:
+		DustCloud.spawn(parent, global_position + Vector3(0.0, 0.3, 0.0))
+	visible = false
+	queue_free()
 
 
 func _face(point: Vector3, delta: float) -> void:

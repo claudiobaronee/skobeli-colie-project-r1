@@ -41,7 +41,7 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no salão de pedra, do lado de fora, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
 
 - O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
-- Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. Cada um que cai deixa ingredientes no chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
+- Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. No golpe final, o esqueleto some numa nuvenzinha de poeira, como os clientes que perdem a paciência, e dela saltam ingredientes para o chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
 - A tocha dura 90 segundos. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
 - Depois da volta, a caverna fica fechada até o dia seguinte.
 

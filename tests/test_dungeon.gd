@@ -107,6 +107,9 @@ func _test_run() -> void:
 	enemy.take_hit(99, Vector3.RIGHT)
 	_check(not enemy.is_alive(), "o esqueleto morre sem vida")
 	_check(run.loot.size() > loot_before, "o esqueleto deixa cair saque")
+	_check(run.find_child("DustCloud", true, false) != null, "o esqueleto some numa nuvem de poeira")
+	await process_frame
+	_check(not is_instance_valid(enemy), "e não fica corpo no chão")
 	var pickup: LootPickup = run.loot[run.loot.size() - 1]
 	await create_timer(LootPickup.POP_TIME + 0.2).timeout
 	# Caiu perto do explorador: ele já pode ter pegado sozinho.
