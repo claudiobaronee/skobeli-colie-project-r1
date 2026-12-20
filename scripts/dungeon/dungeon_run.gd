@@ -26,6 +26,12 @@ const PICKUP_RANGE := 1.1
 const RETURN_SCENE := "res://main.tscn"
 const MUSHROOM := "cogumelo_das_cavernas"
 const STEW := "ensopado_de_cogumelo"
+## As Catacumbas alagadas (nível 2): os ingredientes delas e a receita do baú.
+const FISH := "peixe_cego"
+const MOSS := "musgo_luminoso"
+const GRILLED_FISH := "peixe_cego_na_brasa"
+## Quanto da velocidade as poças das Catacumbas tiram.
+const WATER_SLOW := 0.2
 ## Ingredientes comuns que os esqueletos também deixam cair.
 const COMMON_LOOT: Array[String] = ["carne", "legumes", "especiarias"]
 ## Chance de um esqueleto deixar cair uma peça de armadura.
@@ -38,6 +44,10 @@ const DIFFICULTY_PER_TORCH := 0.5
 ## Para os testes: uma semente fixa (-1 usa a do dia) e a cena de volta (""
 ## não troca de cena).
 var seed_override := -1
+## Para os testes: o nível (-1 usa o escolhido na boca da caverna).
+var level_override := -1
+## O nível desta descida (DungeonLevels).
+var level: Dictionary = DungeonLevels.LEVELS[0]
 var return_scene := RETURN_SCENE
 
 var layout: DungeonLayout
@@ -81,10 +91,15 @@ func _ready() -> void:
 	UiTheme.install()
 	GameSettings.add_default_actions()
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	level = DungeonLevels.get_level(level_override if level_override >= 0 else DungeonLevels.chosen)
+	difficulty = float(level["difficulty"])
 	var floor_seed := seed_override if seed_override >= 0 else GameState.dungeon_seed()
+	if level_id() > 1:
+		# Cada nível tem o seu andar do dia.
+		floor_seed = absi(hash([floor_seed, level_id()]))
 	layout = DungeonLayout.generate(floor_seed)
 	_rng.seed = floor_seed + 1
-	dungeon_floor = DungeonFloor.new(layout)
+	dungeon_floor = DungeonFloor.new(layout, bool(level["flooded"]))
 	add_child(dungeon_floor)
 
 	explorer = Explorer.new()
@@ -127,7 +142,7 @@ func _ready() -> void:
 
 	_spawn_enemies()
 	hud.set_health(explorer.health, int(explorer.max_health))
-	hud.flash("A masmorra! A tocha dura %d segundos." % int(torch_time))
+	hud.flash("%s! A tocha dura %d segundos." % [String(level["name"]), int(torch_time)])
 
 
 func _apply_camera_settings() -> void:
@@ -147,7 +162,12 @@ func _spawn_enemies() -> void:
 		var count := mini(1 + depth / 2 + _rng.randi_range(0, 1), 4)
 		var kinds: Array[String] = []
 		if room["kind"] == "treasure":
-			kinds = ["warrior", "minion"]
+			kinds.append("mage" if level_id() >= 2 else "warrior")
+			kinds.append("mage" if level_id() >= 2 else "minion")
+		elif level_id() >= 2:
+			# As Catacumbas só têm magos.
+			for i in range(count):
+				kinds.append("mage")
 		else:
 			for i in range(count):
 				var roll := _rng.randf()
@@ -178,6 +198,7 @@ func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
 	enemy.rotation.y = _rng.randf() * TAU
 	add_child(enemy)
 	enemy.died.connect(_on_enemy_died)
+	enemy.cast.connect(_on_enemy_cast)
 	enemies.append(enemy)
 	return enemy
 
@@ -211,6 +232,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
 ## difícil na hora, também para os esqueletos que já estão de pé.
+func level_id() -> int:
+	return int(level["id"])
+
+
+## O mago lançou: a bola de gelo sai dele em direção ao explorador.
+func _on_enemy_cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3) -> void:
+	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout))
+
+
 func light_spare_torch() -> bool:
 	if not spare_torch or finished:
 		return false
@@ -226,7 +256,7 @@ func light_spare_torch() -> bool:
 
 ## A dificuldade para mostrar, com vírgula: "1,5".
 func difficulty_text() -> String:
-	return ("%.1f" % difficulty).replace(".", ",")
+	return DungeonLevels.difficulty_text(difficulty)
 
 
 func _interact() -> void:
@@ -262,6 +292,7 @@ func _physics_process(delta: float) -> void:
 	if torch_left <= 0.0 and explorer.is_alive():
 		finish("torch")
 		return
+	explorer.slow = WATER_SLOW if dungeon_floor.in_water(explorer.global_position) else 0.0
 	_collect_loot()
 
 
@@ -341,12 +372,16 @@ func _on_enemy_died(enemy: SkeletonEnemy) -> void:
 	if enemy == torch_carrier:
 		torch_carrier = null
 		drop(LootPickup.TORCH_ITEM, 1, spot)
+	# Nas Catacumbas cai peixe cego e musgo luminoso no lugar do cogumelo.
+	var rare := MUSHROOM
+	if level_id() >= 2:
+		rare = FISH if _rng.randf() < 0.6 else MOSS
 	if _rng.randf() < 0.65:
-		drop(MUSHROOM, 1, spot)
+		drop(rare, 1, spot)
 	else:
 		drop(COMMON_LOOT[_rng.randi_range(0, COMMON_LOOT.size() - 1)], 2, spot)
 	if enemy.kind == "warrior" or _rng.randf() < 0.2:
-		drop(MUSHROOM, 1, spot)
+		drop(FISH if level_id() >= 2 else MUSHROOM, 1, spot)
 	if _rng.randf() < (ARMOR_DROP_WARRIOR if enemy.kind == "warrior" else ARMOR_DROP_OTHER):
 		drop_armor(spot)
 
@@ -382,11 +417,19 @@ func open_chest() -> void:
 		var tween := create_tween()
 		tween.tween_property(dungeon_floor.chest_lid, "rotation:x", deg_to_rad(-75.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var spot := dungeon_floor.chest_spot
-	for i in range(3):
-		drop(MUSHROOM, 1, spot)
-	drop("especiarias", 3, spot)
-	if not GameState.knows(STEW) and not found_recipes.has(STEW):
-		drop(LootPickup.RECIPE_PREFIX + STEW, 1, spot)
+	var scroll := STEW
+	if level_id() >= 2:
+		scroll = GRILLED_FISH
+		for i in range(2):
+			drop(FISH, 1, spot)
+		drop(MOSS, 2, spot)
+		drop("especiarias", 2, spot)
+	else:
+		for i in range(3):
+			drop(MUSHROOM, 1, spot)
+		drop("especiarias", 3, spot)
+	if not GameState.knows(scroll) and not found_recipes.has(scroll):
+		drop(LootPickup.RECIPE_PREFIX + scroll, 1, spot)
 	drop_armor(spot)
 	hud.flash("O baú estava cheio!")
 
@@ -438,7 +481,8 @@ func _note(brought: Dictionary) -> String:
 		var ingredient := Catalog.ingredient(ingredient_id)
 		parts.append("%d %s" % [int(brought[ingredient_id]), (ingredient.name if ingredient != null else ingredient_id).to_lower()])
 	for recipe_id in found_recipes:
-		parts.append("a receita do ensopado" if recipe_id == STEW else recipe_id)
+		var recipe := Catalog.recipe(recipe_id)
+		parts.append("a receita do " + (recipe.name.to_lower() if recipe != null else recipe_id))
 	for armor_id in found_armor:
 		var piece := Catalog.armor(armor_id)
 		parts.append((piece.name if piece != null else armor_id).to_lower() + " (no manequim)")

@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_bring_home()
 	await _test_run()
 	await _test_tavern_cave()
+	await _test_catacombs()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -174,10 +175,11 @@ func _test_run() -> void:
 	_check(run.spare_torch and not run.backpack.has(LootPickup.TORCH_ITEM), "a tocha fica de reserva, fora da mochila")
 	run.torch_left = 10.0
 	_check(run.light_spare_torch(), "a tecla acende a tocha de reserva")
-	_check(is_equal_approx(run.difficulty, 1.5) and is_equal_approx(run.torch_left, run.torch_time), "a luz volta ao máximo e a dificuldade sobe 0,5")
+	var base := float(DungeonLevels.get_level(1)["difficulty"])
+	_check(is_equal_approx(run.difficulty, base + 0.5) and is_equal_approx(run.torch_left, run.torch_time), "a luz volta ao máximo e a dificuldade sobe 0,5")
 	if other != null:
-		_check(other.max_health == ceili(other.base_health * 1.5), "os esqueletos de pé ganham vida")
-		_check(other.damage == maxi(floori(other.base_damage * 1.5), 1), "e batem mais forte")
+		_check(other.max_health == ceili(other.base_health * (base + 0.5)), "os esqueletos de pé ganham vida")
+		_check(other.damage == maxi(floori(other.base_damage * (base + 0.5)), 1), "e batem mais forte")
 	_check(not run.light_spare_torch(), "só uma tocha por descida")
 	run.queue_free()
 	await process_frame
@@ -189,7 +191,7 @@ func _test_run() -> void:
 	run.return_scene = ""
 	root.add_child(run)
 	await physics_frame
-	_check(is_equal_approx(run.difficulty, 1.0), "a próxima descida volta à dificuldade 1")
+	_check(is_equal_approx(run.difficulty, 2.0), "a próxima descida volta à dificuldade do nível (2 na Cripta)")
 	run.backpack = {"cogumelo_das_cavernas": 3}
 	run.torch_left = 0.01
 	for i in range(3):
@@ -246,3 +248,69 @@ func _test_tavern_cave() -> void:
 	_check(scene._get_available_action().get("kind") == "blocked", "depois da ida do dia, a caverna fica fechada")
 	scene.queue_free()
 	await process_frame
+
+
+## Nível 2, Catacumbas alagadas: liberado pelo pergaminho do ensopado,
+## escolhido na boca da caverna, com poças que atrasam, magos que lançam
+## gelo e o peixe cego.
+func _test_catacombs() -> void:
+	GameState.new_game()
+	_check(DungeonLevels.unlocked_count() == 1 and not DungeonLevels.is_unlocked(2), "jogo novo só tem a Cripta rasa")
+	GameState.known_recipes.append("ensopado_de_cogumelo")
+	_check(DungeonLevels.is_unlocked(2), "o pergaminho do ensopado libera as Catacumbas")
+	var tavern: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(tavern)
+	await process_frame
+	tavern._enter_dungeon()
+	_check(tavern.level_panel.is_open(), "com dois níveis, a caverna abre a escolha")
+	var button := tavern.level_panel.find_child("Descer_2", true, false) as Button
+	_check(button != null and not button.disabled, "as Catacumbas podem ser escolhidas")
+	tavern.level_panel.close()
+	tavern.queue_free()
+	await process_frame
+
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 11
+	run.level_override = 2
+	run.return_scene = ""
+	root.add_child(run)
+	for i in range(3):
+		await physics_frame
+	_check(is_equal_approx(run.difficulty, 2.5), "as Catacumbas começam na dificuldade 2,5")
+	var only_mages := not run.enemies.is_empty()
+	for enemy in run.enemies:
+		only_mages = only_mages and enemy.kind == "mage"
+	_check(only_mages, "as Catacumbas só têm magos esqueletos")
+	_check(run.enemies[0].max_health == 5 and run.enemies[0].damage == 2, "a dificuldade dobrada deixa o mago com 5 de vida e 2 de dano")
+	var pool_mesh := run.dungeon_floor.find_child("Water", false, false).get_child(0) as MeshInstance3D
+	_check(pool_mesh.position.y > 0.025, "a água fica por cima do ladrilho do chão")
+	_check(not run.dungeon_floor.water.is_empty(), "o chão das Catacumbas tem poças")
+	# Na poça o explorador fica 0,2 mais lento.
+	var pool: Vector3 = run.dungeon_floor.water[0]["center"]
+	_check(run.dungeon_floor.in_water(pool), "o meio da poça conta como água")
+	run.explorer.global_position = pool + Vector3(0.0, 0.1, 0.0)
+	await physics_frame
+	await physics_frame
+	_check(is_equal_approx(run.explorer.slow, DungeonRun.WATER_SLOW), "a poça deixa o explorador mais lento")
+	run.explorer.global_position = run.dungeon_floor.arrival_spot
+	await physics_frame
+	await physics_frame
+	_check(is_zero_approx(run.explorer.slow), "fora da poça, velocidade normal")
+	# A bola de gelo voa até o explorador e tira vida.
+	var mage := run.spawn_enemy("mage", run.explorer.global_position + Vector3(0.0, 0.0, 6.0))
+	var health := run.explorer.health
+	run._on_enemy_cast(mage, run.explorer.global_position + Vector3(1.2, 0.0, 0.0), Vector3.LEFT)
+	await create_timer(0.6).timeout
+	_check(run.explorer.health < health, "a bola de gelo tira vida do explorador")
+	# O baú tem peixe cego e o pergaminho do peixe na brasa.
+	run.open_chest()
+	var has_fish := false
+	var has_scroll := false
+	for item in run.loot:
+		has_fish = has_fish or item.item == DungeonRun.FISH
+		has_scroll = has_scroll or (item.is_recipe() and item.recipe_id() == DungeonRun.GRILLED_FISH)
+	_check(has_fish and has_scroll, "o baú das Catacumbas tem peixe cego e o pergaminho do peixe na brasa")
+	_check(Catalog.recipe(DungeonRun.GRILLED_FISH) != null and Catalog.ingredient(DungeonRun.MOSS) != null, "a receita e os ingredientes novos estão no catálogo")
+	run.queue_free()
+	await process_frame
+	DungeonLevels.chosen = 1

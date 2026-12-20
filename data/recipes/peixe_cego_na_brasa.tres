@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RecipeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/recipe_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/fish.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "peixe_cego_na_brasa"
+name = "Peixe cego na brasa"
+prep_time = 9.0
+price = 40
+model = "food_dinner"
+model_scale = 0.24
+icon = ExtResource("2_icon")
+ingredients = Dictionary[String, int]({"peixe_cego": 2, "musgo_luminoso": 1})
+tier = 2
