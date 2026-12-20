@@ -1,0 +1,60 @@
+class_name EnemyStats
+extends RefCounted
+## Vida, dano e velocidade de todos os mobs da masmorra, num lugar só. Mude
+## aqui, e o jogo, o README e os testes usam os mesmos números.
+##
+## Os valores são os de antes da dificuldade. A dificuldade da descida (a
+## base do nível em DungeonLevels, mais 0,5 pela tocha de reserva) multiplica
+## a vida, arredondada para cima, e o dano, arredondado para baixo e nunca
+## menos de 1. Na Cripta rasa a dificuldade é 2: o minion fica com 6 de vida
+## e 2 de dano, e o rogue com 4 de vida, 3 de dano de frente e 4 pelas costas.
+##
+## - health: vida.
+## - damage: dano do golpe (do mago, da bola de gelo). Aceita meio ponto, que
+##   a dificuldade arredonda.
+## - backstab: dano do golpe pelas costas do explorador (só quem tem).
+## - speed: velocidade correndo, em m/s (o explorador anda a 4,2).
+## - ranged: ataca de longe (o mago).
+## - hides: espera atrás de uma pedra até o explorador chegar a metade da
+##   sala (o raio de ameaça; HIDDEN_NOTICE fora de uma sala) ou o acertar.
+## - invisible: fica invisível até começar o primeiro golpe (meio segundo
+##   antes do dano) ou levar um golpe, e contorna o explorador para atacar
+##   pelas costas.
+
+const KINDS := {
+	"minion": {"health": 3, "damage": 1.0, "speed": 2.7},
+	"rogue": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true},
+	"warrior": {"health": 5, "damage": 2.0, "speed": 2.3},
+	"mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true},
+}
+
+## O escondido fora de uma sala só nota o explorador a menos desta distância
+## (em metros); numa sala, o raio é metade do lado maior dela.
+const HIDDEN_NOTICE := 3.0
+## Invisível, desiste de chegar pelas costas depois deste tempo (segundos)
+## e golpeia de onde estiver.
+const STALK_TIME := 4.0
+
+
+static func of(kind: String) -> Dictionary:
+	return KINDS.get(kind, KINDS["minion"])
+
+
+## A vida com a dificuldade (para cima).
+static func health_at(kind: String, difficulty: float) -> int:
+	return ceili(float(of(kind)["health"]) * difficulty)
+
+
+## Um dano da tabela com a dificuldade (para baixo, nunca menos de 1).
+static func scaled_damage(base: float, difficulty: float) -> int:
+	return maxi(floori(base * difficulty + 0.0001), 1)
+
+
+static func damage_at(kind: String, difficulty: float) -> int:
+	return scaled_damage(float(of(kind)["damage"]), difficulty)
+
+
+## O dano pelas costas; quem não tem usa o dano normal.
+static func backstab_at(kind: String, difficulty: float) -> int:
+	var stats := of(kind)
+	return scaled_damage(float(stats.get("backstab", stats["damage"])), difficulty)

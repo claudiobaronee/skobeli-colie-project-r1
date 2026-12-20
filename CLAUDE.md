@@ -27,7 +27,8 @@ descreve as regras, os controles e o cardápio.
   `Catalog.ARMOR_SETS`), a coleção e o que está vestido em `GameState` (`armor_stats()` soma os bônus),
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.
   `DungeonLayout` gera a planta do andar a partir de uma semente (`GameState.dungeon_seed()`),
-  `DungeonFloor` monta as peças, `Explorer` é o herói com espada, `SkeletonEnemy` os inimigos,
+  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `Explorer` é o herói com espada, `SkeletonEnemy` os inimigos
+  (vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.

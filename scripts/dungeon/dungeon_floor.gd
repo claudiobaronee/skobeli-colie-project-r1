@@ -32,6 +32,13 @@ var water: Array[Dictionary] = []
 const WATER_LIGHT := Color("7fd6c8")
 ## Altura da água acima do chão (o ladrilho tem 2,5 cm).
 const WATER_HEIGHT := 0.03
+## A pedra de esconder fica a esta distância do rogue, do lado da porta.
+const HIDE_GAP := 1.1
+## Os cantos com caixas, barris ou pedras, e os ladrilhos em volta deles.
+var _props := {}
+var _taken := {}
+## Onde já agacha um rogue.
+var _hiding_tiles: Array[Vector2i] = []
 
 
 func _init(p_layout: DungeonLayout, p_flooded := false) -> void:
@@ -262,8 +269,89 @@ func _dress_room(index: int) -> void:
 			continue
 		var piece: String = props[(seed_index / 3 + i) % props.size()]
 		var inward := (Vector3(layout.room_center(index)) - DungeonLayout.tile_to_world(corner)).normalized() * 0.35
-		var solid := not piece.begins_with("rubble")
-		_model(piece, DungeonLayout.tile_to_world(corner) - inward * 0.6, float(seed_index % 7) * 0.5, Vector3.ONE * 0.5, 1 if solid else 0)
+		var rock := DungeonTavern.is_big_rock(piece)
+		var model := _model(piece, DungeonLayout.tile_to_world(corner) - inward * 0.6, float(seed_index % 7) * 0.5, Vector3.ONE * 0.5, 0 if rock else 1)
+		if rock:
+			DungeonTavern.rock_collider(self, model)
+		# O canto e os ladrilhos ao lado dele (a pedra grande passa do canto).
+		_props[corner] = true
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				_taken[corner + Vector2i(dx, dy)] = true
+
+
+## Põe uma pedra grande na sala `index` para um rogue se esconder atrás e
+## devolve {"spot": onde ele agacha, "rock": o corpo da pedra, "watch": a
+## porta que ele vigia}; vazio se a sala não tem lugar. O lugar é o mais
+## longe das portas, fora dos cantos com caixas, da linha das portas (por
+## onde se cruza a sala) e das outras pedras de esconder.
+func add_hiding_rock(index: int) -> Dictionary:
+	var rect: Rect2i = layout.rooms[index]["rect"]
+	var center := layout.room_center_tile(index)
+	var doors := _door_tiles(rect)
+	var best := Vector2i.ZERO
+	var best_score := -1.0
+	# Sala pequena e cheia: cada volta deixa uma regra de lado (primeiro o
+	# espaço entre rogues, depois a volta dos cantos, depois a das portas).
+	for strictness in [3, 2, 1, 0]:
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				var tile := Vector2i(x, y)
+				if tile.x == center.x or tile.y == center.y or _props.has(tile) or _hiding_tiles.has(tile):
+					continue
+				if strictness >= 3 and _near_hiding_rock(tile):
+					continue
+				if strictness >= 2 and _taken.has(tile):
+					continue
+				var score := 99.0
+				for door: Vector2i in doors:
+					score = minf(score, Vector2(tile - door).length())
+				if strictness >= 1 and score <= 1.5:
+					continue
+				if score > best_score:
+					best_score = score
+					best = tile
+		if best_score >= 0.0:
+			break
+	if best_score < 0.0:
+		return {}
+	var spot := DungeonLayout.tile_to_world(best)
+	var watch := layout.room_center(index)
+	var nearest := INF
+	for door: Vector2i in doors:
+		var door_point := DungeonLayout.tile_to_world(door)
+		if door_point.distance_to(spot) < nearest:
+			nearest = door_point.distance_to(spot)
+			watch = door_point
+	var toward := watch - spot
+	toward.y = 0.0
+	toward = toward.normalized() if toward.length() > 0.01 else Vector3.FORWARD
+	# A pedra de frente para a porta, com o lado comprido atravessado.
+	var model := _model("rubble_half", spot + toward * HIDE_GAP, atan2(toward.x, toward.z), Vector3.ONE * 0.5)
+	var body := DungeonTavern.rock_collider(self, model)
+	body.name = "HidingRock"
+	_hiding_tiles.append(best)
+	return {"spot": spot, "rock": body, "watch": watch}
+
+
+func _near_hiding_rock(tile: Vector2i) -> bool:
+	for other in _hiding_tiles:
+		if absi(other.x - tile.x) <= 1 and absi(other.y - tile.y) <= 1:
+			return true
+	return false
+
+
+## Os ladrilhos da borda da sala por onde entra um corredor.
+func _door_tiles(rect: Rect2i) -> Array[Vector2i]:
+	var doors: Array[Vector2i] = []
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			var tile := Vector2i(x, y)
+			for step in DungeonLayout.DIRECTIONS:
+				if not rect.has_point(tile + step) and layout.is_floor(tile + step):
+					doors.append(tile)
+					break
+	return doors
 
 
 func _touches_corridor(tile: Vector2i) -> bool:
