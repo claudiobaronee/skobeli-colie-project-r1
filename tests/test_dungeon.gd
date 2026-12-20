@@ -41,9 +41,18 @@ func _test_layout() -> void:
 		var layout := DungeonLayout.generate(seed_value)
 		var count := layout.rooms.size()
 		_check(count >= DungeonLayout.MIN_ROOMS and count <= DungeonLayout.MAX_ROOMS, "semente %d: número de salas" % seed_value)
-		_check(layout.reachable_rooms() == count, "semente %d: toda sala é alcançável da entrada" % seed_value)
+		_check(layout.reachable_rooms() == 1, "semente %d: sem cavar, só se alcança a sala de entrada" % seed_value)
+		_check(layout.reachable_rooms(true) == count, "semente %d: cavando, toda sala se alcança" % seed_value)
 		_check(layout.treasure != layout.entrance, "semente %d: o baú não fica na entrada" % seed_value)
 		_check(layout.rooms[layout.entrance]["kind"] == "entrance", "semente %d: a entrada está marcada" % seed_value)
+		_check((layout.rooms[layout.entrance]["cell"] as Vector2i).x == 0, "semente %d: a entrada fica na coluna da esquerda" % seed_value)
+		# Entre duas salas sempre há rocha: nenhuma sala encosta noutra.
+		var apart := true
+		for a in range(count):
+			for b in range(a + 1, count):
+				var grown := (layout.rooms[a]["rect"] as Rect2i).grow(1)
+				apart = apart and not grown.intersects(layout.rooms[b]["rect"])
+		_check(apart, "semente %d: as salas ficam separadas por rocha" % seed_value)
 		if layout.signature() != first.signature():
 			different += 1
 	_check(different > 50, "sementes diferentes dão andares diferentes")
@@ -409,31 +418,43 @@ func _test_catacombs() -> void:
 	DungeonLevels.chosen = 1
 
 
-## Passagens de rocha: todo andar tem pelo menos um atalho ou bolsão fechado,
-## as salas continuam alcançáveis sem minerar, e os bolsões só minerando.
+## A rocha maciça: todo ladrilho do bloco que não é sala nem bolsão é rocha;
+## há veios de carvão e ferro; os bolsões só se alcançam cavando; e cavando
+## tudo, o andar inteiro abre.
 func _test_layout_rock() -> void:
+	var ores := {}
 	for seed_value in range(1, 60):
 		var layout := DungeonLayout.generate(seed_value)
-		_check(not layout.rock.is_empty(), "semente %d: há passagens tapadas por rocha" % seed_value)
-		for tile: Vector2i in layout.rock:
-			_check(layout.is_floor(tile) and not layout.is_open(tile), "semente %d: a rocha fica num ladrilho de chão fechado" % seed_value)
-			_check(layout.rock[tile] == "", "semente %d: por enquanto a rocha é só pedra" % seed_value)
+		var span := DungeonLayout.GRID * DungeonLayout.CELL
+		var solid := true
+		for x in range(span.x):
+			for y in range(span.y):
+				var tile := Vector2i(x, y)
+				solid = solid and (layout.is_open(tile) != layout.is_rock(tile))
+		_check(solid, "semente %d: fora das salas e bolsões, tudo é rocha" % seed_value)
+		_check(not layout.is_open(Vector2i(-1, 0)) and not layout.is_rock(Vector2i(-1, 0)), "semente %d: fora do bloco não se cava" % seed_value)
+		for tile in layout.rock:
+			if String(layout.rock[tile]) != "":
+				ores[layout.rock[tile]] = true
 		var open := layout.reachable_tiles()
 		var mined := layout.reachable_tiles(true)
-		_check(layout.reachable_rooms() == layout.rooms.size(), "semente %d: o caminho até o baú não depende de minerar" % seed_value)
+		_check(not layout.pockets.is_empty(), "semente %d: há bolsões escondidos" % seed_value)
 		for index in range(layout.pockets.size()):
 			var center := DungeonLayout.world_to_tile(layout.pocket_center(index))
-			_check(not open.has(center) and mined.has(center), "semente %d: o bolsão %d só se alcança minerando" % [seed_value, index])
-		# Minerar tudo abre o andar inteiro.
+			_check(not open.has(center) and mined.has(center), "semente %d: o bolsão %d só se alcança cavando" % [seed_value, index])
+		var rock_count := layout.rock.size()
 		for tile in layout.rock.keys():
 			layout.mine(tile)
-		_check(layout.reachable_tiles().size() == layout.floor_tiles.size(), "semente %d: minerando tudo, todo o chão se alcança" % seed_value)
+		_check(layout.reachable_tiles().size() == layout.floor_tiles.size(), "semente %d: cavando tudo, todo o chão se alcança" % seed_value)
+		_check(layout.rock.is_empty() and layout.dug.size() == rock_count, "semente %d: o que se cava vira túnel" % seed_value)
+	_check(ores.has("carvao") and ores.has("ferro"), "a rocha tem veios de carvão e de ferro")
 
 
-## Na cena: o golpe de espada lasca a rocha à frente, ela cai depois de
-## tantos golpes quanto a dureza da pedra, a passagem abre e a pedra salta
-## dela para a mochila; na volta, a pedra vai para os minerais, não para a
-## despensa.
+## Na cena: o explorador cava o bloco à frente da sala de entrada com a
+## espada velha (4 golpes na pedra), a parede de tijolo cai junto, a pedra
+## vai para a mochila e, na volta, para os minerais. Com 5 pedras fabrica a
+## picareta de pedra, que vai para a barra e cava em 2 golpes; o ferro pede
+## picareta; e o carvão vira tochas que se fincam no chão.
 func _test_mining() -> void:
 	GameState.new_game()
 	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
@@ -442,48 +463,98 @@ func _test_mining() -> void:
 	root.add_child(run)
 	for i in range(3):
 		await physics_frame
-	_check(not run.dungeon_floor.rocks.is_empty(), "o andar tem rochas para minerar")
-	if run.dungeon_floor.rocks.is_empty():
-		run.queue_free()
-		return
 	for enemy in run.enemies.duplicate():
 		enemy.queue_free()
 	run.enemies.clear()
-	var rock: MineableRock = run.dungeon_floor.rocks[0]
-	_check(rock.hardness == Catalog.mineral("pedra").hardness, "a rocha pura tem a dureza da pedra")
-	# O explorador para ao lado da rocha, olhando para ela, num ladrilho aberto.
-	var stand := Vector2i.ZERO
-	for step in DungeonLayout.DIRECTIONS:
-		if run.layout.is_open(rock.tile + step):
-			stand = rock.tile + step
-			break
+	var rock_mass := run.dungeon_floor.rock_mass
+	_check(rock_mass.get_child_count() > 1, "a rocha em volta das salas tem malha")
+	_check(run.explorer.tool != null and run.explorer.tool.id == Catalog.STARTER_TOOL, "a descida começa com a espada velha na mão")
+	_check(run.hud.find_child("Slot_9", true, false) != null, "a barra tem 9 espaços")
+	# O explorador para na borda direita da sala de entrada, olhando para a rocha.
+	var rect: Rect2i = run.layout.rooms[run.layout.entrance]["rect"]
+	var stand := Vector2i(rect.end.x - 1, rect.position.y + rect.size.y / 2)
+	var target := stand + Vector2i.RIGHT
 	run.explorer.global_position = DungeonLayout.tile_to_world(stand) + Vector3(0.0, 0.05, 0.0)
-	var toward := rock.global_position - run.explorer.global_position
-	run.explorer.rotation.y = atan2(toward.x, toward.z)
+	run.explorer.rotation.y = PI * 0.5
 	run.explorer.camera = null
 	await physics_frame
-	_check(run.explorer.rock_in_reach() == rock, "a rocha à frente fica ao alcance do golpe")
-	_check(run._nearby() == "rock", "perto da rocha, a dica é minerar")
-	for i in range(rock.hardness - 1):
+	_check(run.layout.is_rock(target), "atrás da parede da sala há rocha")
+	_check(run.explorer.rock_in_reach() == target, "o bloco à frente fica ao alcance do golpe")
+	_check(run._nearby() == "rock", "perto da rocha, a dica é cavar")
+	var covered := rock_mass.covers.has(target)
+	var hardness := rock_mass.hardness_at(target)
+	_check(hardness == Catalog.mineral(run.layout.vein_at(target) if run.layout.vein_at(target) != "" else "pedra").hardness, "o bloco tem a dureza do mineral dele")
+	for i in range(hardness - 1):
 		run.explorer.swing_hits()
-	_check(rock.is_intact() and run.layout.is_rock(rock.tile), "a rocha aguenta os primeiros golpes")
+	_check(run.layout.is_rock(target) and int(rock_mass.damage.get(target, 0)) == hardness - 1, "o bloco aguenta os primeiros golpes e vai rachando")
 	run.explorer.swing_hits()
-	_check(not rock.is_intact() and run.layout.is_open(rock.tile), "no último golpe a rocha cai e a passagem abre")
+	_check(run.layout.is_open(target) and run.layout.is_tunnel(target), "no último golpe o bloco cai e vira túnel")
+	_check(covered and not rock_mass.covers.has(target), "a parede de tijolo da frente cai junto")
 	var stones := 0
 	for pickup in run.loot:
-		if is_instance_valid(pickup) and pickup.item == MineableRock.STONE:
-			stones += 1
-	_check(stones >= Catalog.mineral("pedra").min_yield, "a rocha solta pedra")
+		if is_instance_valid(pickup) and Catalog.mineral(pickup.item) != null:
+			stones += pickup.amount
+	_check(stones >= 1, "o bloco solta o que tinha")
 	await create_timer(LootPickup.POP_TIME + 0.2).timeout
 	for pickup in run.loot.duplicate():
 		if is_instance_valid(pickup) and pickup.landed:
 			run.collect(pickup)
-	var carried := int(run.backpack.get(MineableRock.STONE, 0))
-	_check(carried == stones, "a pedra vai para a mochila")
+	var carried := 0
+	for item in run.backpack:
+		carried += int(run.backpack[item])
+	_check(carried == stones, "o que caiu vai para a mochila")
+
+	# Craft: 5 pedras na mochila fazem a picareta de pedra, que entra na barra.
+	var pickaxe := Catalog.tool("picareta_de_pedra")
+	run.backpack["pedra"] = 3
+	GameState.minerals["pedra"] = 1
+	_check(GameState.why_not_craft(pickaxe, run.backpack) != "", "com 4 pedras não dá para fazer a picareta")
+	run.backpack["pedra"] = 4
+	_check(GameState.craft(pickaxe, run.backpack), "com 5 pedras (mochila e casa) sai a picareta")
+	_check(not run.backpack.has("pedra") and GameState.mineral_stock("pedra") == 0, "o craft gasta primeiro a mochila e depois o baú de casa")
+	_check(not GameState.craft(pickaxe, {"pedra": 99}), "não se faz duas picaretas iguais")
+	var slot := GameState.hotbar.find("picareta_de_pedra")
+	_check(slot > 0, "a picareta vai para o primeiro espaço vazio da barra")
+	run._on_crafted(pickaxe)
+	run.select_slot(slot)
+	_check(run.explorer.tool == pickaxe and run.explorer.mining_power() == 2, "a picareta na mão cava 2 por golpe")
+	var next := target + Vector2i.RIGHT
+	if run.layout.is_rock(next) and run.layout.vein_at(next) == "":
+		_check(rock_mass.hits_left(next, run.explorer.mining_power()) == 2, "com a picareta, a pedra cai em 2 golpes")
+
+	# Ferro pede picareta.
+	var iron := RockMass.NO_TILE
+	for tile in run.layout.rock:
+		if run.layout.rock[tile] == "ferro":
+			iron = tile
+			break
+	_check(iron != RockMass.NO_TILE, "o andar tem ferro")
+	if iron != RockMass.NO_TILE:
+		_check(rock_mass.hit(iron, 99, 0) == "tier" and run.layout.is_rock(iron), "a espada não quebra o ferro")
+		_check(rock_mass.hit(iron, 99, 1) == "broken", "a picareta de pedra quebra o ferro")
+		_check(RockMass.yields("ferro", RandomNumberGenerator.new()).has("ferro"), "o bloco de ferro dá minério de ferro")
+	_check(rock_mass.hit(Vector2i(-1, 3), 99, 9) == "bedrock", "fora do andar a rocha não quebra")
+
+	# Tochas: 1 carvão dá 3, e cada uma se finca no chão.
+	var torch := Catalog.tool("tocha_de_carvao")
+	_check(GameState.craft(torch, {"carvao": 1}) and GameState.tool_count(torch.id) == 3, "um carvão faz 3 tochas")
+	run.select_slot(GameState.hotbar.find(torch.id))
+	run.explorer.global_position = DungeonLayout.tile_to_world(stand) + Vector3(0.0, 0.05, 0.0)
+	var placed := run.place_torch()
+	_check(placed != null and placed.find_child("*", true, false) != null and GameState.tool_count(torch.id) == 2, "a tocha fica fincada e sobram 2")
+	_check(placed != null and not placed.find_children("*", "OmniLight3D", true, false).is_empty(), "a tocha fincada ilumina")
+
+	var expected := {}
+	for mineral in Catalog.minerals():
+		expected[mineral.id] = GameState.mineral_stock(mineral.id) + int(run.backpack.get(mineral.id, 0))
 	run.finish("stairs")
-	_check(GameState.mineral_stock(MineableRock.STONE) == carried and GameState.stock(MineableRock.STONE) == 0, "na volta, a pedra entra nos minerais, não na despensa")
+	var home_ok := true
+	for mineral_id in expected:
+		home_ok = home_ok and GameState.mineral_stock(mineral_id) == int(expected[mineral_id])
+	_check(home_ok, "na volta, os minerais da mochila entram no baú de casa")
 	GameState.load_game()
-	_check(GameState.mineral_stock(MineableRock.STONE) == carried, "os minerais ficam no save")
+	_check(GameState.tool_count("picareta_de_pedra") == 1 and GameState.hotbar.has("picareta_de_pedra"), "a picareta e a barra ficam no save")
+	_check(GameState.stock("pedra") == 0, "pedra não vai para a despensa")
 	GameState.expedition_note = ""
 	run.queue_free()
 	await process_frame

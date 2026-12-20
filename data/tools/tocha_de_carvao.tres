@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ToolData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/torch.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "tocha_de_carvao"
+name = "Tocha"
+icon = ExtResource("2_icon")
+kind = 2
+damage = 1
+mining_power = 0
+mining_tier = 0
+recipe = {"carvao": 1}
+makes = 3
+color = Color(1, 0.65, 0.3, 1)
+order = 3

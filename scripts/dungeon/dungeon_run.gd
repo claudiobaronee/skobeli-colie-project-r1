@@ -13,10 +13,14 @@ extends Node3D
 ## - quando a vida acaba: desmaia e volta com metade de cada ingrediente.
 ## Os pergaminhos de receita e as peças de armadura nunca se perdem.
 ##
-## O andar tem passagens tapadas por rocha (DungeonLayout.rock): o golpe de
-## espada também minera, e cada bloco quebrado abre a passagem e solta pedra,
-## que volta na mochila para GameState.minerals. Atrás de algumas rochas há
-## bolsões escondidos com um baú pequeno.
+## As salas ficam soltas dentro da rocha maciça (DungeonLayout, RockMass), sem
+## corredor: para ir de uma a outra é preciso cavar. Cada bloco quebrado vira
+## túnel e solta pedra (ou o minério do veio: carvão, ferro), que volta na
+## mochila para GameState.minerals. Na barra de 1 a 9 (teclas ou rodinha do
+## mouse) fica o que vai na mão: a espada velha e o que se fabrica na aba
+## Craft do inventário (picaretas cavam mais rápido, espadas batem mais, e as
+## tochas se fincam no chão para iluminar o túnel). Em algumas células vazias
+## há bolsões escondidos com um baú pequeno.
 ##
 ## Peças de armadura (que ainda não foram achadas) caem às vezes dos
 ## esqueletos, mais dos guerreiros, e sempre do baú do fundo.
@@ -24,7 +28,7 @@ extends Node3D
 ## No modo debug (F1) o explorador não leva dano, a tocha não apaga e dá para
 ## descer mais de uma vez no mesmo dia.
 
-const TORCH_TIME := 90.0
+const TORCH_TIME := 150.0
 const STAIRS_RANGE := 1.8
 const CHEST_RANGE := 2.2
 const PICKUP_RANGE := 1.1
@@ -92,6 +96,12 @@ var _rng := RandomNumberGenerator.new()
 var _end_wait := 0.0
 var _fp_sword: Node3D
 var _fp_swing: Tween
+## O espaço da barra (0 a 8) que está na mão.
+var selected_slot := 0
+## As salas e bolsões que o explorador já achou (para avisar ao abrir um).
+var _found_places: Dictionary = {}
+## As tochas fincadas no chão nesta descida.
+var placed_torches: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -104,18 +114,20 @@ func _ready() -> void:
 	if level_id() > 1:
 		# Cada nível tem o seu andar do dia.
 		floor_seed = absi(hash([floor_seed, level_id()]))
-	layout = DungeonLayout.generate(floor_seed)
+	layout = DungeonLayout.generate(floor_seed, level_id())
 	_rng.seed = floor_seed + 1
 	dungeon_floor = DungeonFloor.new(layout, bool(level["flooded"]))
 	add_child(dungeon_floor)
-	for rock in dungeon_floor.rocks:
-		rock.broken.connect(_on_rock_broken)
+	dungeon_floor.rock_mass.broken.connect(_on_rock_broken)
+	dungeon_floor.rock_mass.refused.connect(_on_rock_refused)
+	_found_places["room_%d" % layout.entrance] = true
 
 	explorer = Explorer.new()
 	explorer.position = dungeon_floor.arrival_spot
 	explorer.rotation.y = PI * 0.5
 	add_child(explorer)
 	explorer.invincible = GameState.debug_mode
+	explorer.rock_mass = dungeon_floor.rock_mass
 	explorer.hurt.connect(_on_explorer_hurt)
 	explorer.died.connect(_on_explorer_died)
 
@@ -146,12 +158,14 @@ func _ready() -> void:
 	inventory_panel.can_open = func() -> bool: return not finished
 	add_child(inventory_panel)
 	inventory_panel.changed.connect(_on_armor_changed)
+	inventory_panel.crafted.connect(_on_crafted)
 	_apply_camera_settings()
 	follow_camera.snap()
 
 	_spawn_enemies()
+	select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
 	hud.set_health(explorer.health, int(explorer.max_health))
-	hud.flash("%s! A tocha dura %d segundos." % [String(level["name"]), int(torch_time)])
+	hud.flash("%s! As salas estão escondidas na rocha: cave para achar. A tocha dura %d s." % [String(level["name"]), int(torch_time)])
 
 
 func _apply_camera_settings() -> void:
@@ -228,13 +242,28 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _end_wait <= 0.0 and (event.is_action_pressed("interact") or event.is_action_pressed("start_day")):
 			go_home()
 		return
+	var wheel := event as InputEventMouseButton
+	if wheel != null and wheel.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if wheel.button_index == MOUSE_BUTTON_WHEEL_UP:
+			select_slot(posmod(selected_slot - 1, GameState.HOTBAR_SIZE))
+			return
+		if wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			select_slot(posmod(selected_slot + 1, GameState.HOTBAR_SIZE))
+			return
 	if event.is_action_pressed("attack"):
 		# O clique que prende o mouse na janela não conta como golpe.
 		if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
-		if explorer.attack():
+		if explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH:
+			if place_torch() != null:
+				_swing_first_person_sword()
+		elif explorer.attack():
 			_swing_first_person_sword()
 		return
+	for i in range(GameState.HOTBAR_SIZE):
+		if event.is_action_pressed("hotbar_%d" % (i + 1)):
+			select_slot(i)
+			return
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
@@ -298,7 +327,7 @@ func _nearby() -> String:
 		return "chest"
 	if _nearby_cache() >= 0:
 		return "cache"
-	if explorer.rock_in_reach() != null:
+	if layout.is_rock(explorer.rock_in_reach()):
 		return "rock"
 	return ""
 
@@ -349,7 +378,7 @@ func _process(_delta: float) -> void:
 		"cache":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
 		"rock":
-			hud.set_hint([["Clique / " + GameSettings.key_text("attack"), "minerar a rocha"]])
+			hud.set_hint([["Clique / " + GameSettings.key_text("attack"), _rock_hint()]])
 		_:
 			if spare_torch:
 				hud.set_hint([[GameSettings.key_text("use_torch"), "acender a tocha nova (mais difícil)"]])
@@ -473,16 +502,96 @@ func open_chest() -> void:
 	hud.flash("O baú estava cheio!")
 
 
-## Um bloco de rocha desmoronou: a passagem abre e a pedra (e o minério do
-## veio, quando houver) salta dele.
-func _on_rock_broken(rock: MineableRock) -> void:
-	layout.mine(rock.tile)
-	var spot := rock.global_position
-	var found := rock.yields(_rng)
+## O que a dica mostra diante de um bloco: o que ele é e quantos golpes
+## faltam com o que está na mão.
+func _rock_hint() -> String:
+	var rock_mass := dungeon_floor.rock_mass
+	var tile := explorer.rock_in_reach()
+	var vein := layout.vein_at(tile)
+	var what := "cavar a rocha" if vein.is_empty() else "minerar " + Catalog.item_name(vein).to_lower()
+	if explorer.mining_tier() < rock_mass.tier_at(tile):
+		return "%s (precisa de picareta de pedra)" % what
+	var left := rock_mass.hits_left(tile, explorer.mining_power())
+	return "%s (%d %s)" % [what, left, "golpe" if left == 1 else "golpes"]
+
+
+## Um bloco de rocha caiu: vira túnel e o que ele tinha salta dele. Se o
+## túnel abriu numa sala ou num bolsão que ainda não tinha sido achado, avisa.
+func _on_rock_broken(tile: Vector2i, vein: String) -> void:
+	var spot := DungeonLayout.tile_to_world(tile)
+	var found := RockMass.yields(vein, _rng)
 	for mineral_id in found:
 		for i in range(int(found[mineral_id])):
 			drop(mineral_id, 1, spot)
-	hud.flash("A rocha cedeu! Há um bolsão escondido aí atrás." if layout.rock_hides_pocket(rock.tile) else "A rocha cedeu e a passagem abriu.")
+	for step in DungeonLayout.DIRECTIONS:
+		var next := tile + step
+		var room := layout.room_at(next)
+		if room >= 0 and not _found_places.has("room_%d" % room):
+			_found_places["room_%d" % room] = true
+			hud.flash("O baú do fundo está nesta sala!" if room == layout.treasure else "Você abriu uma sala!")
+			return
+		if layout.in_pocket(next) and not _found_places.has("pocket_%s" % next):
+			for index in range(layout.pockets.size()):
+				if (layout.pockets[index]["rect"] as Rect2i).has_point(next):
+					if not _found_places.has("pocket_%d" % index):
+						_found_places["pocket_%d" % index] = true
+						hud.flash("Um bolsão escondido na rocha!")
+						return
+	if not vein.is_empty():
+		hud.flash("+ %s" % Catalog.item_name(vein))
+
+
+func _on_rock_refused(_tile: Vector2i, reason: String) -> void:
+	if reason == "tier":
+		hud.flash("Duro demais para isto: faça uma picareta de pedra (aba Craft, %s)." % GameSettings.key_text("inventario"))
+	else:
+		hud.flash("Rocha maciça: aqui é o fim da masmorra.")
+
+
+# --- Barra de 1 a 9 ---------------------------------------------------------------
+
+## Põe na mão o que está no espaço slot da barra (vazio: mão livre).
+func select_slot(slot: int) -> void:
+	selected_slot = clampi(slot, 0, GameState.HOTBAR_SIZE - 1)
+	explorer.tool = GameState.hotbar_tool(selected_slot)
+	_build_first_person_sword()
+	_refresh_hotbar()
+	if explorer.tool != null:
+		hud.show_tool_name(explorer.tool.name)
+
+
+func _refresh_hotbar() -> void:
+	if hud != null:
+		hud.set_hotbar(GameState.hotbar, selected_slot)
+
+
+## Fabricou algo pelo inventário: a barra muda e a mão pode ter mudado.
+func _on_crafted(_item: ToolData) -> void:
+	explorer.tool = GameState.hotbar_tool(selected_slot)
+	_build_first_person_sword()
+	_refresh_hotbar()
+
+
+## Finca uma tocha no chão logo à frente: ela gasta uma da barra e ilumina o
+## túnel até o fim da descida.
+func place_torch() -> Node3D:
+	var held := explorer.tool
+	if held == null or held.kind != ToolData.Kind.TORCH or not GameState.use_tool(held.id):
+		return null
+	var spot := explorer.global_position + explorer.facing() * 0.9
+	if not layout.is_open(DungeonLayout.world_to_tile(spot)):
+		spot = explorer.global_position + explorer.facing() * 0.35
+	spot.y = 0.0
+	var torch := Explorer.make_torch(true)
+	torch.name = "PlacedTorch"
+	torch.position = spot
+	add_child(torch)
+	placed_torches.append(torch)
+	explorer.tool = GameState.hotbar_tool(selected_slot)
+	if explorer.tool == null:
+		_build_first_person_sword()
+	_refresh_hotbar()
+	return torch
 
 
 ## Um baú pequeno de bolsão: um pouco do raro do nível, um pouco do comum e,
@@ -575,8 +684,22 @@ const FP_SWORD_REST := Vector3(-30.0, 10.0, -25.0)
 const FP_SWORD_SWING := Vector3(-105.0, 25.0, 30.0)
 
 
+## O que está na mão, preso à câmera: a espada, a picareta ou a tocha da
+## barra (com a mão livre, nada).
 func _build_first_person_sword() -> void:
-	_fp_sword = Explorer.make_sword(Color("cfd6db"))
+	if _fp_sword != null:
+		_fp_sword.queue_free()
+		_fp_sword = null
+	var held := explorer.tool
+	if held == null:
+		return
+	match held.kind:
+		ToolData.Kind.PICKAXE:
+			_fp_sword = Explorer.make_pickaxe(held.color)
+		ToolData.Kind.TORCH:
+			_fp_sword = Explorer.make_torch(false)
+		_:
+			_fp_sword = Explorer.make_sword(held.color)
 	_fp_sword.name = "FirstPersonSword"
 	_fp_sword.scale = Vector3.ONE * 0.5
 	_fp_sword.position = Vector3(0.04, -0.06, 0.02)

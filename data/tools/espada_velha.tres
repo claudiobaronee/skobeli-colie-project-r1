@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ToolData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/sword.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "espada_velha"
+name = "Espada velha"
+icon = ExtResource("2_icon")
+kind = 0
+damage = 1
+mining_power = 1
+mining_tier = 0
+recipe = {}
+makes = 1
+color = Color(0.81, 0.84, 0.86, 1)
+order = 0

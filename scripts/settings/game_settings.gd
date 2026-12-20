@@ -33,6 +33,15 @@ const ACTION_LABELS := {
 	"attack": "Atacar (na masmorra; também o clique)",
 	"block": "Bloquear com o escudo (segurar; na masmorra; também o botão direito)",
 	"use_torch": "Acender a tocha de reserva (na masmorra)",
+	"hotbar_1": "Barra: espaço 1 (na masmorra)",
+	"hotbar_2": "Barra: espaço 2 (na masmorra)",
+	"hotbar_3": "Barra: espaço 3 (na masmorra)",
+	"hotbar_4": "Barra: espaço 4 (na masmorra)",
+	"hotbar_5": "Barra: espaço 5 (na masmorra)",
+	"hotbar_6": "Barra: espaço 6 (na masmorra)",
+	"hotbar_7": "Barra: espaço 7 (na masmorra)",
+	"hotbar_8": "Barra: espaço 8 (na masmorra)",
+	"hotbar_9": "Barra: espaço 9 (na masmorra)",
 	"debug_mode": "Modo debug (dinheiro infinito; na masmorra, sem dano)",
 }
 
@@ -219,6 +228,15 @@ const DEFAULT_KEYS := {
 	"select_group_1": [KEY_1],
 	"select_group_2": [KEY_2],
 	"select_group_3": [KEY_3],
+	"hotbar_1": [KEY_1],
+	"hotbar_2": [KEY_2],
+	"hotbar_3": [KEY_3],
+	"hotbar_4": [KEY_4],
+	"hotbar_5": [KEY_5],
+	"hotbar_6": [KEY_6],
+	"hotbar_7": [KEY_7],
+	"hotbar_8": [KEY_8],
+	"hotbar_9": [KEY_9],
 }
 
 

@@ -22,7 +22,8 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Enter`: abrir o salão e começar o turno.
 - `X`: desistir de posicionar uma mesa.
 - `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação, e a caverna da masmorra abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita (não fica salvo).
-- `J` ou clique do mouse: golpe de espada, só na masmorra.
+- `J` ou clique do mouse: golpe com o que está na mão (espada, picareta) ou fincar uma tocha, só na masmorra.
+- `1` a `9` ou rodinha do mouse: escolher o espaço da barra (o que vai na mão), só na masmorra.
 - `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
 - `R`: passar para o próximo dia depois do resumo final.
 
@@ -39,9 +40,23 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 
 ## Masmorra
 
-Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no morro do vilarejo, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
+Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no morro do vilarejo, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas soltas dentro de um bloco de **rocha maciça**, sem corredor nenhum, com a escada de volta na sala de entrada (sempre no lado esquerdo do bloco) e um baú na sala mais longe dela.
 
-O andar não é um caminho só. Algumas passagens estão tapadas por **rocha**, mais clara e calombuda que as paredes: o golpe de espada também minera (chegue perto, olhe para a rocha e golpeie; a pedra pura cai em 4 golpes). Cada rocha quebrada abre a passagem e solta 1 ou 2 **pedras**, que vão para a mochila e, na volta, para os minerais (aba Despensa do inventário; desmaiando, volta a metade, como os ingredientes). Há dois tipos de passagem fechada: **atalhos** entre salas vizinhas, que fazem voltas no andar, e **bolsões escondidos**, salinhas nas partes vazias do andar, com um baú pequeno (ingredientes raros e, às vezes, uma peça de armadura). O caminho até o baú do fundo nunca depende de minerar. Por enquanto as rochas só têm pedra; o veio de cada rocha (`DungeonLayout.vein_for`) e os minerais em `data/minerals/` (`MineralData`, com dureza, quanto dá e a cor do veio) estão prontos para minérios.
+Para sair da sala de entrada é preciso **cavar**: toda a rocha entre as salas se quebra em blocos de 2 m, como num jogo de blocos (`scripts/dungeon/rock_mass.gd`). Olhe para a parede e golpeie: cada golpe tira a força da ferramenta da dureza do bloco, a face vai rachando e, quando a dureza acaba, o bloco cai e vira túnel (a parede de tijolo da sala cai junto). A dica no alto diz quantos golpes faltam. Ninguém sabe onde fica a próxima sala; ao abrir uma, aparece um aviso, e os esqueletos dela vêm. Em algumas partes vazias há **bolsões escondidos**, caverninhas com um baú pequeno (ingredientes raros e, às vezes, uma peça de armadura). Fora do bloco do andar a rocha não quebra. A tocha dura 150 s.
+
+Cada bloco de pedra solta 1 ou 2 **pedras**. A rocha tem **veios** em bolos de 2 a 5 blocos, com pintas da cor do minério: **carvão** (pintas pretas, dureza 5) e **minério de ferro** (pintas cor de ferrugem, dureza 6, só quebra com picareta). O que cai vai para a mochila e, na volta, para o baú de casa (aba Despensa do inventário; desmaiando, volta a metade, como os ingredientes). Os minerais ficam em `data/minerals/` (`MineralData`: dureza, quanto dá, cor do veio, chance e a ferramenta mínima).
+
+**Barra e craft.** Embaixo da tela fica a barra de 1 a 9, com o que vai na mão: começa só com a **espada velha** (1 de dano, cava 1 por golpe). Na aba **Craft** do inventário (`Tab`, na masmorra ou na taverna) se fabricam ferramentas com os minerais da mochila e do baú de casa (gasta primeiro a mochila); o que sai entra no primeiro espaço vazio da barra e fica no save:
+
+| Ferramenta | Receita | Faz |
+| --- | --- | --- |
+| Picareta de pedra | 5 pedras | cava 2 por golpe e quebra ferro |
+| Espada de pedra | 4 pedras | 2 de dano |
+| Tocha (3 por vez) | 1 carvão | clique para fincar no chão e iluminar o túnel |
+| Picareta de ferro | 3 minérios de ferro e 2 pedras | cava 4 por golpe (a pedra cai num golpe) |
+| Espada de ferro | 3 minérios de ferro e 1 pedra | 3 de dano |
+
+As ferramentas ficam em `data/tools/` (`ToolData`); a armadura soma o dano dela por cima.
 
 A masmorra tem níveis (`scripts/dungeon/dungeon_levels.gd`). Com mais de um liberado, `E` na caverna abre a escolha do nível; com um só, desce direto. Cada nível tem uma dificuldade base, que multiplica a vida e o dano dos esqueletos (a tocha de reserva soma 0,5 por cima), e é liberado pelo pergaminho do baú do fundo do nível anterior.
 
@@ -61,7 +76,7 @@ Os esqueletos (vida, dano e velocidade ficam todos em `scripts/dungeon/enemy_sta
 - As pedras grandes (do tamanho do personagem ou maiores), nas salas da masmorra e no morro da caverna, têm colisão: não dá para atravessá-las, e elas tapam a visão dos esqueletos.
 - O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. No golpe final, o esqueleto some numa nuvenzinha de poeira, como os clientes que perdem a paciência, e dela saltam ingredientes para o chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
-- A tocha dura 90 segundos. Em cada descida, um esqueleto sorteado carrega uma **tocha de reserva**, que salta do saque quando ele vira poeira (uma por dia). Com ela, um ícone de tocha aparece no HUD, e `T` a acende: a luz volta ao máximo, mas a dificuldade da descida sobe 0,5 na hora, também para os esqueletos de pé (vida multiplicada pela dificuldade, arredondada para cima, e dano multiplicado, arredondado para baixo). A dificuldade aparece ao lado da tocha e volta à base do nível na descida seguinte; uma tocha não acesa se perde na volta. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
+- A tocha dura 150 segundos. Em cada descida, um esqueleto sorteado carrega uma **tocha de reserva**, que salta do saque quando ele vira poeira (uma por dia). Com ela, um ícone de tocha aparece no HUD, e `T` a acende: a luz volta ao máximo, mas a dificuldade da descida sobe 0,5 na hora, também para os esqueletos de pé (vida multiplicada pela dificuldade, arredondada para cima, e dano multiplicado, arredondado para baixo). A dificuldade aparece ao lado da tocha e volta à base do nível na descida seguinte; uma tocha não acesa se perde na volta. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
 - Depois da volta, a caverna fica fechada até o dia seguinte.
 
 ### Armadura
@@ -119,7 +134,7 @@ O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações d
 
 ## Cenário e câmera
 
-A taverna é montada por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, calçada de pedra em volta, paredes de pedra com colisão, um andar de enxaimel por cima (reboco e vigas por fora, tábuas por dentro), telhado de duas águas, luzes quentes de tochas e velas e brilho nas chamas. Por dentro há um forro de vigas e tábuas com três lustres de velas. Em volta, `scripts/world/village.gd` monta o vilarejo no fim da tarde, todo com malhas simples feitas no código: grama e caminhos de terra, casas de enxaimel com janelas acesas e lampião na porta, a praça com o poço, bancos e uma barraca de feira, a horta cercada com espantalho, o celeiro com feno, postes de lampião, o morro de rocha com a boca de caverna e a floresta (MultiMesh) que fecha o mapa e some na névoa, com o sol baixo atrás do morro. Na masmorra, um teto de pedra baixo cobre corredores e salas e, por cima das paredes, há rocha bruta no lugar do vazio. A câmera em primeira pessoa fica em `scripts/world/follow_camera.gd`: ela vai presa aos olhos do garçom (ou do explorador, na masmorra), esconde o corpo dele e mostra o que ele segura no canto de baixo da tela.
+A taverna é montada por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, calçada de pedra em volta, paredes de pedra com colisão, um andar de enxaimel por cima (reboco e vigas por fora, tábuas por dentro), telhado de duas águas, luzes quentes de tochas e velas e brilho nas chamas. Por dentro há um forro de vigas e tábuas com três lustres de velas. Em volta, `scripts/world/village.gd` monta o vilarejo no fim da tarde, todo com malhas simples feitas no código: grama e caminhos de terra, casas de enxaimel com janelas acesas e lampião na porta, a praça com o poço, bancos e uma barraca de feira, a horta cercada com espantalho, o celeiro com feno, postes de lampião, o morro de rocha com a boca de caverna e a floresta (MultiMesh) que fecha o mapa e some na névoa, com o sol baixo atrás do morro. Na masmorra, um teto de pedra baixo cobre salas e túneis, e a rocha maciça em volta é desenhada só nas faces que dão para o que está aberto. A câmera em primeira pessoa fica em `scripts/world/follow_camera.gd`: ela vai presa aos olhos do garçom (ou do explorador, na masmorra), esconde o corpo dele e mostra o que ele segura no canto de baixo da tela.
 
 ## Assets e licença
 

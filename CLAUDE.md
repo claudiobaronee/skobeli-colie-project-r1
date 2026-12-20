@@ -13,8 +13,8 @@ descreve as regras, os controles e o cardápio.
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), despensa, minerais (a pedra minerada), receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
-  `user://save_1.json`; `RecipeData`, `IngredientData`, `UpgradeData` e `MineralData` são os Resources de `data/`, que o
+  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), despensa, minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
+  `user://save_1.json`; `RecipeData`, `IngredientData`, `UpgradeData`, `MineralData` e `ToolData` são os Resources de `data/`, que o
   `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
   (`UiIcons`) o menu do Esc (`PauseMenu`) e os painéis da taverna antes do turno (`TavernPanel`, com a
@@ -27,8 +27,10 @@ descreve as regras, os controles e o cardápio.
   `Catalog.ARMOR_SETS`), a coleção e o que está vestido em `GameState` (`armor_stats()` soma os bônus),
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.
   `DungeonLayout` gera a planta do andar a partir de uma semente (`GameState.dungeon_seed()`),
-  com atalhos e bolsões tapados por rocha (`layout.rock`, com o veio de cada bloco em `vein_for`, por enquanto só pedra),
-  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `MineableRock` a rocha que o golpe de espada minera (solta pedra; minério novo é um `MineralData` em `data/minerals/`), `Explorer` é o herói com espada, `SkeletonEnemy` os inimigos
+  com as salas soltas dentro da rocha maciça, sem corredor (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`),
+  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `RockMass` a rocha em blocos que o golpe cava (malha por pedaços,
+  rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`),
+  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na aba Craft do `InventoryPanel`), `SkeletonEnemy` os inimigos
   (vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera), e

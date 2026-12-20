@@ -91,7 +91,7 @@ func _ready() -> void:
 ## Um pedaço de rocha (ou de minério, com as pintas do veio): duas pedras
 ## de poucas faces, uma em cima da outra.
 func _build_stone(mineral: MineralData) -> void:
-	var color := MineableRock.COLOR
+	var color := Color("a39380")
 	for i in range(2):
 		var lump := SphereMesh.new()
 		lump.radius = 0.16 - i * 0.05

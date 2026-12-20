@@ -51,7 +51,22 @@ const ARMOR_PATHS: Array[String] = [
 ## o .tres em data/minerals/ e o caminho aqui.
 const MINERAL_PATHS: Array[String] = [
 	"res://data/minerals/pedra.tres",
+	"res://data/minerals/carvao.tres",
+	"res://data/minerals/ferro.tres",
 ]
+
+## O que vai na barra de 1 a 9 da masmorra (ToolData): espadas, picaretas e
+## tochas. Ferramenta nova: o .tres em data/tools/ e o caminho aqui.
+const TOOL_PATHS: Array[String] = [
+	"res://data/tools/espada_velha.tres",
+	"res://data/tools/picareta_de_pedra.tres",
+	"res://data/tools/espada_de_pedra.tres",
+	"res://data/tools/tocha_de_carvao.tres",
+	"res://data/tools/picareta_de_ferro.tres",
+	"res://data/tools/espada_de_ferro.tres",
+]
+## A espada com que todo explorador começa (não se fabrica nem se perde).
+const STARTER_TOOL := "espada_velha"
 
 ## Os sets: nome, o bônus de vestir as quatro peças (em texto, para o painel)
 ## e o que ele muda: corações a mais, segundos a mais de tocha, dano a mais
@@ -64,6 +79,7 @@ const ARMOR_SETS := {
 
 static var _ingredients: Dictionary = {}
 static var _minerals: Dictionary = {}
+static var _tools: Dictionary = {}
 static var _upgrades: Dictionary = {}
 static var _recipes: Dictionary = {}
 static var _armor: Dictionary = {}
@@ -153,6 +169,23 @@ static func minerals() -> Array[MineralData]:
 	return list
 
 
+static func tools() -> Array[ToolData]:
+	_load()
+	var list: Array[ToolData] = []
+	for path in TOOL_PATHS:
+		var item: ToolData = _tools.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func tool(id: String) -> ToolData:
+	for item in tools():
+		if item.id == id:
+			return item
+	return null
+
+
 static func mineral(id: String) -> MineralData:
 	for item in minerals():
 		if item.id == id:
@@ -166,7 +199,10 @@ static func item_name(id: String) -> String:
 	if ingredient_item != null:
 		return ingredient_item.name
 	var mineral_item := mineral(id)
-	return mineral_item.name if mineral_item != null else id
+	if mineral_item != null:
+		return mineral_item.name
+	var tool_item := tool(id)
+	return tool_item.name if tool_item != null else id
 
 
 static func recipe(id: String) -> RecipeData:
@@ -191,6 +227,12 @@ static func _load() -> void:
 			push_error("Mineral não encontrado: " + path)
 			continue
 		_minerals[path] = item
+	for path in TOOL_PATHS:
+		var item := load(path) as ToolData
+		if item == null:
+			push_error("Ferramenta não encontrada: " + path)
+			continue
+		_tools[path] = item
 	for path in RECIPE_PATHS:
 		var item := load(path) as RecipeData
 		if item == null:

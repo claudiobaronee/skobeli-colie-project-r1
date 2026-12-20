@@ -75,6 +75,12 @@ static var world_seed := 0
 static var armor_owned: Array[String] = []
 ## O que o garçom veste: espaço ("head", "chest", "shield", "feet") -> id.
 static var armor_equipped: Dictionary = {}
+## As ferramentas fabricadas (ToolData): id -> unidades (as tochas se
+## empilham; espada e picareta ficam em 1). A espada velha sempre está aqui.
+static var tools: Dictionary = {}
+## A barra de 1 a 9 da masmorra: o id da ferramenta em cada espaço, "" vazio.
+static var hotbar: Array[String] = []
+const HOTBAR_SIZE := 9
 ## O que a última expedição trouxe, para a taverna avisar ao voltar. Não
 ## vai para o save.
 static var expedition_note := ""
@@ -104,6 +110,9 @@ static func new_game() -> void:
 	world_seed = randi()
 	armor_owned.clear()
 	armor_equipped.clear()
+	tools = {}
+	hotbar.clear()
+	_ensure_tools()
 	save_game()
 
 
@@ -435,6 +444,94 @@ static func missing_armor() -> Array[ArmorData]:
 	return list
 
 
+# --- Ferramentas e craft ------------------------------------------------------
+
+## A espada velha está sempre na barra, e a barra tem os 9 espaços.
+static func _ensure_tools() -> void:
+	tools[Catalog.STARTER_TOOL] = maxi(int(tools.get(Catalog.STARTER_TOOL, 0)), 1)
+	hotbar.resize(HOTBAR_SIZE)
+	for i in range(HOTBAR_SIZE):
+		if hotbar[i] != "" and tool_count(hotbar[i]) <= 0:
+			hotbar[i] = ""
+	if not hotbar.has(Catalog.STARTER_TOOL):
+		_put_on_hotbar(Catalog.STARTER_TOOL)
+
+
+static func tool_count(tool_id: String) -> int:
+	return int(tools.get(tool_id, 0))
+
+
+static func hotbar_tool(slot: int) -> ToolData:
+	if slot < 0 or slot >= hotbar.size() or hotbar[slot] == "":
+		return null
+	return Catalog.tool(hotbar[slot])
+
+
+## No primeiro espaço vazio da barra (se ela ainda não tem a ferramenta).
+static func _put_on_hotbar(tool_id: String) -> void:
+	if hotbar.has(tool_id):
+		return
+	var free := hotbar.find("")
+	if free >= 0:
+		hotbar[free] = tool_id
+
+
+## Quanto do mineral há para fabricar: o da mochila da expedição (se houver)
+## mais o guardado em casa.
+static func craft_stock(mineral_id: String, backpack: Dictionary = {}) -> int:
+	return int(backpack.get(mineral_id, 0)) + mineral_stock(mineral_id)
+
+
+## Por que não dá para fabricar ("" se dá): falta material, ou é uma espada
+## ou picareta que ele já tem.
+static func why_not_craft(item: ToolData, backpack: Dictionary = {}) -> String:
+	if item == null or not item.is_craftable():
+		return "Não se fabrica."
+	if not item.stacks() and tool_count(item.id) > 0:
+		return "Você já tem."
+	var missing: PackedStringArray = []
+	for mineral_id in item.recipe:
+		var lacking := int(item.recipe[mineral_id]) - craft_stock(String(mineral_id), backpack)
+		if lacking > 0:
+			missing.append("%d %s" % [lacking, Catalog.item_name(String(mineral_id)).to_lower()])
+	return "Falta " + ", ".join(missing) + "." if not missing.is_empty() else ""
+
+
+## Fabrica: gasta primeiro o que está na mochila (que muda no lugar) e
+## depois o de casa, e põe a ferramenta na barra. Devolve se deu.
+static func craft(item: ToolData, backpack: Dictionary = {}) -> bool:
+	if why_not_craft(item, backpack) != "":
+		return false
+	for mineral_id in item.recipe:
+		var needed := int(item.recipe[mineral_id])
+		var from_bag := mini(needed, int(backpack.get(mineral_id, 0)))
+		if from_bag > 0:
+			backpack[mineral_id] = int(backpack[mineral_id]) - from_bag
+			if int(backpack[mineral_id]) <= 0:
+				backpack.erase(mineral_id)
+		if needed > from_bag:
+			minerals[mineral_id] = mineral_stock(String(mineral_id)) - (needed - from_bag)
+			if int(minerals[mineral_id]) <= 0:
+				minerals.erase(mineral_id)
+	tools[item.id] = tool_count(item.id) + item.makes
+	_put_on_hotbar(item.id)
+	save_game()
+	return true
+
+
+## Gasta uma unidade (uma tocha fincada). A que acaba sai da barra.
+static func use_tool(tool_id: String) -> bool:
+	if tool_count(tool_id) <= 0:
+		return false
+	tools[tool_id] = tool_count(tool_id) - 1
+	if int(tools[tool_id]) <= 0:
+		tools.erase(tool_id)
+		var slot := hotbar.find(tool_id)
+		if slot >= 0:
+			hotbar[slot] = ""
+	return true
+
+
 # --- Save ---------------------------------------------------------------------
 
 static func to_dict() -> Dictionary:
@@ -454,6 +551,8 @@ static func to_dict() -> Dictionary:
 		"world_seed": world_seed,
 		"armor_owned": armor_owned,
 		"armor_equipped": armor_equipped,
+		"tools": tools,
+		"hotbar": hotbar,
 	}
 
 
@@ -486,6 +585,17 @@ static func from_dict(data: Dictionary) -> void:
 	for mineral_id in saved_minerals:
 		if Catalog.mineral(String(mineral_id)) != null:
 			minerals[String(mineral_id)] = int(saved_minerals[mineral_id])
+	tools = {}
+	var saved_tools: Dictionary = data.get("tools", {})
+	for tool_id in saved_tools:
+		if Catalog.tool(String(tool_id)) != null and int(saved_tools[tool_id]) > 0:
+			tools[String(tool_id)] = int(saved_tools[tool_id])
+	hotbar.clear()
+	for tool_id in data.get("hotbar", []):
+		var id_text := "" if tool_id == null else String(tool_id)
+		hotbar.append(id_text if Catalog.tool(id_text) != null and not hotbar.has(id_text) else "")
+	hotbar.resize(mini(hotbar.size(), HOTBAR_SIZE))
+	_ensure_tools()
 	known_recipes.clear()
 	for recipe_id in data.get("known_recipes", START_RECIPES):
 		if Catalog.recipe(String(recipe_id)) != null:

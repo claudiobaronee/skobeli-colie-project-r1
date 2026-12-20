@@ -28,6 +28,12 @@ var _notice: Label
 var _notice_tween: Tween
 var _damage: ColorRect
 var _card: Control
+## A barra de 1 a 9 embaixo, no meio, e o nome do que entrou na mão.
+var _hotbar_row: HBoxContainer
+var _hotbar_text := ""
+var _tool_name: Label
+var _tool_tween: Tween
+const SLOT := 78.0
 
 
 func _ready() -> void:
@@ -39,6 +45,7 @@ func _ready() -> void:
 	add_child(_damage)
 	_build_top()
 	_build_hint()
+	_build_hotbar()
 
 
 func _build_top() -> void:
@@ -241,6 +248,90 @@ func flash(text: String) -> void:
 	_notice_tween.tween_interval(2.2)
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.5)
 	_notice_tween.tween_callback(func() -> void: _notice.visible = false)
+
+
+## A barra de 1 a 9: nove quadrados de madeira com o número, o ícone e,
+## nas tochas, quantas sobram.
+func _build_hotbar() -> void:
+	var holder := VBoxContainer.new()
+	holder.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	holder.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	holder.position.y = -MARGIN
+	holder.alignment = BoxContainer.ALIGNMENT_END
+	holder.add_theme_constant_override("separation", 6)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	_tool_name = _label(30)
+	_tool_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tool_name.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_tool_name.modulate.a = 0.0
+	holder.add_child(_tool_name)
+	_hotbar_row = HBoxContainer.new()
+	_hotbar_row.add_theme_constant_override("separation", 6)
+	_hotbar_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hotbar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(_hotbar_row)
+
+
+## slots: o id da ferramenta em cada espaço ("" vazio); selected: o da mão.
+func set_hotbar(slots: Array, selected: int) -> void:
+	var counts: Array = []
+	for tool_id in slots:
+		counts.append(GameState.tool_count(String(tool_id)))
+	var text := str(slots) + str(counts) + str(selected)
+	if text == _hotbar_text:
+		return
+	_hotbar_text = text
+	for child in _hotbar_row.get_children():
+		child.queue_free()
+	for i in range(slots.size()):
+		_hotbar_row.add_child(_hotbar_slot(i, Catalog.tool(String(slots[i])), i == selected))
+
+
+func _hotbar_slot(index: int, item: ToolData, selected: bool) -> Control:
+	var slot := Panel.new()
+	slot.name = "Slot_%d" % (index + 1)
+	slot.custom_minimum_size = Vector2(SLOT, SLOT)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(UiTheme.WOOD_DARK, 0.86)
+	box.border_color = UiTheme.BRASS_LIGHT if selected else UiTheme.BRASS_DARK
+	box.set_border_width_all(5 if selected else 3)
+	box.set_corner_radius_all(6)
+	box.shadow_color = Color(0, 0, 0, 0.4)
+	box.shadow_size = 4
+	slot.add_theme_stylebox_override("panel", box)
+	if selected:
+		slot.scale = Vector2.ONE * 1.08
+		slot.pivot_offset = Vector2(SLOT, SLOT) * 0.5
+	var number := _label(18, UiTheme.BRASS_LIGHT if selected else Color(UiIcons.CREAM, 0.7))
+	number.text = str(index + 1)
+	number.position = Vector2(7, 2)
+	slot.add_child(number)
+	if item != null:
+		var icon := _icon(item.icon, SLOT - 22.0)
+		icon.position = Vector2(11, 11)
+		slot.add_child(icon)
+		if item.stacks():
+			var count := _label(22)
+			count.text = str(GameState.tool_count(item.id))
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			count.position = Vector2(SLOT - 40.0, SLOT - 32.0)
+			count.size = Vector2(32, 28)
+			slot.add_child(count)
+	return slot
+
+
+## O nome do que entrou na mão aparece em cima da barra e some.
+func show_tool_name(text: String) -> void:
+	_tool_name.text = text
+	_tool_name.modulate.a = 1.0
+	if _tool_tween != null:
+		_tool_tween.kill()
+	_tool_tween = create_tween()
+	_tool_tween.tween_interval(1.3)
+	_tool_tween.tween_property(_tool_name, "modulate:a", 0.0, 0.4)
 
 
 ## A tela fica vermelha um instante quando o explorador leva um golpe.
