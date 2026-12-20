@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_menu_choice()
 	_test_game_state()
 	_test_upgrades()
+	_test_reputation()
 	await _test_order_uses_pantry()
 	await _test_tables_in_room()
 	print("progressão: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
@@ -25,6 +26,38 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FALHOU: " + message)
+
+
+func _test_reputation() -> void:
+	_check(Reputation.group_score(1.0, false, 0) == 5, "atendimento sem espera dá nota 5")
+	_check(Reputation.group_score(0.0, false, 0) == 1, "atendimento no limite dá nota 1")
+	_check(Reputation.group_score(0.5, true, 0) == 4, "a cerveja servida soma um ponto")
+	_check(Reputation.group_score(0.5, false, 2) == 2, "sujeira perto da mesa tira um ponto")
+	_check(Reputation.group_score(1.0, true, 0) == 5, "a nota não passa de 5")
+	var scores: Array[int] = [5, 4, Reputation.GAVE_UP_SCORE]
+	_check(Reputation.day_stars(scores) == 3, "as estrelas do dia são a média das notas")
+	_check(Reputation.day_stars([] as Array[int]) == 0, "sem grupos, nenhuma estrela")
+	_check(is_equal_approx(Reputation.rating([] as Array[int]), Reputation.NEUTRAL_RATING), "taverna nova tem avaliação neutra")
+	var history: Array[int] = [0, 1, 5]
+	_check(is_equal_approx(Reputation.rating(history), (5.0 * 3.0 + 1.0 * 2.0) / 6.0), "o dia mais recente pesa mais")
+	_check(is_equal_approx(Reputation.tip_multiplier(5.0), 1.2) and is_equal_approx(Reputation.tip_multiplier(1.0), 0.8), "cada estrela de avaliação mexe 10% na gorjeta")
+	_check(is_equal_approx(Reputation.tip_multiplier(Reputation.NEUTRAL_RATING), 1.0), "avaliação neutra não mexe na gorjeta")
+	# Perfil fixo por modelo: o grupo todo vem dos modelos do seu perfil.
+	for profile in [GuestGroup.PROFILE_HURRIED, GuestGroup.PROFILE_RELAXED]:
+		var models := GuestGroup.models_for(profile)
+		var guests := GuestGroup.new(2, profile, 4, models, {})
+		var same_profile := guests.member_paths.size() == 4
+		for path in guests.member_paths:
+			same_profile = same_profile and models.has(path)
+		_check(same_profile, "o grupo %s vem só dos modelos do perfil" % profile)
+	_check(GuestGroup.models_for(GuestGroup.PROFILE_HURRIED).has(GuestGroup.CHARACTER_DIR + "Barbarian.glb"), "o bárbaro é barulhento")
+	_check(GuestGroup.models_for(GuestGroup.PROFILE_RELAXED).has(GuestGroup.CHARACTER_DIR + "Mage.glb"), "o mago é silencioso")
+	# O grupo guarda a paciência que sobrou em cada etapa.
+	var group := GuestGroup.new(1, GuestGroup.PROFILE_RELAXED, 2, [] as Array[String], {})
+	group.patience = group.max_patience * 0.5
+	group.finish_stage()
+	group.finish_stage()
+	_check(is_equal_approx(group.average_patience(), 0.5), "média da paciência das etapas")
 
 
 func _test_recipe_portions() -> void:
@@ -59,6 +92,7 @@ func _test_game_state() -> void:
 	_check(GameState.toggle_on_board("hamburguer") and GameState.is_on_board("hamburguer"), "põe o prato de volta")
 	GameState.finish_day(55, 2)
 	_check(GameState.day == 2 and GameState.reputation == 2, "o dia avança e as estrelas viram reputação")
+	_check(GameState.star_history == [2] and is_equal_approx(GameState.rating(), 2.0), "as estrelas do dia entram na avaliação")
 	var saved := JSON.stringify(GameState.to_dict())
 	# Muda só na memória, sem salvar, e carrega o que está no arquivo.
 	GameState.coins = 0
@@ -107,6 +141,9 @@ func _test_upgrades() -> void:
 	_check(GameState.buy_table(big, Vector2(1.0, 1.0)) and GameState.coins == 0, "no modo debug compra sem gastar")
 	GameState.toggle_debug()
 	_check(not GameState.buy_table(big, Vector2(1.0, 1.0)), "sem o modo debug volta a pedir moedas")
+	# Um save da versão 2: as estrelas eram de 0 a 3 e passam a valer de 0 a 5.
+	GameState.from_dict({"version": 2, "reputation": 6})
+	_check(GameState.reputation == 10 and GameState.star_history.is_empty(), "reputação antiga vai para a escala de 5 estrelas")
 	# Um save da versão 1, com as mesas de lugar fixo.
 	GameState.from_dict({"version": 1, "upgrades": ["mesa_parede_direita", "fogao_a_lenha"]})
 	_check(GameState.table_layout.size() == GameState.START_TABLES.size() + 1 and GameState.owns("fogao_a_lenha"), "save antigo vira o formato novo")
@@ -206,12 +243,35 @@ func _test_order_uses_pantry() -> void:
 	_check(not scene.planning and scene.menu.dishes.size() == 3, "abrir o salão monta o cardápio do quadro")
 	scene._spawn_waiting_group()
 	var group: GuestGroup = scene.guest_queue.groups()[0]
-	scene._seat_group(group)
+	# E na fila: o grupo sai da fila e segue o garçom; E na porta o devolve.
+	scene._lead_group(group)
+	_check(scene.escorted == group and scene.guest_queue.is_empty(), "o grupo sai da fila e segue o garçom")
+	scene._return_escorted()
+	_check(scene.escorted == null and scene.guest_queue.position_of(group) == 1, "o grupo volta para o começo da fila")
+	scene._lead_group(group)
+	scene._update_escorted(0.1)
+	# O jogador escolhe a mesa: aqui, a última de quatro lugares (o jogo
+	# escolheria a menor que serve).
 	var table: Table = null
 	for candidate in scene.tables:
-		if candidate.group == group:
+		if candidate.capacity == 4:
 			table = candidate
-	_check(table != null, "o grupo senta")
+	scene._seat_escorted(table)
+	_check(table != null and table.group == group and scene.escorted == null, "o grupo senta na mesa escolhida")
+	# Barulho: um grupo barulhento na mesa ao lado apressa só o silencioso.
+	var neighbor: Table = null
+	for candidate in scene.tables:
+		if candidate != table and candidate.is_free() and candidate.position.distance_to(table.position) < scene.NOISE_RANGE:
+			neighbor = candidate
+	var noisy := GuestGroup.new(90, GuestGroup.PROFILE_HURRIED, 1, [] as Array[String], {})
+	if neighbor != null:
+		neighbor.seat(noisy)
+	var expected_noise := 0 if group.is_noisy() else 1
+	_check(neighbor != null and scene._noisy_neighbors(table) == expected_noise, "barulho do vizinho incomoda só o silencioso")
+	_check(neighbor != null and scene._noisy_neighbors(neighbor) == 0, "o barulhento não se incomoda")
+	if neighbor != null:
+		neighbor.group = null
+		neighbor.state = Table.State.FREE
 	if table == null:
 		return
 	var before: Dictionary = GameState.pantry.duplicate()
@@ -225,5 +285,16 @@ func _test_order_uses_pantry() -> void:
 		for amount in table.order.dish.ingredients.values():
 			expected += int(amount) * group.size
 		_check(used == expected, "o pedido gasta da despensa uma porção por pessoa")
+		_check(group.stage_patience.size() == 2, "sentar e pedir fecham duas etapas de paciência")
+		# Servido sem espera, o grupo come, sai e dá a nota do atendimento.
+		var meal := Node3D.new()
+		scene.add_child(meal)
+		table.order.update(table.order.prep_total + 0.1)
+		table.pick_up_order()
+		table.serve(meal)
+		table.update(Table.EATING_TIME + 0.1)
+		table.update(Table.LEAVING_TIME + 0.1)
+		_check(table.state == Table.State.DIRTY and scene.shift_scores.size() == 1, "quem sai deixa uma nota")
+		_check(scene.shift_scores[0] >= Reputation.HAPPY_SCORE if scene.shift_scores.size() > 0 else false, "atendimento rápido deixa o grupo feliz")
 	scene.queue_free()
 	await process_frame

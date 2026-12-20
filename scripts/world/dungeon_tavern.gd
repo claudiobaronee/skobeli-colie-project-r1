@@ -21,14 +21,23 @@ const WALL_HEIGHT_SCALE := 0.6
 const HALL_MARGIN := 10.0
 ## Camada de colisão das paredes; a câmera só desvia destas.
 const WALL_LAYER := 2
+## A porta tem o dobro da largura do modelo: ocupa dois blocos da parede, com
+## um vão de 2 m (a altura continua a do modelo, 1,65 m).
+const DOOR_WIDTH_SCALE := 2.0
+const DOOR_GAP := 2.0
+## Quanto tempo a folha da porta leva para abrir ou fechar.
+const DOOR_SWING_TIME := 0.6
+## As paredes de pedra do salão de fora (blocos de 3 m) e a boca de caverna
+## que desce à masmorra, numa delas, em frente à porta, com o vão da porta.
+const HALL_WALL_SCALE := 0.75
+const HALL_WALL_STEP := 4.0 * HALL_WALL_SCALE
+const CAVE_GAP_HEIGHT := 1.65
 
 const TORCH_COLOR := Color("ff9a4a")
 const CANDLE_COLOR := Color("ffb45e")
-## O forro de madeira: altura das vigas e das tábuas, e a altura da câmera
-## acima da qual ele some.
+## O forro de madeira: altura das vigas e das tábuas.
 const CEILING_BEAM_Y := 4.45
 const CEILING_PLANK_Y := 4.65
-const CEILING_HIDE_ABOVE := 4.1
 ## A abóbada: altura no meio (sobre a taverna) e na borda do salão de pedra.
 const VAULT_HIGH := 12.5
 const VAULT_LOW := 3.1
@@ -43,6 +52,10 @@ var room_size: float
 ## Largura do salão (x); cresce com as ampliações compradas.
 var room_width: float
 var entrance_z: float
+## O pivô da folha da porta (gira em volta da dobradiça) e o giro dela fechada.
+var _door_leaf: Node3D
+var _door_closed_yaw := 0.0
+var _door_tween: Tween
 
 
 func _init(p_room_width: float, p_room_size: float, p_entrance_z: float) -> void:
@@ -149,12 +162,18 @@ func _build_tavern_walls() -> void:
 		# Fundo (cozinha) e frente.
 		_wall(back_pieces[i % back_pieces.size()], Vector3(along, 0.0, room_size + 0.25), PI)
 		_wall("wall_window_open" if i % 3 == 1 else "wall", Vector3(along, 0.0, -0.25), 0.0)
+	# A porta larga ocupa de entrance_z - TILE a entrance_z + TILE; os blocos
+	# que ela corta pela metade viram meias paredes.
+	_build_door()
 	for i in range(count_z):
 		var along := (float(i) + 0.5) * TILE
 		# Laterais; a porta fica na lateral x = 0.
-		var near_door := absf(along - entrance_z) < TILE * 0.5
-		if near_door:
-			_wall("wall_doorway", Vector3(-0.25, 0.0, along), PI * 0.5, false)
+		var from_door := absf(along - entrance_z)
+		if from_door < TILE * 0.5:
+			pass
+		elif from_door < TILE * 1.5:
+			var half_along := along + signf(along - entrance_z) * TILE * 0.25
+			_model("wall", Vector3(-0.25, 0.0, half_along), PI * 0.5, Vector3(TILE_SCALE * 0.5, WALL_HEIGHT_SCALE, TILE_SCALE), WALL_LAYER | 1)
 		else:
 			_wall("wall" if i % 3 != 2 else "wall_cracked", Vector3(-0.25, 0.0, along), PI * 0.5)
 		_wall("wall_window_open" if i % 3 == 1 else "wall", Vector3(room_width + 0.25, 0.0, along), -PI * 0.5)
@@ -176,11 +195,77 @@ func _build_tavern_walls() -> void:
 		_torch(Vector3(-0.55, 1.5, z), -PI * 0.5)
 
 
+## A porta da fila: o batente de pedra com o dobro da largura e a folha de
+## madeira, que fica num pivô à parte para girar sem deformar (o batente é
+## esticado só na largura). Só os lados do batente colidem; o vão fica livre.
+func _build_door() -> void:
+	var spot := Vector3(-0.25, 0.0, entrance_z)
+	var yaw := PI * 0.5
+	var model_scale := Vector3(TILE_SCALE * DOOR_WIDTH_SCALE, WALL_HEIGHT_SCALE, TILE_SCALE)
+	var frame := _model("wall_doorway", spot, yaw, model_scale)
+	var leaf := frame.find_child("wall_doorway_door", true, false) as Node3D
+	if leaf != null:
+		# A folha fica dentro da malha do batente: sobe pelos pais até o modelo.
+		var hinge := leaf.position
+		var holder := leaf.get_parent() as Node3D
+		while holder != null and holder != frame:
+			hinge = holder.transform * hinge
+			holder = holder.get_parent() as Node3D
+		hinge = frame.transform * hinge
+		leaf.get_parent().remove_child(leaf)
+		leaf.position = Vector3.ZERO
+		_door_leaf = Node3D.new()
+		_door_leaf.name = "DoorLeaf"
+		_door_leaf.position = hinge
+		_door_leaf.rotation.y = yaw
+		_door_leaf.scale = model_scale
+		_door_closed_yaw = yaw
+		add_child(_door_leaf)
+		_door_leaf.add_child(leaf)
+	var side_length := TILE - DOOR_GAP * 0.5
+	for side in [-1.0, 1.0]:
+		var body := StaticBody3D.new()
+		body.collision_layer = WALL_LAYER | 1
+		body.position = spot + Vector3(0.0, 1.2, side * (DOOR_GAP * 0.5 + side_length * 0.5))
+		add_child(body)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.5, 2.4, side_length)
+		shape.shape = box
+		body.add_child(shape)
+
+
+## Abre (para fora, para o salão de pedra) ou fecha a folha da porta.
+func set_door_open(open: bool, animate := true) -> void:
+	if _door_leaf == null:
+		return
+	# A folha sai da dobradiça para o eixo x do modelo; +90° a leva para fora.
+	var target := _door_closed_yaw + (PI * 0.5 if open else 0.0)
+	if _door_tween != null:
+		_door_tween.kill()
+	if not animate or not is_inside_tree():
+		_door_leaf.rotation.y = target
+		return
+	_door_tween = create_tween()
+	_door_tween.tween_property(_door_leaf, "rotation:y", target, DOOR_SWING_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func is_door_open() -> bool:
+	return _door_leaf != null and absf(angle_difference(_door_leaf.rotation.y, _door_closed_yaw)) > 0.1
+
+
+## O meio da boca de caverna da masmorra, na parede de pedra do lado da porta:
+## o bloco dessa parede que fica mais em frente à porta.
+static func cave_center(p_entrance_z: float) -> Vector3:
+	var first := -HALL_MARGIN + HALL_WALL_STEP * 0.5
+	return Vector3(-HALL_MARGIN, 0.0, first + HALL_WALL_STEP * roundf((p_entrance_z - first) / HALL_WALL_STEP))
+
+
 ## O grande salão da masmorra em volta: paredes externas, pilares com tochas
-## e entulho.
+## (que colidem com o garçom) e entulho.
 func _build_hall() -> void:
-	var outer_scale := 0.75
-	var step := 4.0 * outer_scale
+	var outer_scale := HALL_WALL_SCALE
+	var step := HALL_WALL_STEP
 	var lo := -HALL_MARGIN
 	var hi_x := room_width + HALL_MARGIN
 	var hi_z := room_size + HALL_MARGIN
@@ -194,8 +279,12 @@ func _build_hall() -> void:
 		i += 1
 	i = 0
 	along = lo + step * 0.5
+	var cave := cave_center(entrance_z)
 	while along < hi_z:
-		_model(pieces[(i + 4) % pieces.size()], Vector3(lo, 0.0, along), PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
+		if absf(along - cave.z) < 0.01:
+			_build_cave_mouth(cave)
+		else:
+			_model(pieces[(i + 4) % pieces.size()], Vector3(lo, 0.0, along), PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
 		_model(pieces[(i + 1) % pieces.size()], Vector3(hi_x, 0.0, along), -PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
 		along += step
 		i += 1
@@ -207,7 +296,7 @@ func _build_hall() -> void:
 		Vector3(-5.0, 0.0, room_size + 5.0), Vector3(mid_x, 0.0, room_size + 5.0), Vector3(room_width + 5.0, 0.0, room_size + 5.0),
 		Vector3(room_width + 5.0, 0.0, mid), Vector3(-6.0, 0.0, mid + 4.0),
 	]:
-		_model("pillar", spot, 0.0, Vector3(0.6, 0.75, 0.6), WALL_LAYER)
+		_model("pillar", spot, 0.0, Vector3(0.6, 0.75, 0.6), WALL_LAYER | 1)
 		var to_room: Vector3 = Vector3(mid_x, 0.0, mid) - spot
 		to_room.y = 0.0
 		var face: Vector3 = to_room.normalized()
@@ -229,6 +318,63 @@ func _build_hall() -> void:
 	]
 	for prop in props:
 		_model(prop[0], prop[1], deg_to_rad(prop[2]), Vector3.ONE * prop[3])
+
+
+## A boca de caverna que desce à masmorra, no lugar de um bloco da parede de
+## pedra: dois lados e o alto de rocha em volta de um vão do tamanho do da
+## porta (2 m de largura por 1,65 m de altura), um túnel escuro por trás com
+## degraus descendo e a luz azulada que vem lá de baixo.
+func _build_cave_mouth(center: Vector3) -> void:
+	var mouth := Node3D.new()
+	mouth.name = "DungeonCave"
+	mouth.position = center
+	add_child(mouth)
+	var rock := CaveDressing.plain(CaveDressing.ROCK_DARK, 1.0)
+	var rock_light := CaveDressing.plain(CaveDressing.ROCK_LIGHT.darkened(0.35), 1.0)
+	var height := HALL_WALL_STEP
+	var depth := 1.0
+	var side_width := (HALL_WALL_STEP - DOOR_GAP) * 0.5
+	for side in [-1.0, 1.0]:
+		var jamb_z: float = side * (DOOR_GAP * 0.5 + side_width * 0.5)
+		_box_mesh(mouth, Vector3(depth, height, side_width), Vector3(0.0, height * 0.5, jamb_z), rock)
+		var body := StaticBody3D.new()
+		body.collision_layer = WALL_LAYER | 1
+		body.position = center + Vector3(0.0, height * 0.5, jamb_z)
+		add_child(body)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(depth, height, side_width)
+		shape.shape = box
+		body.add_child(shape)
+	_box_mesh(mouth, Vector3(depth, height - CAVE_GAP_HEIGHT, DOOR_GAP), Vector3(0.0, CAVE_GAP_HEIGHT + (height - CAVE_GAP_HEIGHT) * 0.5, 0.0), rock)
+	# Pedras soltas em volta do vão, para o arco não parecer uma caixa.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	for index in range(9):
+		var t := float(index) / 8.0
+		var arc := Vector3(depth * 0.45, CAVE_GAP_HEIGHT * sin(t * PI) + 0.15, cos(t * PI) * (DOOR_GAP * 0.5 + 0.1))
+		var stone := SphereMesh.new()
+		var radius := rng.randf_range(0.22, 0.38)
+		stone.radius = radius
+		stone.height = radius * rng.randf_range(1.3, 1.9)
+		_mesh(mouth, stone, arc, rock_light if index % 2 == 0 else rock)
+	# O túnel: paredes, teto e o fundo pretos, e os degraus descendo.
+	var dark := CaveDressing.plain(Color("0d0b10"), 1.0)
+	var tunnel_length := 4.0
+	for side in [-1.0, 1.0]:
+		_box_mesh(mouth, Vector3(tunnel_length, CAVE_GAP_HEIGHT + 2.0, 0.2), Vector3(-depth * 0.5 - tunnel_length * 0.5, CAVE_GAP_HEIGHT * 0.5 - 1.0, side * (DOOR_GAP * 0.5 + 0.1)), dark)
+	_box_mesh(mouth, Vector3(tunnel_length, 0.2, DOOR_GAP + 0.4), Vector3(-depth * 0.5 - tunnel_length * 0.5, CAVE_GAP_HEIGHT + 0.1, 0.0), dark)
+	_box_mesh(mouth, Vector3(0.2, CAVE_GAP_HEIGHT + 2.0, DOOR_GAP + 0.4), Vector3(-depth * 0.5 - tunnel_length, CAVE_GAP_HEIGHT * 0.5 - 1.0, 0.0), dark)
+	var step_material := CaveDressing.plain(CaveDressing.ROCK_DARK.darkened(0.3), 1.0)
+	for index in range(6):
+		var step_top := -0.25 * float(index + 1)
+		_box_mesh(mouth, Vector3(0.5, 0.25, DOOR_GAP - 0.1), Vector3(-depth * 0.5 - 0.25 - 0.5 * float(index), step_top - 0.125, 0.0), step_material)
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(-depth * 0.5 - 2.0, -0.6, 0.0)
+	glow.light_color = Color("7fa2ff")
+	glow.light_energy = 1.6
+	glow.omni_range = 3.5
+	mouth.add_child(glow)
 
 
 ## Barris, prateleiras, bandeiras e velas dentro da taverna.
@@ -372,11 +518,10 @@ static func _load(piece: String) -> Node3D:
 
 
 ## O forro: postes de madeira em cima das paredes de pedra, vigas de um lado
-## ao outro e tábuas por cima, com lustres de velas pendurados. Fica num
-## CeilingGroup, que o esconde quando a câmera sobe acima dele; as luzes dos
-## lustres ficam fora, para a luz do salão não mudar.
+## ao outro e tábuas por cima, com lustres de velas pendurados.
 func _build_ceiling() -> void:
-	var ceiling := CeilingGroup.new(CEILING_HIDE_ABOVE)
+	var ceiling := Node3D.new()
+	ceiling.name = "Ceiling"
 	add_child(ceiling)
 	var beam_material := _flat_material(WOOD_BEAM, 0.9)
 	var plank_materials := [_flat_material(WOOD_PLANK, 0.95), _flat_material(WOOD_PLANK.darkened(0.15), 0.95)]

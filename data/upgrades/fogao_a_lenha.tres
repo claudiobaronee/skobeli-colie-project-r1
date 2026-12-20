@@ -8,6 +8,6 @@ id = "fogao_a_lenha"
 name = "Fogão a lenha"
 description = "A cozinha prepara todos os pratos 25% mais rápido."
 cost = 120
-min_reputation = 5
+min_reputation = 8
 kind = 1
 prep_multiplier = 0.75

@@ -79,7 +79,13 @@ func first_that(fits_in: Callable) -> GuestGroup:
 	return null
 
 
-## Tira um grupo específico da fila para acomodá-lo numa mesa.
+## Um grupo que o garçom estava levando à mesa volta para o começo da fila.
+func return_to_front(group: GuestGroup) -> void:
+	_groups.insert(0, group)
+	_reposition()
+
+
+## Tira um grupo específico da fila para o garçom levá-lo a uma mesa.
 func admit(group: GuestGroup) -> void:
 	_groups.erase(group)
 	if selected == group:

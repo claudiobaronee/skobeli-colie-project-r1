@@ -4,7 +4,6 @@ const ASSET_DIR := "res://assets/kaykit_restaurant/"
 const DUNGEON_DIR := DungeonTavern.DIR
 const CUSTOMER_CHARACTER_DIR := "res://assets/kaykit_customers/characters/"
 const CUSTOMER_ANIMATION_DIR := "res://assets/kaykit_customers/animations/"
-const SKELETON_CHARACTER_DIR := "res://assets/kaykit_skeletons/"
 const ROOM_SIZE := 16.0
 const SHIFT_DURATION := 120.0
 const INTERACTION_RANGE := 2.0
@@ -16,7 +15,7 @@ const WAITER_SCALE := 0.55
 ## Aumenta a comida além da proporção real para o jogador enxergá-la de
 ## longe. Vale para o balcão, a mão do atendente e a mesa.
 const FOOD_DISPLAY_SCALE := 2.5
-## Primeira pessoa: o que está na mão aparece a esta escala no canto da tela.
+## O que está na mão aparece a esta escala no canto da tela.
 const FP_ITEM_SCALE := 0.17
 ## O prato cresce menos que a comida para não tomar a mesa inteira.
 const PLATE_DISPLAY_SCALE := 2.0
@@ -39,8 +38,7 @@ var waiter_action_lock := 0.0
 ## The waiter's two hands, right first. Each hand carries one thing at a time:
 ## an order to deliver, a mug of beer or the dirty dishes from a table, which
 ## go to the sink.
-## {"attachment": BoneAttachment3D or null, "order": Order or null,
-##  "dishes": bool, "beer": bool, "food": Node3D or null (what the hand shows)}.
+## {"order": Order or null, "dishes": bool, "beer": bool, "food": Node3D or null (what the hand shows)}.
 var hands: Array[Dictionary] = []
 ## Pratos prontos esperando no balcão, lado a lado, do mais antigo ao mais
 ## novo. Cada um guarda o seu Order no meta "order".
@@ -54,8 +52,12 @@ const ENTRANCE_Z := 3.0
 const MENU_BOARD_SPOT := Vector3(1.0, 0.0, 9.6)
 ## O baú de melhorias, encostado na parede da frente; o garçom o abre daqui.
 const UPGRADE_CHEST_SPOT := Vector3(6.0, 0.0, 1.6)
-## O alçapão da masmorra, no chão perto da parede da frente.
-const DUNGEON_HATCH_SPOT := Vector3(10.0, 0.0, 1.1)
+## Onde o garçom fica para descer à masmorra: na frente da boca de caverna,
+## na parede de pedra do salão de fora, em frente à porta
+## (DungeonTavern.cave_center(ENTRANCE_Z) fica em x = -10, z = 3,5).
+const DUNGEON_CAVE_SPOT := Vector3(-8.6, 0.0, 3.5)
+## Até onde o garçom anda no salão de pedra, antes das paredes da caverna.
+const HALL_EDGE := 0.8
 const DUNGEON_SCENE := "res://dungeon.tscn"
 ## O manequim de armadura, na parede da frente, e onde o garçom fica para usá-lo.
 const MANNEQUIN_SPOT := Vector3(13.0, 0.0, 1.6)
@@ -79,17 +81,15 @@ const WATER_SHADER := preload("res://scripts/world/water.gdshader")
 const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 ## Altura, acima da mesa, da ponta do balão que mostra o que ela precisa.
 const TABLE_BUBBLE_HEIGHT := 2.0
+## Segundos entre um grupo e o próximo.
+const SPAWN_INTERVAL := 12.0
 ## Os pratos prontos ficam enfileirados no balcão de retirada, centralizados nele.
 const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, COUNTER_TOP + 0.05, 14.15)
 const COUNTER_FOOD_SPACING := 0.85
 ## Where the waiter starts each shift, between the two rows of tables.
 const WAITER_START := Vector3(ROOM_SIZE * 0.5, 0.0, 6.0)
-## Roughly how tall the waiter is, for the action icon over his head.
-const WAITER_HEIGHT := 1.4
 ## How close to the walls the waiter can walk (the door has no wall to stop him).
 const WALL_CLEARANCE := 0.4
-## How quickly the waiter turns to face where he walks (higher is snappier).
-const WAITER_TURN_SPEED := 10.0
 ## How quickly the waiter reaches walking speed and stops again.
 const WALK_EASE := 12.0
 ## Holding Shift runs this many times faster than walking.
@@ -117,6 +117,11 @@ const CLEAN_RANGE := 1.0
 ## Cada mancha perto de uma mesa: paciência gasta mais rápido e gorjeta menor.
 const MESS_PATIENCE_RATE := 0.5
 const MESS_TIP_CUT := 0.3
+## Barulho: cada mesa com um grupo barulhento a NOISE_RANGE de uma mesa com
+## um grupo silencioso faz o silencioso perder paciência NOISE_PATIENCE_RATE
+## mais rápido. Com as mesas do primeiro dia, só as do lado contam.
+const NOISE_RANGE := 4.5
+const NOISE_PATIENCE_RATE := 0.5
 ## Velocidade do garçom em cima de uma poça.
 const SPILL_SLOWDOWN := 0.55
 ## Seconds of washing for each hand that brings dirty dishes to the sink.
@@ -129,18 +134,9 @@ var guest_queue := GuestQueue.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z)
 ## O cardápio do turno, montado do quadro do dia ao abrir o salão.
 var menu := Menu.new()
 var customer_animations: Dictionary = {}
-var customer_character_paths: Array[String] = [
-	CUSTOMER_CHARACTER_DIR + "Barbarian.glb",
-	CUSTOMER_CHARACTER_DIR + "Knight.glb",
-	CUSTOMER_CHARACTER_DIR + "Mage.glb",
-	CUSTOMER_CHARACTER_DIR + "Ranger.glb",
-	CUSTOMER_CHARACTER_DIR + "Rogue.glb",
-	CUSTOMER_CHARACTER_DIR + "Rogue_Hooded.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Minion.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Warrior.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Mage.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Rogue.glb",
-]
+## O grupo que o garçom está levando até uma mesa (ele anda atrás do
+## garçom), ou null. Já saiu da fila, mas ainda gasta a paciência da fila.
+var escorted: GuestGroup
 var shift_time_left := SHIFT_DURATION
 var spawn_timer := 2.0
 var cash := 0
@@ -179,6 +175,9 @@ var _placement_material: StandardMaterial3D
 var closing := false
 var closing_time := 0.0
 var sent_home_groups := 0
+## A nota (1 a 5) de cada grupo que saiu neste turno; a média vira as
+## estrelas do dia (Reputation).
+var shift_scores: Array[int] = []
 var walk_speed := 4.0
 var follow_camera: FollowCamera
 var settings := GameSettings.new()
@@ -214,6 +213,8 @@ func _ready() -> void:
 	room_width = GameState.room_width()
 	tavern_scene = DungeonTavern.new(room_width, ROOM_SIZE, ENTRANCE_Z)
 	add_child(tavern_scene)
+	# O dia começa: a porta abre (quem volta da masmorra já a encontra aberta).
+	tavern_scene.set_door_open(true, GameState.expedition_note.is_empty())
 	_load_customer_animations()
 	_build_tables()
 	_build_service_counter()
@@ -238,18 +239,28 @@ func _process(delta: float) -> void:
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
 			_spawn_waiting_group()
-			spawn_timer = 12.0
+			spawn_timer = SPAWN_INTERVAL
 
-	lost_groups += guest_queue.update(delta)
+	_count_lost(guest_queue.update(delta))
+	_update_escorted(delta)
 	for table in tables:
-		table.patience_rate = 1.0 + MESS_PATIENCE_RATE * float(_messes_near(table))
+		table.patience_rate = (1.0 + MESS_PATIENCE_RATE * float(_messes_near(table))) * (1.0 + NOISE_PATIENCE_RATE * float(_noisy_neighbors(table)))
 		table.update(delta)
 	if not closing and shift_time_left <= 0.0:
 		_start_closing()
 	if closing and _service_done():
 		shift_finished = true
-		GameState.finish_day(cash, Hud.star_count(served_groups, lost_groups))
+		# O turno acabou: a porta fecha junto com o resumo.
+		tavern_scene.set_door_open(false)
+		GameState.finish_day(cash, Reputation.day_stars(shift_scores))
 	_update_hud()
+
+
+## Grupos que desistiram: cada um conta como perdido e deixa a nota mais baixa.
+func _count_lost(count: int) -> void:
+	lost_groups += count
+	for _index in range(count):
+		shift_scores.append(Reputation.GAVE_UP_SCORE)
 
 
 ## Time is up: nobody new comes in and the queue goes home. The groups still
@@ -258,6 +269,13 @@ func _start_closing() -> void:
 	closing = true
 	closing_time = 0.0
 	sent_home_groups = guest_queue.size()
+	if escorted != null:
+		# Quem o garçom levava para a mesa também vai para casa.
+		escorted.leave()
+		escorted = null
+		sent_home_groups += 1
+	for _index in range(sent_home_groups):
+		shift_scores.append(Reputation.SENT_HOME_SCORE)
 	guest_queue.clear()
 
 
@@ -295,8 +313,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_perform_interaction()
 	elif key_event.is_action_pressed("dash"):
 		_start_dash()
-	elif key_event.is_action_pressed("toggle_camera") and pause_menu != null:
-		pause_menu.toggle_camera_mode()
 	elif key_event.is_action_pressed("select_next_group") and not shift_finished:
 		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
@@ -312,9 +328,8 @@ func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 
-	# Third-person controls: W A S D walk relative to the camera (the mouse or
-	# the arrow keys turn the camera), and the waiter turns smoothly to face
-	# where he is walking.
+	# First person: W A S D walk relative to the camera (the mouse or the
+	# arrow keys turn it), A/D strafe and the waiter looks where it looks.
 	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	if _panel_open():
 		input = Vector2.ZERO
@@ -328,12 +343,8 @@ func _physics_process(delta: float) -> void:
 		direction = Vector3.ZERO
 		_update_task(delta)
 	var moving := direction.length_squared() > 0.001
-	if follow_camera != null and follow_camera.first_person and task_time_left <= 0.0 and dash_time_left <= 0.0:
-		# First person: the waiter looks where the camera looks, and A/D strafe.
+	if follow_camera != null and task_time_left <= 0.0 and dash_time_left <= 0.0:
 		player.rotation.y = follow_camera.facing_yaw()
-	elif moving:
-		var facing := atan2(direction.x, direction.z)
-		player.rotation.y = lerp_angle(player.rotation.y, facing, 1.0 - exp(-WAITER_TURN_SPEED * delta))
 	var running := moving and Input.is_action_pressed("run")
 	var speed := walk_speed * (RUN_MULTIPLIER if running else 1.0)
 	if _on_spill():
@@ -371,12 +382,13 @@ func _physics_process(delta: float) -> void:
 		_update_placement()
 
 
-## The walls stop the waiter, but the door has no wall: this keeps him inside
-## the tavern (the queue comes to him at the door).
+## As paredes da taverna param o garçom, e pela porta ele sai para o salão de
+## pedra; isto o segura antes das paredes da caverna lá fora.
 func _keep_player_in_room() -> void:
 	var spot := player.global_position
-	spot.x = clampf(spot.x, WALL_CLEARANCE, room_width - WALL_CLEARANCE)
-	spot.z = clampf(spot.z, WALL_CLEARANCE, ROOM_SIZE - WALL_CLEARANCE)
+	var margin := DungeonTavern.HALL_MARGIN - HALL_EDGE
+	spot.x = clampf(spot.x, -margin, room_width + margin)
+	spot.z = clampf(spot.z, -margin, ROOM_SIZE + margin)
 	player.global_position = spot
 
 
@@ -390,7 +402,6 @@ func _build_tables() -> void:
 		_add_table(Vector2(entry["x"], entry["z"]), int(entry["capacity"]))
 	_build_menu_board()
 	_build_upgrade_chest()
-	_build_dungeon_hatch()
 	_build_mannequin()
 
 
@@ -597,19 +608,9 @@ func _build_player() -> void:
 	waiter_model = waiter
 	# A roupa: a armadura vestida no manequim, com o escudo nas costas.
 	ArmorLook.apply(waiter, GameState.equipped_armor(), false)
-	var skeleton_nodes := waiter.find_children("*", "Skeleton3D", true, false)
-	var skeleton: Skeleton3D = skeleton_nodes[0] as Skeleton3D if not skeleton_nodes.is_empty() else null
 	hands = []
-	for bone_name in ["handslot.r", "handslot.l"]:
-		var attachment: BoneAttachment3D = null
-		if skeleton != null and skeleton.find_bone(bone_name) >= 0:
-			attachment = BoneAttachment3D.new()
-			attachment.name = "FoodHand_" + bone_name
-			attachment.bone_name = bone_name
-			skeleton.add_child(attachment)
-		else:
-			push_warning("Waiter hand bone not found: %s; food will float in front of the waiter." % bone_name)
-		hands.append({"attachment": attachment, "order": null, "dishes": false, "beer": false, "food": null})
+	for _hand in range(2):
+		hands.append({"order": null, "dishes": false, "beer": false, "food": null})
 	waiter_animation_player = AnimationPlayer.new()
 	waiter_animation_player.name = "WaiterAnimationPlayer"
 	waiter_animation_player.root_node = NodePath("..")
@@ -649,7 +650,6 @@ func _build_camera() -> void:
 	follow_camera = FollowCamera.new(player)
 	follow_camera.name = "FollowCamera"
 	add_child(follow_camera)
-	follow_camera.view_changed.connect(_on_view_changed)
 
 
 func _build_hud() -> void:
@@ -710,6 +710,7 @@ func _rebuild_room() -> void:
 		tavern_scene.queue_free()
 	tavern_scene = DungeonTavern.new(room_width, ROOM_SIZE, ENTRANCE_Z)
 	add_child(tavern_scene)
+	tavern_scene.set_door_open(not shift_finished, false)
 
 
 func _panel_open() -> bool:
@@ -746,43 +747,6 @@ func _build_menu_board() -> void:
 func _build_upgrade_chest() -> void:
 	var chest := _make_dungeon_static("chest", Vector3(UPGRADE_CHEST_SPOT.x, 0.0, 0.75), 0.0, Vector3.ONE * 0.6)
 	chest.name = "UpgradeChest"
-
-
-## O alçapão da masmorra: uma grade de ferro numa moldura de tábuas, com a
-## ponta da escada aparecendo e uma luz fria vindo de baixo.
-func _build_dungeon_hatch() -> void:
-	var hatch := Node3D.new()
-	hatch.name = "DungeonHatch"
-	hatch.position = DUNGEON_HATCH_SPOT
-	add_child(hatch)
-	var grate := DungeonTavern._load("floor_tile_big_grate")
-	grate.scale = Vector3(0.3, 0.3, 0.3)
-	grate.position.y = 0.02
-	hatch.add_child(grate)
-	var frame := _material(Color(0.36, 0.22, 0.12))
-	for side in [[Vector3(1.4, 0.06, 0.14), Vector3(0.0, 0.03, -0.67)], [Vector3(1.4, 0.06, 0.14), Vector3(0.0, 0.03, 0.67)],
-			[Vector3(0.14, 0.06, 1.2), Vector3(-0.67, 0.03, 0.0)], [Vector3(0.14, 0.06, 1.2), Vector3(0.67, 0.03, 0.0)]]:
-		var mesh := BoxMesh.new()
-		mesh.size = side[0]
-		var piece := MeshInstance3D.new()
-		piece.mesh = mesh
-		piece.position = side[1]
-		piece.material_override = frame
-		hatch.add_child(piece)
-	for x in [-0.3, 0.3]:
-		var rail := BoxMesh.new()
-		rail.size = Vector3(0.07, 0.5, 0.07)
-		var post := MeshInstance3D.new()
-		post.mesh = rail
-		post.position = Vector3(x, 0.25, -0.45)
-		post.material_override = frame
-		hatch.add_child(post)
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(0.0, -0.2, 0.0)
-	glow.light_color = Color("7fa2ff")
-	glow.light_energy = 1.4
-	glow.omni_range = 2.4
-	hatch.add_child(glow)
 
 
 ## O manequim de armadura: um boneco de madeira de braços abertos num poste,
@@ -850,12 +814,12 @@ func _enter_dungeon() -> void:
 	get_tree().change_scene_to_file(DUNGEON_SCENE)
 
 
-## Voltando da masmorra: o garçom aparece ao lado do alçapão e a taverna
-## conta o que entrou na despensa.
+## Voltando da masmorra: o garçom aparece na frente da boca de caverna e a
+## taverna conta o que entrou na despensa.
 func _arrive_from_dungeon() -> void:
 	if GameState.expedition_note.is_empty():
 		return
-	player.position = DUNGEON_HATCH_SPOT + Vector3(0.0, 0.0, 1.5)
+	player.position = DUNGEON_CAVE_SPOT + Vector3(1.0, 0.0, 0.0)
 	player.reset_physics_interpolation()
 	if follow_camera != null:
 		follow_camera.snap()
@@ -898,7 +862,7 @@ func _hint_parts() -> Array:
 		return [place, [GameSettings.key_text("build_cancel"), "cancelar"]]
 	if planning:
 		var parts: Array = [[GameSettings.key_text("start_day"), "abrir o salão"]]
-		if player != null and _distance_to(DUNGEON_HATCH_SPOT) < INTERACTION_RANGE:
+		if player != null and _distance_to(DUNGEON_CAVE_SPOT) < INTERACTION_RANGE:
 			if GameState.dungeon_done_today() and not GameState.debug_mode:
 				parts.append(["!", "masmorra já explorada hoje"])
 			else:
@@ -923,9 +887,6 @@ func _apply_camera_settings() -> void:
 	follow_camera.mouse_sensitivity = settings.mouse_sensitivity
 	follow_camera.invert_y = settings.invert_y
 	follow_camera.set_fov(settings.fov)
-	if follow_camera.first_person != settings.first_person:
-		follow_camera.set_first_person(settings.first_person)
-		follow_camera.snap()
 
 
 func _update_hud() -> void:
@@ -943,6 +904,7 @@ func _update_hud() -> void:
 			"beers": beers_served,
 			"messes": messes_cleaned,
 			"closing_time": closing_time,
+			"scores": shift_scores,
 		})
 		return
 	hud.update_stats(shift_time_left, shift_time_left / SHIFT_DURATION, closing, closing_time, cash, tips, served_groups, lost_groups)
@@ -955,11 +917,9 @@ func _update_hud() -> void:
 	var action := _get_available_action()
 	_update_table_bubbles(camera, action.get("mesa"))
 	_update_queue_bubbles(camera)
-	var head := camera.unproject_position(player.global_position + Vector3(0.0, WAITER_HEIGHT + 0.3, 0.0))
-	if follow_camera != null and follow_camera.first_person:
-		# In first person the waiter's head is the camera: the action shows
-		# a little below the middle of the screen.
-		head = get_viewport().get_visible_rect().size * Vector2(0.5, 0.62)
+	# The waiter's head is the camera: the action shows a little below the
+	# middle of the screen.
+	var head := get_viewport().get_visible_rect().size * Vector2(0.5, 0.62)
 	if task_time_left > 0.0:
 		# Busy: the chore's icon over his head with how much is left.
 		hud.show_action(head, null)
@@ -999,6 +959,10 @@ func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
 		var progress := -1.0
 		var patience := -1.0
 		match table.state:
+			Table.State.FREE:
+				# Levando um grupo: as mesas livres em que ele cabe chamam.
+				if escorted != null and table.fits(escorted):
+					icon = UiIcons.PERSON
 			Table.State.WAITING_TO_ORDER:
 				icon = UiIcons.NOTEPAD
 			Table.State.WAITING_FOR_FOOD:
@@ -1082,6 +1046,14 @@ func _update_queue_bubbles(camera: Camera3D) -> void:
 		bubble.show_group(group.size, guest_queue.position_of(group), group.patience_fraction(), group == selected, badge)
 		bubble.visible = true
 		bubble.place_at(_bubble_point(camera, point, bubble.size))
+	# O grupo que anda atrás do garçom também mostra a paciência (sem posição).
+	if escorted != null and escorted.marker_position() != null:
+		var key := "group_%d" % escorted.id
+		keep.append(key)
+		var bubble := hud.bubble(key)
+		bubble.show_group(escorted.size, 0, escorted.patience_fraction(), true)
+		bubble.visible = true
+		bubble.place_at(_bubble_point(camera, escorted.marker_position(), bubble.size))
 	hud.prune_bubbles("group_", keep)
 
 
@@ -1147,9 +1119,9 @@ func _get_available_action() -> Dictionary:
 		if mannequin_distance < best_distance:
 			best_distance = mannequin_distance
 			best_action = {"kind": "armor", "icon": UiIcons.MANNEQUIN}
-		var hatch_distance := _distance_to(DUNGEON_HATCH_SPOT)
-		if hatch_distance < best_distance:
-			best_distance = hatch_distance
+		var cave_distance := _distance_to(DUNGEON_CAVE_SPOT)
+		if cave_distance < best_distance:
+			best_distance = cave_distance
 			var closed := GameState.dungeon_done_today() and not GameState.debug_mode
 			best_action = {"kind": "blocked" if closed else "dungeon", "icon": UiIcons.STAIRS}
 		for table in tables:
@@ -1158,14 +1130,29 @@ func _get_available_action() -> Dictionary:
 				best_distance = move_distance
 				best_action = {"kind": "move_table", "mesa": table, "icon": UiIcons.HAMMER}
 
-	var selected_group := _selected_group()
-	if selected_group != null:
-		var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
+	var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
+	if escorted != null:
+		# Levando um grupo: perto da porta, E o devolve ao começo da fila.
 		if queue_distance < best_distance:
 			best_distance = queue_distance
-			var target_table := _find_table_for(selected_group)
-			if target_table != null:
-				best_action = {"kind": "seat", "grupo": selected_group, "icon": UiIcons.PERSON}
+			best_action = {"kind": "return_group", "icon": UiIcons.PERSON}
+		# Perto de uma mesa livre, E o senta ali; se ele não cabe, fica bloqueado.
+		for table in tables:
+			if not table.is_free():
+				continue
+			var free_distance := _distance_to(table.position_3d())
+			if free_distance < best_distance:
+				best_distance = free_distance
+				if table.fits(escorted):
+					best_action = {"kind": "seat_here", "mesa": table, "icon": UiIcons.PERSON}
+				else:
+					best_action = {"kind": "blocked", "mesa": table, "icon": UiIcons.PERSON}
+	else:
+		var selected_group := _selected_group()
+		if selected_group != null and queue_distance < best_distance:
+			best_distance = queue_distance
+			if _find_table_for(selected_group) != null:
+				best_action = {"kind": "lead", "grupo": selected_group, "icon": UiIcons.PERSON}
 			else:
 				# O grupo escolhido não cabe em nenhuma mesa livre: Q troca de grupo.
 				best_action = {"kind": "blocked", "icon": UiIcons.PERSON}
@@ -1284,8 +1271,12 @@ func _perform_interaction() -> void:
 	if action.is_empty():
 		return
 	match String(action["kind"]):
-		"seat":
-			_seat_group(action["grupo"])
+		"lead":
+			_lead_group(action["grupo"])
+		"seat_here":
+			_seat_escorted(action["mesa"])
+		"return_group":
+			_return_escorted()
 		"pickup":
 			_pick_up_order(action["mesa"])
 		"sink":
@@ -1316,15 +1307,60 @@ func _perform_interaction() -> void:
 				_enter_dungeon()
 
 
-func _seat_group(group: GuestGroup) -> void:
-	if group == null or guest_queue.position_of(group) == 0:
-		return
-	var table := _find_table_for(group)
-	if table == null:
+## E na fila: o grupo sai da fila e passa a andar atrás do garçom até a
+## mesa que o jogador escolher.
+func _lead_group(group: GuestGroup) -> void:
+	if group == null or escorted != null or guest_queue.position_of(group) == 0:
 		return
 	guest_queue.admit(group)
+	escorted = group
+
+
+## E numa mesa livre em que o grupo levado cabe: ele senta ali.
+func _seat_escorted(table: Table) -> void:
+	if escorted == null or table == null or not table.fits(escorted):
+		return
+	var group := escorted
+	escorted = null
 	group.sit_at(self, table.position_3d())
 	table.seat(group)
+
+
+## E na porta com o grupo atrás: ele volta para o começo da fila.
+func _return_escorted() -> void:
+	if escorted == null:
+		return
+	var group := escorted
+	escorted = null
+	group.play_animation("Idle_A")
+	guest_queue.return_to_front(group)
+
+
+## O grupo levado anda atrás do garçom e gasta a paciência da fila; se ela
+## acaba no caminho, ele some em poeira e conta como perdido.
+func _update_escorted(delta: float) -> void:
+	if escorted == null:
+		return
+	if escorted.consume_patience(delta):
+		escorted.leave(true)
+		escorted = null
+		_count_lost(1)
+		return
+	escorted.follow(player.global_position, delta)
+
+
+## Quantas mesas com grupo barulhento ficam perto desta, se ela tem um grupo
+## silencioso; um grupo barulhento não se incomoda com barulho.
+func _noisy_neighbors(table: Table) -> int:
+	if table.group == null or table.group.is_noisy():
+		return 0
+	var count := 0
+	for other in tables:
+		if other == table or other.group == null or not other.group.is_noisy():
+			continue
+		if other.position.distance_to(table.position) < NOISE_RANGE:
+			count += 1
+	return count
 
 
 func _pick_up_order(table: Table) -> void:
@@ -1397,7 +1433,7 @@ func _interact_with_table(table: Table) -> void:
 
 
 func _on_table_group_gave_up(table: Table) -> void:
-	lost_groups += 1
+	_count_lost(1)
 	# Quem desiste esperando a comida deixa o pedido para trás.
 	var hand := _hand_holding(table.order)
 	if hand >= 0:
@@ -1587,8 +1623,15 @@ func _spawn_mess(spot: Vector3, kind: FloorMess.Kind) -> void:
 	messes.append(FloorMess.spawn(self, spot, kind))
 
 
-## Quem sai às vezes deixa migalhas no chão, ao lado da mesa.
-func _on_table_group_left(table: Table) -> void:
+## Quem sai dá a nota do atendimento (um rostinho sobe da mesa) e às vezes
+## deixa migalhas no chão, ao lado da mesa.
+func _on_table_group_left(table: Table, group: GuestGroup) -> void:
+	var score := Reputation.group_score(group.average_patience(), table.beer_served, _messes_near(table))
+	shift_scores.append(score)
+	var camera := get_viewport().get_camera_3d()
+	var spot := table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)
+	if hud != null and camera != null and not camera.is_position_behind(spot):
+		hud.pop_icon(camera.unproject_position(spot), Hud.face_for_score(score))
 	if randf() >= CRUMBS_CHANCE:
 		return
 	var angle := randf() * TAU
@@ -1624,8 +1667,10 @@ func _messes_near(table: Table) -> int:
 
 
 ## Sujeira perto da mesa corta a gorjeta.
+## Quanto da gorjeta fica: a sujeira por perto corta, a avaliação da taverna
+## aumenta ou diminui.
 func _tip_factor(table: Table) -> float:
-	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0)
+	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0) * Reputation.tip_multiplier(GameState.rating())
 
 
 func _on_spill() -> bool:
@@ -1741,11 +1786,10 @@ func _put_in_hand(hand: int, item: Node3D, item_scale: float) -> void:
 	tween.tween_property(item, "scale", Vector3.ONE * float(place["scale"]), 0.35)
 
 
-## Onde fica o que a mão segura: no osso da mão em terceira pessoa ou no canto
-## da tela em primeira pessoa (FollowCamera.hand_anchor), com a escala certa
-## para cada pai. Devolve {"parent", "position", "rotation", "scale"}.
+## Onde fica o que a mão segura: no canto da tela (FollowCamera.hand_anchor).
+## Devolve {"parent", "position", "rotation", "scale"}.
 func _hand_place(hand: int, item_scale: float) -> Dictionary:
-	if follow_camera != null and follow_camera.first_person and follow_camera.hand_anchor(hand) != null:
+	if follow_camera != null and follow_camera.hand_anchor(hand) != null:
 		# Perto da câmera tudo parece maior: encolhe e inclina para mostrar o topo.
 		return {
 			"parent": follow_camera.hand_anchor(hand),
@@ -1753,36 +1797,20 @@ func _hand_place(hand: int, item_scale: float) -> Dictionary:
 			"rotation": Vector3(deg_to_rad(18.0), 0.0, 0.0),
 			"scale": item_scale * FP_ITEM_SCALE,
 		}
-	var attachment: BoneAttachment3D = hands[hand]["attachment"]
-	if attachment != null:
-		# The hand bone sits inside the scaled waiter, so undo that scale.
-		return {"parent": attachment, "position": Vector3(0.0, 0.1, 0.0), "rotation": Vector3.ZERO, "scale": item_scale / WAITER_SCALE}
-	# Without a hand bone, the item floats in front of the waiter, right or left.
+	# Before the camera exists, the item floats in front of the waiter.
 	var side := -0.25 if hand == 0 else 0.25
 	return {"parent": player, "position": Vector3(side, 1.0, 0.28), "rotation": Vector3.ZERO, "scale": item_scale}
 
 
-## Trocou a câmera: o que está nas mãos vai para o osso da mão ou para o
-## canto da tela.
-func _on_view_changed(_first_person: bool) -> void:
-	for hand in range(hands.size()):
-		var item: Node3D = hands[hand].get("food")
-		if item == null or not is_instance_valid(item):
-			continue
-		var place := _hand_place(hand, float(hands[hand].get("item_scale", 1.0)))
-		item.reparent(place["parent"], false)
-		item.position = place["position"]
-		item.rotation = place["rotation"]
-		item.scale = Vector3.ONE * float(place["scale"])
-
-
 func _spawn_waiting_group() -> void:
 	if guest_queue.is_full():
-		lost_groups += 1
+		_count_lost(1)
 		return
-	var profile := GuestGroup.PROFILE_HURRIED if randf() < 0.5 else GuestGroup.PROFILE_RELAXED
+	# Metade dos grupos é barulhenta e com pressa, metade silenciosa e tranquila;
+	# a avaliação da taverna não muda isso, só a gorjeta.
+	var profile := GuestGroup.PROFILE_RELAXED if randf() < 0.5 else GuestGroup.PROFILE_HURRIED
 	var party_size := _random_party_size()
-	var group := GuestGroup.new(next_group_id, profile, party_size, customer_character_paths, customer_animations)
+	var group := GuestGroup.new(next_group_id, profile, party_size, GuestGroup.models_for(profile), customer_animations)
 	group.enter_queue(self)
 	next_group_id += 1
 	guest_queue.join(group)
@@ -1848,6 +1876,9 @@ func _restart_shift() -> void:
 	beers_served = 0
 	messes_cleaned = 0
 	guest_queue.clear()
+	if escorted != null:
+		escorted.leave()
+		escorted = null
 	for table in tables:
 		table.reset()
 	shift_time_left = SHIFT_DURATION
@@ -1862,6 +1893,7 @@ func _restart_shift() -> void:
 	closing = false
 	closing_time = 0.0
 	sent_home_groups = 0
+	shift_scores.clear()
 	waiter_action_lock = 0.0
 	task_time_left = 0.0
 	dash_time_left = 0.0
@@ -1875,6 +1907,8 @@ func _restart_shift() -> void:
 		follow_camera.snap()
 	player.velocity = Vector3.ZERO
 	_set_waiter_animation("idle")
+	if tavern_scene != null:
+		tavern_scene.set_door_open(true)
 	if hud != null:
 		hud.hide_summary()
 
@@ -2082,10 +2116,9 @@ func _placement_problem(spot: Vector2, footprint: AABB) -> String:
 	if area.end.y > PLACE_MAX_Z:
 		return "Deixe livre o corredor do balcão."
 	var keep_free := [
-		[Rect2(0.0, ENTRANCE_Z - 1.4, 2.6, 2.8), "Não tape a porta da fila."],
+		[Rect2(0.0, ENTRANCE_Z - 1.9, 2.6, 3.8), "Não tape a porta da fila."],
 		[Rect2(UPGRADE_CHEST_SPOT.x - 1.2, 0.0, 2.4, 2.6), "Deixe livre a frente do baú."],
 		[Rect2(0.0, MENU_BOARD_SPOT.z - 1.1, 2.3, 2.2), "Deixe livre a frente da lousa."],
-		[Rect2(DUNGEON_HATCH_SPOT.x - 1.0, 0.0, 2.0, 2.0), "Não tape o alçapão da masmorra."],
 		[Rect2(MANNEQUIN_SPOT.x - 0.8, 0.0, 1.6, 1.9), "Deixe livre a frente do manequim."],
 	]
 	for entry in keep_free:

@@ -13,7 +13,7 @@ const SAVE_PATH := "user://save_1.json"
 ## Onde o jogo salva. Os testes trocam por outro arquivo para não mexer no
 ## save de quem joga.
 static var save_path := SAVE_PATH
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 ## Quantos pratos cabem no quadro do cardápio de um turno.
 const BOARD_SLOTS := 3
 ## O fornecedor vende em pacotes.
@@ -45,8 +45,13 @@ const ROOM_DEPTH := 16.0
 
 static var day := 1
 static var coins := START_COINS
-## Soma das estrelas de todos os turnos.
+## Soma das estrelas de todos os turnos (libera as melhorias).
 static var reputation := 0
+## As estrelas (0 a 5) dos últimos dias, do mais antigo ao mais recente; dão a
+## avaliação da taverna (veja Reputation.rating).
+static var star_history: Array[int] = []
+## Quantos dias star_history guarda.
+const STAR_HISTORY_DAYS := 5
 ## id do ingrediente -> unidades na despensa.
 static var pantry: Dictionary = {}
 static var known_recipes: Array[String] = []
@@ -84,6 +89,7 @@ static func new_game() -> void:
 	day = 1
 	coins = START_COINS
 	reputation = 0
+	star_history.clear()
 	pantry = START_PANTRY.duplicate()
 	known_recipes = START_RECIPES.duplicate()
 	menu_board = START_RECIPES.duplicate()
@@ -274,12 +280,20 @@ static func prep_multiplier() -> float:
 
 
 ## Fecha o dia: o que o turno rendeu vai para o cofre, as estrelas viram
-## reputação e o jogo salva.
+## reputação e entram na avaliação, e o jogo salva.
 static func finish_day(earned: int, stars: int) -> void:
 	coins += earned
 	reputation += stars
+	star_history.append(stars)
+	while star_history.size() > STAR_HISTORY_DAYS:
+		star_history.remove_at(0)
 	day += 1
 	save_game()
+
+
+## A avaliação da taverna agora (0 a 5), pelas estrelas dos últimos dias.
+static func rating() -> float:
+	return Reputation.rating(star_history)
 
 
 # --- Masmorra -----------------------------------------------------------------
@@ -416,6 +430,7 @@ static func to_dict() -> Dictionary:
 		"day": day,
 		"coins": coins,
 		"reputation": reputation,
+		"star_history": star_history,
 		"pantry": pantry,
 		"known_recipes": known_recipes,
 		"menu_board": menu_board,
@@ -445,6 +460,9 @@ static func from_dict(data: Dictionary) -> void:
 			armor_equipped[piece.slot_key()] = piece.id
 	coins = int(data.get("coins", START_COINS))
 	reputation = int(data.get("reputation", 0))
+	star_history.clear()
+	for stars in data.get("star_history", []):
+		star_history.append(clampi(int(stars), 0, Reputation.MAX_STARS))
 	pantry = {}
 	var saved_pantry: Dictionary = data.get("pantry", {})
 	for ingredient_id in saved_pantry:
@@ -514,4 +532,7 @@ static func _migrate(data: Dictionary) -> Dictionary:
 			if fixed_spots.has(upgrade_id):
 				layout.append({"x": fixed_spots[upgrade_id].x, "z": fixed_spots[upgrade_id].y, "capacity": 2})
 		data["table_layout"] = layout
+	if version < 3:
+		# Até a versão 2 cada dia dava de 0 a 3 estrelas; agora dá de 0 a 5.
+		data["reputation"] = roundi(float(data.get("reputation", 0)) * 5.0 / 3.0)
 	return data

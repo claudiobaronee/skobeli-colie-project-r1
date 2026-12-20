@@ -450,10 +450,25 @@ func pop_money(point: Vector2, amount: int, tip: int) -> void:
 	tween.chain().tween_callback(row.queue_free)
 
 
+## Um ícone que sobe e some de onde algo aconteceu (o rostinho de quem sai).
+func pop_icon(point: Vector2, texture: Texture2D) -> void:
+	var icon := _make_icon(texture, 56)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(icon)
+	icon.position = point - Vector2(28.0, 56.0)
+	icon.pivot_offset = Vector2(28.0, 28.0)
+	icon.scale = Vector2.ONE * 0.4
+	var tween := icon.create_tween().set_parallel(true)
+	tween.tween_property(icon, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(icon, "position:y", icon.position.y - 80.0, 1.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.tween_property(icon, "modulate:a", 0.0, 0.4).set_delay(1.0)
+	tween.chain().tween_callback(icon.queue_free)
+
+
 # --- Fim do turno -----------------------------------------------------------
 
 ## Cartão do fim do turno. stats: cash, tips, served, lost, sent_home,
-## cleaned, beers, messes, closing_time.
+## cleaned, beers, messes, closing_time e scores (a nota de cada grupo).
 func show_summary(stats: Dictionary) -> void:
 	if _summary != null:
 		return
@@ -495,13 +510,31 @@ func show_summary(stats: Dictionary) -> void:
 	stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	stars_row.add_theme_constant_override("separation", 10)
 	column.add_child(stars_row)
-	var earned := star_count(int(stats["served"]), int(stats["lost"]))
+	var scores: Array[int] = []
+	scores.assign(stats.get("scores", []))
+	var earned := Reputation.day_stars(scores)
 	var stars: Array[TextureRect] = []
-	for index in range(3):
-		var star := _make_icon(UiIcons.STAR, 72)
+	for index in range(Reputation.MAX_STARS):
+		var star := _make_icon(UiIcons.STAR, 64)
 		star.modulate = Color.WHITE if index < earned else Color(0.3, 0.3, 0.3, 0.35)
 		stars_row.add_child(star)
 		stars.append(star)
+
+	# Quantos grupos saíram felizes, neutros e bravos.
+	var faces := HBoxContainer.new()
+	faces.alignment = BoxContainer.ALIGNMENT_CENTER
+	faces.add_theme_constant_override("separation", 12)
+	column.add_child(faces)
+	var face_counts := [0, 0, 0]
+	for score in scores:
+		face_counts[_face_index(score)] += 1
+	for index in range(3):
+		faces.add_child(_make_icon([UiIcons.FACE_HAPPY, UiIcons.FACE_NEUTRAL, UiIcons.FACE_ANGRY][index], 40))
+		var count := _make_label(30, UiIcons.INK)
+		count.text = str(face_counts[index])
+		faces.add_child(count)
+		if index < 2:
+			faces.add_child(_make_spacer(16))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -531,7 +564,7 @@ func show_summary(stats: Dictionary) -> void:
 
 	if stats.has("vault"):
 		var vault := _make_label(30, UiIcons.INK)
-		vault.text = "Cofre: %s" % GameState.coins_text()
+		vault.text = "Cofre: %s     Avaliação: %.1f" % [GameState.coins_text(), GameState.rating()]
 		vault.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(vault)
 
@@ -550,7 +583,7 @@ func show_summary(stats: Dictionary) -> void:
 	card.create_tween().tween_property(card, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	for index in range(earned):
 		var star := stars[index]
-		star.pivot_offset = Vector2(36, 36)
+		star.pivot_offset = Vector2(32, 32)
 		star.scale = Vector2.ZERO
 		var tween := star.create_tween()
 		tween.tween_interval(0.35 + 0.25 * index)
@@ -565,15 +598,18 @@ func hide_summary() -> void:
 
 
 ## Estrelas do turno pela parte dos grupos que foi atendida.
-static func star_count(served: int, lost: int) -> int:
-	if served <= 0:
+## O rostinho de uma nota: feliz, neutro ou bravo.
+static func face_for_score(score: int) -> Texture2D:
+	return [UiIcons.FACE_HAPPY, UiIcons.FACE_NEUTRAL, UiIcons.FACE_ANGRY][_face_index(score)]
+
+
+## 0 = feliz, 1 = neutro, 2 = bravo.
+static func _face_index(score: int) -> int:
+	if score >= Reputation.HAPPY_SCORE:
 		return 0
-	var rate := float(served) / float(served + lost)
-	if rate >= 0.85:
-		return 3
-	if rate >= 0.6:
-		return 2
-	return 1
+	if score >= Reputation.ANGRY_BELOW:
+		return 1
+	return 2
 
 
 # --- Peças --------------------------------------------------------------------

@@ -8,6 +8,6 @@ id = "mesa_4_lugares"
 name = "Mesa de 4 lugares"
 description = "Uma mesa com toalha para grupos grandes."
 cost = 110
-min_reputation = 3
+min_reputation = 5
 kind = 0
 table_capacity = 4

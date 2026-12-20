@@ -13,7 +13,7 @@ descreve as regras, os controles e o cardápio.
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação, despensa, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
+  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), despensa, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
   `user://save_1.json`; `RecipeData`, `IngredientData` e `UpgradeData` são os Resources de `data/`, que o
   `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
@@ -22,7 +22,7 @@ descreve as regras, os controles e o cardápio.
 - `scripts/settings/`: `GameSettings`, as teclas e a câmera que o jogador escolhe no menu,
   salvas em `user://configuracoes.cfg`. As teclas padrão ficam em `GameSettings.DEFAULT_KEYS`;
   ação nova aparece sozinha no menu, dê um nome a ela em `GameSettings.ACTION_LABELS`.
-- `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pelo alçapão da taverna.
+- `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pela boca de caverna do salão de pedra, em frente à porta da taverna.
   A armadura: `ArmorData` (Resources em `data/armor/`, listados no `Catalog` com os sets em
   `Catalog.ARMOR_SETS`), a coleção e o que está vestido em `GameState` (`armor_stats()` soma os bônus),
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.
@@ -30,10 +30,10 @@ descreve as regras, os controles e o cardápio.
   `DungeonFloor` monta as peças, `Explorer` é o herói com espada, `SkeletonEnemy` os inimigos,
   `LootPickup` o saque, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`).
-- `scripts/world/follow_camera.gd`: a câmera em terceira e primeira pessoa;
+- `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador);
   `scripts/world/rig_animations.gd` põe as animações KayKit nos bonecos.
-  `CaveDressing` (rocha, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) e `CeilingGroup`
-  (esconde o teto quando a câmera passa acima dele) vestem a caverna e os tetos.
+  `CaveDressing` (rocha, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) veste a
+  caverna.
 - `assets/`: modelos KayKit (CC0), creditados em `ASSET_CREDITS.md`.
 
 ## Skills

@@ -2,11 +2,25 @@ class_name GuestGroup
 extends RefCounted
 ## Um grupo de clientes, da fila até sair do restaurante. Guarda o perfil,
 ## a paciência e os personagens 3D que representam o grupo.
+##
+## O perfil vem do modelo: Bárbaro e Ranger são barulhentos e têm pressa;
+## Mago e Ladino (com ou sem capuz) são silenciosos e tranquilos. Todos do
+## grupo são do mesmo perfil, e cada um mantém o modelo da fila até a mesa.
 
 enum State { ARRIVING, IN_QUEUE, AT_TABLE, GONE }
 
 const PROFILE_HURRIED := "Com pressa"
 const PROFILE_RELAXED := "Tranquilo"
+## Os modelos de cliente de cada perfil (em CHARACTER_DIR).
+const CHARACTER_DIR := "res://assets/kaykit_customers/characters/"
+const MODELS_BY_PROFILE := {
+	PROFILE_HURRIED: ["Barbarian.glb", "Ranger.glb"],
+	PROFILE_RELAXED: ["Mage.glb", "Rogue.glb", "Rogue_Hooded.glb"],
+}
+## Seguindo o garçom até a mesa: a que distância o grupo anda atrás dele e
+## quão rápido alcança.
+const FOLLOW_DISTANCE := 1.3
+const FOLLOW_SPEED := 4.5
 const HURRIED_PATIENCE := 22.0
 const RELAXED_PATIENCE := 34.0
 const CHARACTER_SCALE := Vector3(0.55, 0.55, 0.55)
@@ -45,9 +59,13 @@ var patience: float
 ## Paciência no começo da espera atual; serve de régua para a gorjeta.
 var max_patience: float
 var state: State = State.ARRIVING
+## A paciência (0 a 1) que sobrou ao fim de cada etapa já vencida: a fila, o
+## pedido e a comida. A média vira a nota do grupo (Reputation.group_score).
+var stage_patience: Array[float] = []
 var visual: Node3D
 
-var _character_paths: Array[String]
+## O modelo de cada pessoa do grupo, sorteado uma vez ao chegar.
+var member_paths: Array[String] = []
 var _animations: Dictionary
 var _members: Array[Dictionary] = []
 
@@ -57,8 +75,23 @@ func _init(p_id: int, p_profile: String, p_size: int, character_paths: Array[Str
 	profile = p_profile
 	size = p_size
 	_reset_patience(0.0)
-	_character_paths = character_paths
+	for _index in range(size):
+		if not character_paths.is_empty():
+			member_paths.append(character_paths[randi_range(0, character_paths.size() - 1)])
 	_animations = animations
+
+
+## Os caminhos dos modelos de um perfil.
+static func models_for(p_profile: String) -> Array[String]:
+	var paths: Array[String] = []
+	for file_name in MODELS_BY_PROFILE.get(p_profile, []):
+		paths.append(CHARACTER_DIR + String(file_name))
+	return paths
+
+
+## Se o grupo faz barulho (e incomoda os silenciosos das mesas ao lado).
+func is_noisy() -> bool:
+	return profile == PROFILE_HURRIED
 
 
 static func patience_for_profile(p_profile: String) -> float:
@@ -74,6 +107,8 @@ func enter_queue(parent: Node3D) -> void:
 func place_at(position: Vector3) -> void:
 	if visual != null and is_instance_valid(visual):
 		visual.position = position
+		# Quem volta de seguir o garçom fica de novo virado para a porta.
+		visual.rotation.y = 0.0
 
 
 ## Gasta paciência. Devolve true quando ela acaba.
@@ -82,11 +117,31 @@ func consume_patience(delta: float) -> bool:
 	return patience <= 0.0
 
 
+## Anda atrás do garçom (`leader`), a FOLLOW_DISTANCE dele, como quem é
+## levado até a mesa. Os clientes andam em coluna, virados para onde vão.
+func follow(leader: Vector3, delta: float) -> void:
+	if not _has_visual():
+		return
+	var offset := visual.global_position - leader
+	offset.y = 0.0
+	if offset.length() < 0.01:
+		offset = Vector3(0.0, 0.0, FOLLOW_DISTANCE)
+	var goal := leader + offset.normalized() * FOLLOW_DISTANCE
+	goal.y = visual.global_position.y
+	var step := goal - visual.global_position
+	var moving := step.length() > 0.05
+	visual.global_position += step * minf(FOLLOW_SPEED * delta, 1.0)
+	if moving:
+		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(step.x, step.z) - PI, minf(10.0 * delta, 1.0))
+	play_animation("Walking_A" if moving else "Idle_A")
+
+
 ## Troca os personagens da fila por personagens sentados à mesa e
 ## recomeça a paciência para esperar o pedido.
 func sit_at(parent: Node3D, table_position: Vector3) -> void:
 	_change_state(State.AT_TABLE)
 	_remove_visual()
+	finish_stage()
 	_reset_patience(0.0)
 	_create_visual(parent, table_position, true)
 
@@ -94,7 +149,23 @@ func sit_at(parent: Node3D, table_position: Vector3) -> void:
 ## Depois de pedir, o grupo espera a comida com a paciência cheia, mais
 ## um tempo extra para pratos demorados.
 func wait_for_food(prep_time: float) -> void:
+	finish_stage()
 	_reset_patience(prep_time)
+
+
+## Guarda quanto de paciência sobrou na etapa que acabou.
+func finish_stage() -> void:
+	stage_patience.append(patience_fraction())
+
+
+## A média da paciência que sobrou nas etapas vencidas (1 se nenhuma).
+func average_patience() -> float:
+	if stage_patience.is_empty():
+		return 1.0
+	var total := 0.0
+	for value in stage_patience:
+		total += value
+	return total / float(stage_patience.size())
 
 
 ## Ponto do mundo onde fica a ponta do balão sobre o grupo; null sem personagens.
@@ -167,7 +238,9 @@ func _create_visual(parent: Node3D, position: Vector3, seated: bool) -> void:
 	parent.add_child(visual)
 	_members = []
 	for member_index in range(size):
-		var path := _character_paths[randi_range(0, _character_paths.size() - 1)]
+		if member_index >= member_paths.size():
+			continue
+		var path := member_paths[member_index]
 		var scene := load(path) as PackedScene
 		if scene == null:
 			push_error("Could not load customer character: " + path)

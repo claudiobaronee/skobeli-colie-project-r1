@@ -22,6 +22,10 @@ const BEER := preload("res://assets/ui_icons/beer.svg")
 const KEG := preload("res://assets/ui_icons/keg.svg")
 const MOP := preload("res://assets/ui_icons/mop.svg")
 const HAMMER := preload("res://assets/ui_icons/hammer.svg")
+## A nota de quem sai da mesa.
+const FACE_HAPPY := preload("res://assets/ui_icons/face_happy.svg")
+const FACE_NEUTRAL := preload("res://assets/ui_icons/face_neutral.svg")
+const FACE_ANGRY := preload("res://assets/ui_icons/face_angry.svg")
 ## A masmorra.
 const SWORD := preload("res://assets/ui_icons/sword.svg")
 const MUSHROOM := preload("res://assets/ui_icons/mushroom.svg")

@@ -1,8 +1,8 @@
 class_name GameSettings
 extends RefCounted
 ## As opções que o jogador muda no menu (Esc): as teclas de cada ação e a
-## câmera (terceira ou primeira pessoa, sensibilidade do mouse, eixo Y e campo
-## de visão). Ficam salvas em user://configuracoes.cfg e voltam ao abrir o jogo.
+## câmera (sensibilidade do mouse, eixo Y e campo de visão). Ficam salvas em
+## user://configuracoes.cfg e voltam ao abrir o jogo.
 ##
 ## As teclas padrão são as que o jogo registra no InputMap ao começar;
 ## capture_defaults() guarda essa lista antes de aplicar o que estava salvo.
@@ -27,12 +27,12 @@ const ACTION_LABELS := {
 	"select_group_3": "Escolher grupo 3",
 	"camera_left": "Girar câmera para a esquerda",
 	"camera_right": "Girar câmera para a direita",
-	"toggle_camera": "Alternar 1ª / 3ª pessoa",
 	"restart_shift": "Próximo dia (no resumo)",
 	"start_day": "Abrir o salão (antes do turno)",
 	"build_cancel": "Cancelar ao posicionar uma mesa",
 	"attack": "Atacar (na masmorra; também o clique)",
 	"block": "Bloquear com o escudo (segurar; na masmorra; também o botão direito)",
+	"use_torch": "Acender a tocha de reserva (na masmorra)",
 	"debug_mode": "Modo debug (dinheiro infinito; na masmorra, sem dano)",
 }
 
@@ -53,7 +53,6 @@ const SENSITIVITY_MAX := 3.0
 const FOV_MIN := 50.0
 const FOV_MAX := 100.0
 
-var first_person := false
 ## Multiplica a sensibilidade normal do mouse.
 var mouse_sensitivity := 1.0
 var invert_y := false
@@ -129,7 +128,6 @@ func restore_default_keys() -> void:
 
 
 func restore_default_camera() -> void:
-	first_person = false
 	mouse_sensitivity = 1.0
 	invert_y = false
 	fov = 60.0
@@ -140,7 +138,6 @@ func save_file() -> void:
 	var file := ConfigFile.new()
 	for action in rebindable_actions():
 		file.set_value("teclas", String(action), _keys_of(action))
-	file.set_value("camera", "primeira_pessoa", first_person)
 	file.set_value("camera", "sensibilidade", mouse_sensitivity)
 	file.set_value("camera", "inverter_y", invert_y)
 	file.set_value("camera", "campo_de_visao", fov)
@@ -159,7 +156,6 @@ func load_file() -> void:
 			if InputMap.has_action(action) and (keys is PackedInt32Array or keys is Array) and not keys.is_empty():
 				_set_keys(StringName(action), PackedInt32Array(keys))
 		_free_keys_of_new_actions(file.get_section_keys("teclas"))
-	first_person = bool(file.get_value("camera", "primeira_pessoa", first_person))
 	mouse_sensitivity = clampf(float(file.get_value("camera", "sensibilidade", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	invert_y = bool(file.get_value("camera", "inverter_y", invert_y))
 	fov = clampf(float(file.get_value("camera", "campo_de_visao", fov)), FOV_MIN, FOV_MAX)
@@ -213,11 +209,11 @@ const DEFAULT_KEYS := {
 	"dash": [KEY_SPACE],
 	"attack": [KEY_J],
 	"block": [KEY_K],
+	"use_torch": [KEY_T],
 	"restart_shift": [KEY_R],
 	"start_day": [KEY_ENTER],
 	"build_cancel": [KEY_X],
 	"debug_mode": [KEY_F1],
-	"toggle_camera": [KEY_V],
 	"select_next_group": [KEY_Q],
 	"inventario": [KEY_TAB],
 	"select_group_1": [KEY_1],
