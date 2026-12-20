@@ -23,6 +23,8 @@ const POP_TIME := 0.45
 const POP_HEIGHT := 1.0
 const RECIPE_PREFIX := "receita:"
 const ARMOR_PREFIX := "armadura:"
+## A tocha de reserva que um esqueleto por descida carrega (DungeonRun).
+const TORCH_ITEM := "tocha"
 
 
 static func make(p_item: String, p_amount: int, from: Vector3, to: Vector3) -> LootPickup:
@@ -51,6 +53,10 @@ func armor_id() -> String:
 	return item.trim_prefix(ARMOR_PREFIX)
 
 
+func is_torch() -> bool:
+	return item == TORCH_ITEM
+
+
 func _ready() -> void:
 	name = "Loot_" + item.replace(":", "_")
 	_visual = Node3D.new()
@@ -63,14 +69,14 @@ func _ready() -> void:
 		glow = Color("cfe0ff")
 	else:
 		var sprite := Sprite3D.new()
-		sprite.texture = UiIcons.SCROLL if is_recipe() else UiIcons.ingredient(item)
+		sprite.texture = UiIcons.SCROLL if is_recipe() else (UiIcons.TORCH if is_torch() else UiIcons.ingredient(item))
 		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sprite.pixel_size = 0.0045 if is_recipe() else 0.0034
 		sprite.position.y = 0.35
 		sprite.shaded = false
 		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		_visual.add_child(sprite)
-		glow = Color("ffd27a") if is_recipe() else Color("ffb46b")
+		glow = Color("ffd27a") if is_recipe() else (Color("ff9a4a") if is_torch() else Color("ffb46b"))
 	var light := OmniLight3D.new()
 	light.position.y = 0.5
 	light.light_color = glow

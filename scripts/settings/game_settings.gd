@@ -32,6 +32,7 @@ const ACTION_LABELS := {
 	"build_cancel": "Cancelar ao posicionar uma mesa",
 	"attack": "Atacar (na masmorra; também o clique)",
 	"block": "Bloquear com o escudo (segurar; na masmorra; também o botão direito)",
+	"use_torch": "Acender a tocha de reserva (na masmorra)",
 	"debug_mode": "Modo debug (dinheiro infinito; na masmorra, sem dano)",
 }
 
@@ -208,6 +209,7 @@ const DEFAULT_KEYS := {
 	"dash": [KEY_SPACE],
 	"attack": [KEY_J],
 	"block": [KEY_K],
+	"use_torch": [KEY_T],
 	"restart_shift": [KEY_R],
 	"start_day": [KEY_ENTER],
 	"build_cancel": [KEY_X],

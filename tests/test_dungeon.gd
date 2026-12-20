@@ -148,6 +148,40 @@ func _test_run() -> void:
 	run.queue_free()
 	await process_frame
 
+	# A tocha de reserva: um esqueleto a carrega; acesa, renova a luz e deixa
+	# a descida mais difícil.
+	GameState.new_game()
+	run = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 7
+	run.return_scene = ""
+	root.add_child(run)
+	await physics_frame
+	var carrier := run.torch_carrier
+	_check(carrier != null and run.enemies.has(carrier), "um esqueleto do andar carrega a tocha")
+	var other: SkeletonEnemy = null
+	for candidate in run.enemies:
+		if candidate != carrier:
+			other = candidate
+	if carrier != null:
+		carrier.take_hit(999, Vector3.LEFT)
+	var torch_pickup: LootPickup = null
+	for item in run.loot:
+		if item.is_torch():
+			torch_pickup = item
+	_check(torch_pickup != null and run.torch_carrier == null, "a tocha cai do esqueleto que a carregava")
+	if torch_pickup != null:
+		run.collect(torch_pickup)
+	_check(run.spare_torch and not run.backpack.has(LootPickup.TORCH_ITEM), "a tocha fica de reserva, fora da mochila")
+	run.torch_left = 10.0
+	_check(run.light_spare_torch(), "a tecla acende a tocha de reserva")
+	_check(is_equal_approx(run.difficulty, 1.5) and is_equal_approx(run.torch_left, run.torch_time), "a luz volta ao máximo e a dificuldade sobe 0,5")
+	if other != null:
+		_check(other.max_health == ceili(other.base_health * 1.5), "os esqueletos de pé ganham vida")
+		_check(other.damage == maxi(floori(other.base_damage * 1.5), 1), "e batem mais forte")
+	_check(not run.light_spare_torch(), "só uma tocha por descida")
+	run.queue_free()
+	await process_frame
+
 	# A tocha apaga: volta com tudo.
 	GameState.new_game()
 	run = (load("res://dungeon.tscn") as PackedScene).instantiate()
@@ -155,6 +189,7 @@ func _test_run() -> void:
 	run.return_scene = ""
 	root.add_child(run)
 	await physics_frame
+	_check(is_equal_approx(run.difficulty, 1.0), "a próxima descida volta à dificuldade 1")
 	run.backpack = {"cogumelo_das_cavernas": 3}
 	run.torch_left = 0.01
 	for i in range(3):

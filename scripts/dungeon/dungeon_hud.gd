@@ -16,6 +16,9 @@ var _life_row: HBoxContainer
 var _torch_bar: ProgressBar
 var _torch_fill: StyleBoxFlat
 var _torch_label: Label
+## A dificuldade da descida e o ícone da tocha de reserva, ao lado da tocha.
+var _difficulty_label: Label
+var _spare_torch_icon: Control
 var _bag_row: HBoxContainer
 var _bag_text := ""
 var _hint_pill: PanelContainer
@@ -72,6 +75,12 @@ func _build_top() -> void:
 	(torch[1] as HBoxContainer).add_child(_torch_bar)
 	_torch_label = _label(FONT)
 	(torch[1] as HBoxContainer).add_child(_torch_label)
+	_spare_torch_icon = _icon(UiIcons.TORCH, 30.0)
+	_spare_torch_icon.visible = false
+	(torch[1] as HBoxContainer).add_child(_spare_torch_icon)
+	_difficulty_label = _label(FONT)
+	(torch[1] as HBoxContainer).add_child(_difficulty_label)
+	set_difficulty("1,0", false)
 
 	var bag := _pill(UiIcons.BACKPACK, UiTheme.leather())
 	bar.add_child(bag[0])
@@ -167,6 +176,13 @@ func set_torch(seconds_left: float, fraction: float, infinite := false) -> void:
 	_torch_bar.value = fraction
 	_torch_fill.bg_color = Color("c8462e") if fraction < 0.2 else Color("f28c28")
 	_torch_label.text = "∞" if infinite else "%d s" % ceili(seconds_left)
+
+
+## A dificuldade da descida ("Dificuldade 1,5") e, se o explorador está com a
+## tocha de reserva, o ícone dela.
+func set_difficulty(text: String, has_spare_torch: bool) -> void:
+	_difficulty_label.text = "Dificuldade %s" % text
+	_spare_torch_icon.visible = has_spare_torch
 
 
 ## A mochila: um ícone e a quantidade de cada ingrediente, e o pergaminho se

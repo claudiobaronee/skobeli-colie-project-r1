@@ -31,6 +31,9 @@ const COMMON_LOOT: Array[String] = ["carne", "legumes", "especiarias"]
 ## Chance de um esqueleto deixar cair uma peça de armadura.
 const ARMOR_DROP_WARRIOR := 0.3
 const ARMOR_DROP_OTHER := 0.05
+## Acender a tocha de reserva soma isto à dificuldade da descida, que começa
+## em 1 a cada descida e multiplica a vida e o dano dos esqueletos.
+const DIFFICULTY_PER_TORCH := 0.5
 
 ## Para os testes: uma semente fixa (-1 usa a do dia) e a cena de volta (""
 ## não troca de cena).
@@ -46,6 +49,12 @@ var pause_menu: PauseMenu
 var inventory_panel: InventoryPanel
 var settings := GameSettings.new()
 var enemies: Array[SkeletonEnemy] = []
+## A dificuldade desta descida (só dela: a próxima volta a 1).
+var difficulty := 1.0
+## O esqueleto sorteado que carrega a tocha de reserva do dia, e se o
+## explorador está com ela (não acesa; se voltar sem acender, ela se perde).
+var torch_carrier: SkeletonEnemy
+var spare_torch := false
 var loot: Array[LootPickup] = []
 ## id do ingrediente -> unidades na mochila.
 var backpack: Dictionary = {}
@@ -157,10 +166,14 @@ func _spawn_enemies() -> void:
 			if room["kind"] == "treasure":
 				spot = dungeon_floor.chest_spot + Vector3(-1.6 if kind == "warrior" else 1.6, 0.0, 1.3)
 			spawn_enemy(kind, spot)
+	# Uma tocha por dia: um dos esqueletos do andar a carrega.
+	if not enemies.is_empty():
+		torch_carrier = enemies[_rng.randi_range(0, enemies.size() - 1)]
 
 
 func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
 	var enemy := SkeletonEnemy.new().setup(kind, explorer)
+	enemy.set_difficulty(difficulty)
 	enemy.position = spot
 	enemy.rotation.y = _rng.randf() * TAU
 	add_child(enemy)
@@ -188,10 +201,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		explorer.dash()
 	elif key.is_action_pressed("interact"):
 		_interact()
+	elif key.is_action_pressed("use_torch"):
+		light_spare_torch()
 	elif key.is_action_pressed("debug_mode"):
 		var on := GameState.toggle_debug()
 		explorer.invincible = on
 		hud.flash("Modo debug: sem dano e tocha sem fim." if on else "Modo debug desligado.")
+
+
+## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
+## difícil na hora, também para os esqueletos que já estão de pé.
+func light_spare_torch() -> bool:
+	if not spare_torch or finished:
+		return false
+	spare_torch = false
+	torch_left = torch_time
+	difficulty += DIFFICULTY_PER_TORCH
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			enemy.set_difficulty(difficulty)
+	hud.flash("Tocha nova! A masmorra ficou mais difícil (%s)." % difficulty_text())
+	return true
+
+
+## A dificuldade para mostrar, com vírgula: "1,5".
+func difficulty_text() -> String:
+	return ("%.1f" % difficulty).replace(".", ",")
 
 
 func _interact() -> void:
@@ -234,6 +269,7 @@ func _process(_delta: float) -> void:
 	if hud == null:
 		return
 	hud.set_torch(torch_left, torch_left / torch_time, GameState.debug_mode)
+	hud.set_difficulty(difficulty_text(), spare_torch)
 	hud.set_backpack(backpack, found_recipes, found_armor)
 	_update_first_person_shield()
 	if finished:
@@ -244,7 +280,10 @@ func _process(_delta: float) -> void:
 		"chest":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
 		_:
-			hud.set_hint([])
+			if spare_torch:
+				hud.set_hint([[GameSettings.key_text("use_torch"), "acender a tocha nova (mais difícil)"]])
+			else:
+				hud.set_hint([])
 
 
 ## O explorador passa por cima do que caiu e põe na mochila.
@@ -260,7 +299,10 @@ func _collect_loot() -> void:
 
 func collect(pickup: LootPickup) -> void:
 	loot.erase(pickup)
-	if pickup.is_recipe():
+	if pickup.is_torch():
+		spare_torch = true
+		hud.flash("Uma tocha! %s acende e renova a luz, mas a masmorra fica mais difícil." % GameSettings.key_text("use_torch"))
+	elif pickup.is_recipe():
 		if not found_recipes.has(pickup.recipe_id()):
 			found_recipes.append(pickup.recipe_id())
 		var recipe := Catalog.recipe(pickup.recipe_id())
@@ -296,6 +338,9 @@ func drop(item: String, amount: int, from: Vector3) -> LootPickup:
 func _on_enemy_died(enemy: SkeletonEnemy) -> void:
 	enemies.erase(enemy)
 	var spot := enemy.global_position
+	if enemy == torch_carrier:
+		torch_carrier = null
+		drop(LootPickup.TORCH_ITEM, 1, spot)
 	if _rng.randf() < 0.65:
 		drop(MUSHROOM, 1, spot)
 	else:

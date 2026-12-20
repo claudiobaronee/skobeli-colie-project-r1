@@ -53,6 +53,9 @@ var health := 3
 var max_health := 3
 var speed := 2.7
 var damage := 1
+## Vida e dano do tipo, antes da dificuldade da descida (set_difficulty).
+var base_health := 3
+var base_damage := 1
 var state := State.IDLE
 var target: Explorer
 
@@ -71,12 +74,24 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
 	kind = p_kind if KINDS.has(p_kind) else "minion"
 	var stats: Dictionary = KINDS[kind]
-	max_health = int(stats["health"])
+	base_health = int(stats["health"])
+	base_damage = int(stats["damage"])
+	max_health = base_health
 	health = max_health
 	speed = float(stats["speed"])
-	damage = int(stats["damage"])
+	damage = base_damage
 	target = p_target
 	return self
+
+
+## A dificuldade da descida multiplica a vida (para cima) e o dano (para
+## baixo, nunca menos de 1). Quem já levou golpes continua com o mesmo dano
+## sofrido, e ninguém morre só porque a dificuldade mudou.
+func set_difficulty(difficulty: float) -> void:
+	var new_max := ceili(float(base_health) * difficulty)
+	health = maxi(health + new_max - max_health, 1)
+	max_health = new_max
+	damage = maxi(floori(float(base_damage) * difficulty), 1)
 
 
 func _ready() -> void:
