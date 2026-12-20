@@ -30,7 +30,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 
 O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
 
-- **Lousa do cardápio**, na parede esquerda: chegue perto e aperte `E`. Escolha até três pratos para o turno (cada um mostra quantas porções a despensa dá) e compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas não se compra: ele e a receita do ensopado vêm da masmorra.
+- **Lousa do cardápio**, na parede esquerda: chegue perto e aperte `E`. Escolha até três pratos para o turno (cada um mostra quantas porções a despensa dá) e compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas, o peixe cego e o musgo luminoso não se compram: eles e as receitas do ensopado e do peixe na brasa vêm da masmorra.
 - **Baú de melhorias**, encostado na parede da frente: `E` abre os cartões, cada um com a imagem do que se compra, o preço e as estrelas que pede. Mesas de 2 lugares ($60) e de 4 lugares ($110, a partir de 5 estrelas) podem ser compradas várias vezes, até 10 mesas no salão; o **Fogão a lenha** ($120, a partir de 8 estrelas) deixa todos os pratos 25% mais rápidos. **Ampliar o salão** ($180, 7 estrelas) e depois **Salão grande** ($350, 17 estrelas) levam a parede da direita 4 metros mais longe cada um, com lugar para mais 3 mesas.
 - **Posicionar e mover mesas**: a mesa comprada aparece à frente do garçom, e o chão embaixo dela fica verde onde ela cabe e vermelho onde não cabe, e o aviso no alto diz o porquê. A mesa (com as cadeiras) não pode atravessar paredes nem móveis, precisa deixar 70 cm para o garçom passar entre ela e as outras mesas e móveis (encostar na parede pode) e não pode tapar a porta, o corredor do balcão, a frente do baú nem a da lousa. Ela fica logo à frente do garçom, para o lado para onde ele está virado. `E` deixa a mesa e só então ela é paga; `X` desiste. Antes de abrir o salão, `E` perto de qualquer mesa a levanta para mudar de lugar.
 - Cada pessoa do grupo come uma porção e gasta os ingredientes dela ao fazer o pedido. A pílula do bloquinho, no topo, mostra quantas porções restam de cada prato; o que esgota sai da escolha, e um grupo que não tem nada que dê para todos vai embora e conta como perdido.
@@ -40,6 +40,11 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 ## Masmorra
 
 Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no salão de pedra, do lado de fora, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
+
+A masmorra tem níveis (`scripts/dungeon/dungeon_levels.gd`). Com mais de um liberado, `E` na caverna abre a escolha do nível; com um só, desce direto. Cada nível tem uma dificuldade base, que multiplica a vida e o dano dos esqueletos (a tocha de reserva soma 0,5 por cima), e é liberado pelo pergaminho do baú do fundo do nível anterior.
+
+1. **Cripta rasa** (dificuldade 1): minion, rogue e guerreiro; cogumelo das cavernas e o pergaminho do ensopado.
+2. **Catacumbas alagadas** (1,25; liberada pelo pergaminho do ensopado): luz azul-esverdeada e poças grandes que deixam o explorador 20% mais lento. Entra o **mago esqueleto** (2 de vida), que fica longe, recua se o explorador chega perto e a cada 2,5 s lança uma bola de gelo lenta (1 de dano; o dash desvia e o escudo segura). Os esqueletos deixam cair peixe cego e musgo luminoso, e o baú do fundo, guardado por um guerreiro e um mago, tem o pergaminho do **Peixe cego na brasa**.
 
 - O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. No golpe final, o esqueleto some numa nuvenzinha de poeira, como os clientes que perdem a paciência, e dela saltam ingredientes para o chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
@@ -83,6 +88,7 @@ A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto 
 | Prato executivo | 7 s | $16 | carne, 2 legumes |
 | Jantar especial | 11 s | $24 | 2 carnes, legumes, especiarias |
 | Ensopado de cogumelo das cavernas (receita da masmorra, ainda trancada) | 8 s | $30 | 2 cogumelos das cavernas, legumes |
+| Peixe cego na brasa (receita das Catacumbas alagadas, trancada) | 9 s | $40 | 2 peixes cegos, musgo luminoso |
 
 No fornecedor: pão $1, carne $3, legumes $2 e especiarias $4 a unidade.
 

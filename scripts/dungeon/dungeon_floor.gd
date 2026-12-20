@@ -24,11 +24,18 @@ var stairs_spot := Vector3.ZERO
 var arrival_spot := Vector3.ZERO
 var chest_spot := Vector3.ZERO
 var chest_lid: Node3D
+## Catacumbas alagadas: poças grandes pelo chão, que deixam o explorador mais
+## lento (in_water), e a luz das salas azul-esverdeada.
+var flooded := false
+## As poças que atrasam: {"center": Vector3, "size": Vector2, "yaw": float}.
+var water: Array[Dictionary] = []
+const WATER_LIGHT := Color("7fd6c8")
 
 
-func _init(p_layout: DungeonLayout) -> void:
+func _init(p_layout: DungeonLayout, p_flooded := false) -> void:
 	name = "DungeonFloor"
 	layout = p_layout
+	flooded = p_flooded
 
 
 func _ready() -> void:
@@ -42,6 +49,8 @@ func _ready() -> void:
 	_build_stairs()
 	_build_chest()
 	_build_details()
+	if flooded:
+		_build_water()
 	Weathering.apply(self)
 	add_child(ScreenGrade.new())
 
@@ -52,14 +61,14 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("0e0d1a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("4a5888")
+	environment.ambient_light_color = Color("3f7f80") if flooded else Color("4a5888")
 	# Escuro entre as tochas, para a tocha do explorador pesar.
 	environment.ambient_light_energy = 0.2
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	# O fundo some numa névoa azul-escura, não num preto chapado.
-	environment.fog_light_color = Color("121022")
+	environment.fog_light_color = Color("0f2224") if flooded else Color("121022")
 	environment.fog_depth_begin = 9.0
 	environment.fog_depth_end = 28.0
 	environment.glow_enabled = true
@@ -221,7 +230,8 @@ func _dress_room(index: int) -> void:
 	var rect: Rect2i = room["rect"]
 	var center := layout.room_center(index)
 	var size := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE
-	_light(center + Vector3(0.0, 2.8, 0.0), TORCH_COLOR, 1.6 if room["kind"] == "entrance" else 1.3, size * 0.9)
+	var room_light := TORCH_COLOR.lerp(WATER_LIGHT, 0.7) if flooded else TORCH_COLOR
+	_light(center + Vector3(0.0, 2.8, 0.0), room_light, 1.6 if room["kind"] == "entrance" else 1.3, size * 0.9)
 	# Tochas nas paredes de cima e de baixo, onde não há corredor.
 	for row in [rect.position.y, rect.end.y - 1]:
 		var outward := -1 if row == rect.position.y else 1
@@ -302,6 +312,48 @@ func _build_chest() -> void:
 			chest_lid = node
 	_model("coin_stack_large", chest_spot + Vector3(1.0, 0.0, 0.5), 0.6, Vector3.ONE * 0.5)
 	_light(chest_spot + Vector3(0.0, 1.6, 0.0), Color("ffd27a"), 1.3, 4.0)
+
+
+## As poças das Catacumbas: duas ou três grandes em cada sala (menos na de
+## entrada) e algumas nos corredores. Cada uma entra em `water`.
+func _build_water() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout.seed_value * 13 + 5
+	var pools := Node3D.new()
+	pools.name = "Water"
+	add_child(pools)
+	for index in range(layout.rooms.size()):
+		var room := layout.rooms[index]
+		if room["kind"] == "entrance":
+			continue
+		var rect: Rect2i = room["rect"]
+		var inner := Rect2(Vector2(rect.position) * DungeonLayout.TILE + Vector2.ONE, Vector2(rect.size) * DungeonLayout.TILE - Vector2.ONE * 2.0)
+		for i in range(rng.randi_range(2, 3)):
+			var spot := Vector3(rng.randf_range(inner.position.x, inner.end.x), 0.0, rng.randf_range(inner.position.y, inner.end.y))
+			_add_pool(pools, spot, Vector2(rng.randf_range(2.0, 3.4), rng.randf_range(1.6, 2.6)), rng.randf() * TAU, i % 3)
+	for tile: Vector2i in layout.floor_tiles:
+		if _is_corridor(tile) and rng.randf() < 0.2:
+			_add_pool(pools, DungeonLayout.tile_to_world(tile), Vector2(1.8, 1.4), rng.randf() * TAU, 1)
+
+
+func _add_pool(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, variant: int) -> void:
+	var pool := CaveDressing.puddle(parent, spot, size, yaw, variant)
+	var material := pool.material_override as StandardMaterial3D
+	if material != null:
+		material.albedo_color = Color(0.08, 0.2, 0.22, 0.88)
+	water.append({"center": spot, "size": size, "yaw": yaw})
+
+
+## Se o ponto está numa poça das Catacumbas. A mancha da poça não enche o
+## retângulo; conta a elipse dentro dele, um pouco menor.
+func in_water(point: Vector3) -> bool:
+	for pool in water:
+		var offset: Vector3 = point - pool["center"]
+		var local := Vector2(offset.x, offset.z).rotated(float(pool["yaw"]))
+		var half: Vector2 = pool["size"] * 0.5 * 0.8
+		if pow(local.x / half.x, 2.0) + pow(local.y / half.y, 2.0) <= 1.0:
+			return true
+	return false
 
 
 func _torch(position: Vector3, yaw: float) -> void:

@@ -59,6 +59,8 @@ var max_health := float(MAX_HEALTH)
 var health := float(MAX_HEALTH)
 ## Segurando o escudo na frente (botão de bloquear e um escudo vestido).
 var blocking := false
+## Quanto da velocidade a água do chão tira (0,2 nas poças das Catacumbas).
+var slow := 0.0
 var dead := false
 ## Desligado, ele não anda nem ataca (no cartão do fim da expedição).
 var controls_enabled := true
@@ -184,11 +186,11 @@ func _physics_process(delta: float) -> void:
 	if camera != null and _dash_left <= 0.0 and not dead:
 		rotation.y = camera.facing_yaw()
 	var running := moving and Input.is_action_pressed("run")
-	var speed := WALK_SPEED * (RUN_MULTIPLIER if running else 1.0)
+	var speed := WALK_SPEED * (RUN_MULTIPLIER if running else 1.0) * (1.0 - slow)
 	if attacking:
 		speed *= 0.35
 	elif blocking:
-		speed = WALK_SPEED * BLOCK_SPEED
+		speed = WALK_SPEED * BLOCK_SPEED * (1.0 - slow)
 
 	if _dash_left > 0.0:
 		_dash_left = maxf(_dash_left - delta, 0.0)

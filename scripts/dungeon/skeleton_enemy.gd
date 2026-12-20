@@ -9,6 +9,8 @@ extends CharacterBody3D
 ## das paredes).
 
 signal died(enemy: SkeletonEnemy)
+## O mago lança uma bola de gelo (DungeonRun cria a IceBolt).
+signal cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3)
 
 const GROUP := "dungeon_enemy"
 const DIR := "res://assets/kaykit_skeletons/"
@@ -18,7 +20,16 @@ const KINDS := {
 	"minion": {"model": "Skeleton_Minion.glb", "health": 3, "speed": 2.7, "damage": 1},
 	"rogue": {"model": "Skeleton_Rogue.glb", "health": 2, "speed": 3.5, "damage": 1},
 	"warrior": {"model": "Skeleton_Warrior.glb", "health": 5, "speed": 2.3, "damage": 2},
+	## O mago fica longe e lança bolas de gelo (só nas Catacumbas alagadas).
+	"mage": {"model": "Skeleton_Mage.glb", "health": 2, "speed": 2.4, "damage": 1, "ranged": true},
 }
+## O mago: lança a até CAST_RANGE, recua se o explorador chega a menos de
+## KEEP_AWAY e lança de CAST_INTERVAL em CAST_INTERVAL segundos.
+const CAST_RANGE := 7.0
+const KEEP_AWAY := 4.0
+const CAST_INTERVAL := 2.5
+const CAST_TIME := 0.9
+const CAST_WINDUP := 0.45
 ## Vê o explorador a esta distância quando parado; já perseguindo, só
 ## desiste além de LOSE_SIGHT.
 const SIGHT := 9.0
@@ -43,6 +54,7 @@ const ANIMATIONS := {
 	"attack": "Melee_1H_Attack_Chop",
 	"hit": "Hit_B",
 	"death": "Death_A",
+	"cast": "Ranged_Magic_Shoot",
 }
 const LOOPING: Array[String] = ["idle", "walk", "run"]
 
@@ -53,6 +65,8 @@ var health := 3
 var max_health := 3
 var speed := 2.7
 var damage := 1
+## Ataca de longe (o mago).
+var ranged := false
 ## Vida e dano do tipo, antes da dificuldade da descida (set_difficulty).
 var base_health := 3
 var base_damage := 1
@@ -80,6 +94,7 @@ func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
 	health = max_health
 	speed = float(stats["speed"])
 	damage = base_damage
+	ranged = bool(stats.get("ranged", false))
 	target = p_target
 	return self
 
@@ -114,7 +129,7 @@ func _ready() -> void:
 		rig.name = "Rig_Medium"
 	add_child(_model)
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
-	if not skeletons.is_empty():
+	if not skeletons.is_empty() and not ranged:
 		var hand := BoneAttachment3D.new()
 		hand.bone_name = "handslot.r"
 		(skeletons[0] as Skeleton3D).add_child(hand)
@@ -149,7 +164,10 @@ func _physics_process(delta: float) -> void:
 		State.ATTACK:
 			_face(target.global_position, delta)
 			_timer -= delta
-			if _hit_pending and _timer <= ATTACK_TIME - WINDUP:
+			if _hit_pending and ranged and _timer <= CAST_TIME - CAST_WINDUP:
+				_hit_pending = false
+				_cast_bolt()
+			elif _hit_pending and not ranged and _timer <= ATTACK_TIME - WINDUP:
 				_hit_pending = false
 				_strike()
 			if _timer <= 0.0:
@@ -193,6 +211,8 @@ func _chase(delta: float) -> Vector3:
 		_last_seen = target.global_position
 	var to_target := target.global_position - global_position
 	to_target.y = 0.0
+	if ranged and sees and to_target.length() <= CAST_RANGE:
+		return _keep_casting(to_target, delta)
 	if sees and to_target.length() <= ATTACK_REACH:
 		_face(target.global_position, delta)
 		if _cooldown <= 0.0:
@@ -235,6 +255,32 @@ func _sees_target(reach: float) -> bool:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(from, to, DungeonTavern.WALL_LAYER)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## O mago vendo o explorador de perto o bastante: vira para ele, recua se
+## ele chega perto demais e lança quando o tempo deixa.
+func _keep_casting(to_target: Vector3, delta: float) -> Vector3:
+	_face(target.global_position, delta)
+	if _cooldown <= 0.0:
+		state = State.ATTACK
+		_timer = CAST_TIME
+		_hit_pending = true
+		_cooldown = CAST_INTERVAL
+		_play("cast")
+		return Vector3.ZERO
+	if to_target.length() < KEEP_AWAY:
+		var away := (-to_target.normalized() + _separation()).normalized()
+		return away * speed * 0.6
+	return Vector3.ZERO
+
+
+func _cast_bolt() -> void:
+	if target == null or not target.is_alive():
+		return
+	var to_target := target.global_position - global_position
+	to_target.y = 0.0
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	cast.emit(self, global_position + forward * 0.5, to_target if to_target.length() > 0.01 else forward)
 
 
 func _start_attack() -> void:

@@ -154,6 +154,8 @@ var upgrade_panel: UpgradePanel
 var armor_panel: ArmorPanel
 ## A tela de personagem e inventário (Tab).
 var inventory_panel: InventoryPanel
+## A escolha do nível da masmorra, na boca da caverna.
+var level_panel: DungeonLevelPanel
 ## O boneco do garçom (veste a armadura escolhida no manequim).
 var waiter_model: Node3D
 ## Para cada mesa (mesmo índice de `tables`), o nó com o tampo, a vela e as
@@ -694,6 +696,10 @@ func _build_tavern_panels() -> void:
 	inventory_panel.can_open = func() -> bool: return not _panel_open() and placing.is_empty()
 	add_child(inventory_panel)
 	inventory_panel.changed.connect(_dress_waiter)
+	level_panel = DungeonLevelPanel.new()
+	level_panel.name = "DungeonLevelPanel"
+	add_child(level_panel)
+	level_panel.level_chosen.connect(_descend)
 
 
 func _on_upgrade_bought(upgrade: UpgradeData) -> void:
@@ -715,7 +721,8 @@ func _rebuild_room() -> void:
 
 func _panel_open() -> bool:
 	return (menu_panel != null and menu_panel.is_open()) or (upgrade_panel != null and upgrade_panel.is_open()) \
-			or (armor_panel != null and armor_panel.is_open()) or (inventory_panel != null and inventory_panel.is_open())
+			or (armor_panel != null and armor_panel.is_open()) or (inventory_panel != null and inventory_panel.is_open()) \
+			or (level_panel != null and level_panel.is_open())
 
 
 ## A lousa na parede esquerda: um quadro escuro com moldura de madeira e
@@ -806,11 +813,21 @@ func _dress_waiter() -> void:
 
 
 ## Desce à masmorra (uma vez por dia, antes de abrir o salão).
+## E na boca da caverna: com mais de um nível liberado, abre a escolha; com
+## um só, desce direto à Cripta rasa.
 func _enter_dungeon() -> void:
 	if GameState.dungeon_done_today() and not GameState.debug_mode:
 		if hud != null:
 			hud.flash("A masmorra já foi explorada hoje. Volte amanhã.")
 		return
+	if DungeonLevels.unlocked_count() > 1:
+		level_panel.open()
+	else:
+		_descend(1)
+
+
+func _descend(level_id: int) -> void:
+	DungeonLevels.chosen = level_id
 	get_tree().change_scene_to_file(DUNGEON_SCENE)
 
 

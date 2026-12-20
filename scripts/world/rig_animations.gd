@@ -10,6 +10,7 @@ const PACKS: Array[String] = [
 	"Rig_Medium_MovementBasic.glb",
 	"Rig_Medium_MovementAdvanced.glb",
 	"Rig_Medium_CombatMelee.glb",
+	"Rig_Medium_CombatRanged.glb",
 ]
 
 static var _clips: Dictionary = {}
