@@ -71,8 +71,8 @@ func _ready() -> void:
 func _build_look() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(tile)
-	var material := CaveDressing.rock_material(BaseMaterial3D.CULL_BACK)
-	material.vertex_color_is_srgb = true
+	# Rocha com textura (a mesma do morro da caverna), um pouco mais quente.
+	var material := VillageKit.rock_material(0.0, Color("d8c8b4"))
 	var pieces := [
 		[Vector3(0.0, 1.0, 0.0), Vector3(1.02, 1.15, 1.02)],
 		[Vector3(rng.randf_range(-0.25, 0.25), 0.5, rng.randf_range(-0.25, 0.25)), Vector3(1.0, 0.7, 1.0)],
@@ -82,7 +82,7 @@ func _build_look() -> void:
 		var blob := CaveDressing._piece(_visual, CaveDressing.rock_blob(absi(hash(tile)) % 5 + i * 5, DARK, COLOR, 0.2), material, pieces[i][0], Vector3(0.0, rng.randf() * TAU, 0.0), false)
 		blob.scale = pieces[i][1]
 	var vein_mineral := Catalog.mineral(vein) if not vein.is_empty() else null
-	var pebble_material := CaveDressing.plain(DARK, 1.0)
+	var pebble_material := material
 	for face in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
 		var side := Vector3(face.z, 0.0, -face.x)
 		# As pintas do veio (minérios futuros).

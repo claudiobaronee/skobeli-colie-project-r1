@@ -36,6 +36,9 @@ descreve as regras, os controles e o cardápio.
 - `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e a boca de caverna;
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
   e a floresta que fecha o mapa); `Village.bounds()` é até onde o garçom anda lá fora.
+  `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e
+  `assets/quaternius_nature/`), monta as casas peça por peça, espalha plantas em MultiMesh e dá os materiais: o chão
+  (`terrain.gdshader`, texturas Poly Haven com a máscara dos caminhos) e a rocha triplanar (`triplanar_rock.gdshader`).
 - `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador);
   `scripts/world/rig_animations.gd` põe as animações KayKit nos bonecos.
   `CaveDressing` (rocha, pedras calombudas, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) veste a

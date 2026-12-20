@@ -125,6 +125,8 @@ A taverna é montada por `scripts/world/dungeon_tavern.gd`: piso de tábuas dent
 
 O cenário, as mesas, as cadeiras, os barris e a decoração vêm do KayKit Dungeon Remastered (CC0, licença em `assets/kaykit_dungeon/License.txt`). A comida e os pratos vêm do KayKit Restaurant Bits (CC0, licença em `assets/kaykit_restaurant/License.txt`); os GLTF e os `.bin` ficam juntos para o Godot importar as referências.
 
+O vilarejo em volta da taverna usa os kits CC0 da Quaternius (Medieval Village MegaKit para as casas, Stylized Nature MegaKit para as árvores, plantas e pedras, em `assets/quaternius_village/` e `assets/quaternius_nature/`) e texturas CC0 da Poly Haven para o chão e a rocha (`assets/polyhaven/`).
+
 Os clientes são aventureiros do KayKit Adventurers e esqueletos do KayKit Character Pack Skeletons, animados com o KayKit Character Animations, todos CC0. As licenças estão em `assets/kaykit_customers/` e `assets/kaykit_skeletons/`.
 
 O atendente usa o mesmo pacote dos clientes (`assets/kaykit_customers/characters/Knight.glb`, CC0), então todos os modelos do jogo estão no repositório. Consulte `ASSET_CREDITS.md`.

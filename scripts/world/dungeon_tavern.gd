@@ -42,10 +42,9 @@ const CANDLE_COLOR := Color("ffb45e")
 ## O forro de madeira: altura das vigas e das tábuas.
 const CEILING_BEAM_Y := 4.45
 const CEILING_PLANK_Y := 4.65
-## O telhado: quanto ele sobe da base até a cumeeira e o beiral.
-const ROOF_RISE := 3.8
-const ROOF_OVERHANG := 0.7
-const PLASTER := Color("d9ccae")
+## O telhado do kit é achatado nesta proporção (o salão é bem mais largo que
+## o telhado original, e ele ficaria alto demais).
+const ROOF_HEIGHT_SCALE := 0.75
 ## A pilha de barris do canto do fundo (as garrafas vão em cima dela).
 var _barrel_stack: Node3D
 
@@ -299,8 +298,6 @@ func _build_cave_mouth(center: Vector3) -> void:
 	mouth.name = "DungeonCave"
 	mouth.position = center
 	add_child(mouth)
-	var rock := CaveDressing.plain(CaveDressing.ROCK_DARK, 1.0)
-	var rock_light := CaveDressing.plain(CaveDressing.ROCK_LIGHT.darkened(0.35), 1.0)
 	var height := HALL_WALL_STEP
 	var depth := 1.0
 	var side_width := (HALL_WALL_STEP - DOOR_GAP) * 0.5
@@ -317,8 +314,7 @@ func _build_cave_mouth(center: Vector3) -> void:
 		body.add_child(shape)
 	# A rocha em volta do vão: dois pilares calombudos e uma laje por cima,
 	# mais largos que a colisão, para a boca parecer cavada no morro.
-	var rock_material := CaveDressing.rock_material(BaseMaterial3D.CULL_BACK)
-	rock_material.vertex_color_is_srgb = true
+	var rock_material := VillageKit.rock_material(0.35, Color("c8bcb0"))
 	var blobs := [
 		[Vector3(-0.1, 1.9, 2.4), Vector3(0.95, 2.1, 1.15), 31],
 		[Vector3(-0.1, 1.9, -2.4), Vector3(0.95, 2.1, 1.15), 32],
@@ -336,11 +332,9 @@ func _build_cave_mouth(center: Vector3) -> void:
 	for index in range(9):
 		var t := float(index) / 8.0
 		var arc := Vector3(depth * 0.45, CAVE_GAP_HEIGHT * sin(t * PI) + 0.15, cos(t * PI) * (DOOR_GAP * 0.5 + 0.1))
-		var stone := SphereMesh.new()
-		var radius := rng.randf_range(0.22, 0.38)
-		stone.radius = radius
-		stone.height = radius * rng.randf_range(1.3, 1.9)
-		_mesh(mouth, stone, arc, rock_light if index % 2 == 0 else rock)
+		var radius := rng.randf_range(0.2, 0.34)
+		var stone := _mesh(mouth, CaveDressing.rock_blob(40 + index, Color("3d3530"), Color("8a7c6c"), 0.3), arc, rock_material)
+		stone.scale = Vector3(radius, radius * rng.randf_range(0.7, 1.0), radius * 1.2)
 	# O túnel: paredes, teto e o fundo pretos, e os degraus descendo.
 	var dark := CaveDressing.plain(Color("0d0b10"), 1.0)
 	var tunnel_length := 4.0
@@ -617,67 +611,67 @@ func _chandelier(ceiling: Node3D, spot: Vector3) -> void:
 	_light(Vector3(spot.x, ring_y - 0.2, spot.z), CANDLE_COLOR, 1.3 if central else 1.1, 7.0 if central else 6.5, central)
 
 
-## O andar de cima por fora: reboco entre o alto da pedra e o forro, com as
-## vigas (os postes do forro) aparecendo e mãos-francesas em diagonal; e o
-## telhado de duas águas, com a cumeeira de um lado ao outro (eixo x), uma
-## chaminé em cima da cozinha. Tudo faz sombra, para o sol de fora não
-## entrar pelo forro.
+## O andar de cima por fora: módulos de enxaimel do kit (reboco com vigas em
+## grade, achatados para caber entre o alto da pedra e o forro), forrados de
+## tábuas escuras por dentro; e o telhado de telhas do kit, de duas águas, com
+## a cumeeira de um lado ao outro (eixo x), as empenas nas pontas e uma
+## chaminé em cima da cozinha. Tudo faz sombra, para o sol de fora não entrar
+## pelo forro.
 func _build_roof() -> void:
 	var roof := Node3D.new()
 	roof.name = "Roof"
 	add_child(roof)
-	var plaster := _flat_material(PLASTER, 0.95)
-	var beam_material := _flat_material(WOOD_BEAM, 0.9)
 	var wall_top := TILE * WALL_HEIGHT_SCALE * 2.0
 	var top := CEILING_PLANK_Y + 0.1
 	var height := top - wall_top
-	var mid_y := wall_top + height * 0.5
-	var thickness := 0.2
-	# Por dentro, o andar de cima é forrado de tábuas escuras (o reboco claro
-	# por dentro parecia céu entre a pedra e o forro).
-	var boards := _flat_material(WOOD_PLANK.darkened(0.35), 0.95)
+	var storey_scale := height / VillageKit.STOREY
+	# [ponto do meio da linha, giro (a frente do módulo olha para fora), comprimento]
 	var sides := [
-		[Vector3(room_width * 0.5, mid_y, -0.25), Vector3(room_width + 0.5, height, thickness), Vector3(0.0, 0.0, 1.0)],
-		[Vector3(room_width * 0.5, mid_y, room_size + 0.25), Vector3(room_width + 0.5, height, thickness), Vector3(0.0, 0.0, -1.0)],
-		[Vector3(-0.25, mid_y, room_size * 0.5), Vector3(thickness, height, room_size + 0.5), Vector3(1.0, 0.0, 0.0)],
-		[Vector3(room_width + 0.25, mid_y, room_size * 0.5), Vector3(thickness, height, room_size + 0.5), Vector3(-1.0, 0.0, 0.0)],
+		[Vector3(room_width * 0.5, wall_top, -0.25), PI, room_width + 0.5],
+		[Vector3(room_width * 0.5, wall_top, room_size + 0.25), 0.0, room_width + 0.5],
+		[Vector3(-0.25, wall_top, room_size * 0.5), -PI * 0.5, room_size + 0.5],
+		[Vector3(room_width + 0.25, wall_top, room_size * 0.5), PI * 0.5, room_size + 0.5],
 	]
+	var boards := _flat_material(WOOD_PLANK.darkened(0.35), 0.95)
 	for side in sides:
-		_shadow_box(roof, side[1], side[0], plaster)
-		var inward: Vector3 = side[2]
-		var lining: Vector3 = side[1] * (Vector3.ONE - inward.abs()) + inward.abs() * 0.02
-		_shadow_box(roof, lining, side[0] + inward * (thickness * 0.5 + 0.01), boards)
-	# Vigas por fora: a de baixo (em cima da pedra) e a de cima, e uma
-	# diagonal entre cada par de postes.
-	for y in [wall_top + 0.08, top - 0.08]:
-		_shadow_box(roof, Vector3(room_width + 0.7, 0.16, 0.06), Vector3(room_width * 0.5, y, -0.38), beam_material)
-		_shadow_box(roof, Vector3(room_width + 0.7, 0.16, 0.06), Vector3(room_width * 0.5, y, room_size + 0.38), beam_material)
-		_shadow_box(roof, Vector3(0.06, 0.16, room_size + 0.7), Vector3(-0.38, y, room_size * 0.5), beam_material)
-		_shadow_box(roof, Vector3(0.06, 0.16, room_size + 0.7), Vector3(room_width + 0.38, y, room_size * 0.5), beam_material)
-	var brace_length := sqrt(4.0 + height * height)
-	var brace_angle := atan2(2.0, height)
-	var x := 2.0
-	while x < room_width - 0.01:
-		for z_side in [-0.38, room_size + 0.38]:
-			var brace := _shadow_box(roof, Vector3(0.08, brace_length, 0.06), Vector3(x, mid_y, z_side), beam_material)
-			brace.rotation.z = brace_angle if int(x / 4.0) % 2 == 0 else -brace_angle
-		x += 4.0
-	var z := 2.0
-	while z < room_size - 0.01:
-		for x_side in [-0.38, room_width + 0.38]:
-			var brace := _shadow_box(roof, Vector3(0.06, brace_length, 0.08), Vector3(x_side, mid_y, z), beam_material)
-			brace.rotation.x = brace_angle if int(z / 4.0) % 2 == 0 else -brace_angle
-		z += 4.0
-	var tiles := _flat_material(Color("6e3427"), 0.9)
-	Village.gabled_roof(roof, Vector3(room_width * 0.5, top, room_size * 0.5), room_width + 0.5, room_size + 0.5, ROOF_RISE, ROOF_OVERHANG, tiles, plaster, beam_material)
+		var length: float = side[2]
+		var count := maxi(int(round(length / VillageKit.MODULE)), 1)
+		var stretch := length / (count * VillageKit.MODULE)
+		var basis := Basis(Vector3.UP, side[1])
+		for i in range(count):
+			var offset := (float(i) - float(count - 1) * 0.5) * VillageKit.MODULE * stretch
+			var piece := "Wall_Plaster_Window_Thin_Round" if i % 3 == 1 else "Wall_Plaster_WoodGrid"
+			var spot: Vector3 = side[0] + basis * Vector3(offset, 0.0, 0.0)
+			VillageKit.place(roof, VillageKit.village(piece), spot, side[1], Vector3(stretch, storey_scale, 1.0))
+			if i % 3 == 1:
+				VillageKit.place(roof, VillageKit.village("Window_Thin_Round1"), spot, side[1], Vector3(stretch, storey_scale, 1.0))
+		# Por dentro, tábuas escuras (o reboco claro por dentro parecia céu).
+		var inward: Vector3 = basis * Vector3(0.0, 0.0, -1.0)
+		var lining := Vector3(length, height, 0.02)
+		var board := _shadow_box(roof, lining, side[0] + Vector3(0.0, height * 0.5, 0.0) + inward * 0.34, boards)
+		board.rotation.y = side[1]
+	for corner in [Vector3(-0.25, wall_top, -0.25), Vector3(room_width + 0.25, wall_top, -0.25), Vector3(-0.25, wall_top, room_size + 0.25), Vector3(room_width + 0.25, wall_top, room_size + 0.25)]:
+		VillageKit.place(roof, VillageKit.village("Corner_Exterior_Wood"), corner, 0.0, Vector3(1.4, storey_scale, 1.4))
+	# O telhado do kit (8 x 8 m), esticado para o salão; a cumeeira vai em x.
+	var span_scale := (room_size + 0.5) / 8.0
+	var length_scale := (room_width + 0.5) / 8.0
+	var center := Vector3(room_width * 0.5, top, room_size * 0.5)
+	VillageKit.place(roof, VillageKit.village("Roof_RoundTiles_8x8"), center, PI * 0.5, Vector3(span_scale, ROOF_HEIGHT_SCALE, length_scale))
+	for end in [[-0.25, -PI * 0.5], [room_width + 0.25, PI * 0.5]]:
+		VillageKit.place(roof, VillageKit.village("Roof_Front_Brick8"), Vector3(end[0], top, room_size * 0.5), end[1], Vector3(span_scale, ROOF_HEIGHT_SCALE, 1.0))
+	VillageKit.glow_windows(roof)
 	for node in roof.find_children("*", "MeshInstance3D", true, false):
 		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	# A chaminé do fogão, em cima da cozinha.
-	var stone := _flat_material(Color("6f6a64"), 0.95)
-	_shadow_box(roof, Vector3(0.9, ROOF_RISE + 1.2, 0.9), Vector3(room_width * 0.3, top + (ROOF_RISE + 1.2) * 0.5, room_size * 0.78), stone)
+	# A chaminé do fogão, em cima da cozinha, saindo do telhado.
+	var shape: Array = VillageKit.ROOF_SHAPE[8]
+	var chimney_z := room_size * 0.78
+	var across := absf(chimney_z - room_size * 0.5) / span_scale
+	var roof_y := top + lerpf(shape[0], shape[2], across / shape[1]) * ROOF_HEIGHT_SCALE
+	VillageKit.place(roof, VillageKit.village("Prop_Chimney"), Vector3(room_width * 0.3, roof_y - 1.4, chimney_z), 0.0, 1.35)
 	# Uma placa pendurada ao lado da porta, com uma caneca pintada.
-	_shadow_box(roof, Vector3(1.0, 0.08, 0.08), Vector3(-0.8, 2.55, entrance_z - 1.9), beam_material)
-	_shadow_box(roof, Vector3(0.06, 0.6, 0.8), Vector3(-1.1, 2.15, entrance_z - 1.9), _flat_material(Color("8a5a32"), 0.9))
+	var wood := VillageKit.surface_material("wood", Color("8a7060"))
+	_shadow_box(roof, Vector3(1.0, 0.08, 0.08), Vector3(-0.8, 2.55, entrance_z - 1.9), wood)
+	_shadow_box(roof, Vector3(0.06, 0.6, 0.8), Vector3(-1.1, 2.15, entrance_z - 1.9), VillageKit.surface_material("wood", Color("c09070")))
 	_shadow_box(roof, Vector3(0.08, 0.3, 0.26), Vector3(-1.1, 2.15, entrance_z - 1.9), _flat_material(Color("d9a441"), 0.6))
 
 

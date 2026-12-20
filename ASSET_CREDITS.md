@@ -5,6 +5,9 @@
 - Skeleton customers: KayKit Character Pack Skeletons by Kay Lousberg, with the built-in animations removed (the game uses the shared KayKit animation packs). CC0 1.0; license copy: `assets/kaykit_skeletons/License.txt`.
 - Customer characters: KayKit Adventurers by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Adventurers_2.0_FREE_License.txt`.
 - Customer animations: KayKit Character Animations by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Character_Animations_1.1_License.txt`.
+- Village houses (modular walls, windows, doors, roofs, chimneys), fences, crates and the wagon: Medieval Village MegaKit (Standard, free version) by Quaternius (quaternius.com). CC0 1.0; license copy: `assets/quaternius_village/License.txt`. Textures shrunk to 1024 px and the Godot (OpenGL) normal maps used.
+- Trees, bushes, grass, flowers, ferns and rocks: Stylized Nature MegaKit (Standard, free version) by Quaternius (quaternius.com). CC0 1.0; license copy: `assets/quaternius_nature/License.txt`. Textures shrunk to 1024 px.
+- Ground and rock textures (`assets/polyhaven/`: leafy_grass, forest_floor, dirt_floor, cobblestone_floor_001, rock_face_03, 1K): Poly Haven (polyhaven.com). CC0 1.0.
 - Interface icons (`assets/ui_icons/`): drawn for this project as SVG. CC0 1.0, like the rest of the repository.
 - Waiter character: the Knight from KayKit Adventurers by Kay Lousberg, shown without helmet and cape. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Adventurers_2.0_FREE_License.txt`.
 - Fonts (`assets/fonts/`), from the google/fonts repository (github.com/google/fonts), SIL Open Font License 1.1, not CC0:

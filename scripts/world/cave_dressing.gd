@@ -572,8 +572,8 @@ static func rock_blob(seed_value: int, dark: Color, light: Color, lumpiness := 0
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 14
-	sphere.rings = 8
+	sphere.radial_segments = 22
+	sphere.rings = 12
 	var arrays := sphere.get_mesh_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -592,6 +592,8 @@ static func rock_blob(seed_value: int, dark: Color, light: Color, lumpiness := 0
 		for index in [indices[i], indices[i + 1], indices[i + 2]]:
 			surface.set_color(colors[index])
 			surface.add_vertex(moved[index])
+	# Junta os vértices iguais, para as normais saírem suaves (a textura dá o relevo).
+	surface.index()
 	surface.generate_normals()
 	var mesh := surface.commit()
 	_blobs[key] = mesh
