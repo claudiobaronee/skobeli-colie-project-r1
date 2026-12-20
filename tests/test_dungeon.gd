@@ -175,10 +175,11 @@ func _test_run() -> void:
 	_check(run.spare_torch and not run.backpack.has(LootPickup.TORCH_ITEM), "a tocha fica de reserva, fora da mochila")
 	run.torch_left = 10.0
 	_check(run.light_spare_torch(), "a tecla acende a tocha de reserva")
-	_check(is_equal_approx(run.difficulty, 1.5) and is_equal_approx(run.torch_left, run.torch_time), "a luz volta ao máximo e a dificuldade sobe 0,5")
+	var base := float(DungeonLevels.get_level(1)["difficulty"])
+	_check(is_equal_approx(run.difficulty, base + 0.5) and is_equal_approx(run.torch_left, run.torch_time), "a luz volta ao máximo e a dificuldade sobe 0,5")
 	if other != null:
-		_check(other.max_health == ceili(other.base_health * 1.5), "os esqueletos de pé ganham vida")
-		_check(other.damage == maxi(floori(other.base_damage * 1.5), 1), "e batem mais forte")
+		_check(other.max_health == ceili(other.base_health * (base + 0.5)), "os esqueletos de pé ganham vida")
+		_check(other.damage == maxi(floori(other.base_damage * (base + 0.5)), 1), "e batem mais forte")
 	_check(not run.light_spare_torch(), "só uma tocha por descida")
 	run.queue_free()
 	await process_frame
@@ -190,7 +191,7 @@ func _test_run() -> void:
 	run.return_scene = ""
 	root.add_child(run)
 	await physics_frame
-	_check(is_equal_approx(run.difficulty, 1.0), "a próxima descida volta à dificuldade 1")
+	_check(is_equal_approx(run.difficulty, 2.0), "a próxima descida volta à dificuldade do nível (2 na Cripta)")
 	run.backpack = {"cogumelo_das_cavernas": 3}
 	run.torch_left = 0.01
 	for i in range(3):
@@ -275,12 +276,14 @@ func _test_catacombs() -> void:
 	root.add_child(run)
 	for i in range(3):
 		await physics_frame
-	_check(is_equal_approx(run.difficulty, 1.25), "as Catacumbas começam na dificuldade 1,25")
-	var mages := 0
+	_check(is_equal_approx(run.difficulty, 2.5), "as Catacumbas começam na dificuldade 2,5")
+	var only_mages := not run.enemies.is_empty()
 	for enemy in run.enemies:
-		if enemy.kind == "mage":
-			mages += 1
-	_check(mages >= 1, "há magos esqueletos nas Catacumbas")
+		only_mages = only_mages and enemy.kind == "mage"
+	_check(only_mages, "as Catacumbas só têm magos esqueletos")
+	_check(run.enemies[0].max_health == 5 and run.enemies[0].damage == 2, "a dificuldade dobrada deixa o mago com 5 de vida e 2 de dano")
+	var pool_mesh := run.dungeon_floor.find_child("Water", false, false).get_child(0) as MeshInstance3D
+	_check(pool_mesh.position.y > 0.025, "a água fica por cima do ladrilho do chão")
 	_check(not run.dungeon_floor.water.is_empty(), "o chão das Catacumbas tem poças")
 	# Na poça o explorador fica 0,2 mais lento.
 	var pool: Vector3 = run.dungeon_floor.water[0]["center"]

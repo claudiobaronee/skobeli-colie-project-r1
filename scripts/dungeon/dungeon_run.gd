@@ -162,16 +162,18 @@ func _spawn_enemies() -> void:
 		var count := mini(1 + depth / 2 + _rng.randi_range(0, 1), 4)
 		var kinds: Array[String] = []
 		if room["kind"] == "treasure":
-			kinds.append("warrior")
+			kinds.append("mage" if level_id() >= 2 else "warrior")
 			kinds.append("mage" if level_id() >= 2 else "minion")
+		elif level_id() >= 2:
+			# As Catacumbas só têm magos.
+			for i in range(count):
+				kinds.append("mage")
 		else:
 			for i in range(count):
 				var roll := _rng.randf()
 				if depth >= 2 and roll < 0.2:
 					kinds.append("warrior")
-				elif level_id() >= 2 and roll < 0.42:
-					kinds.append("mage")
-				elif roll < (0.62 if level_id() >= 2 else 0.45):
+				elif roll < 0.45:
 					kinds.append("rogue")
 				else:
 					kinds.append("minion")

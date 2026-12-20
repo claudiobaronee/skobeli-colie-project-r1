@@ -30,6 +30,8 @@ var flooded := false
 ## As poças que atrasam: {"center": Vector3, "size": Vector2, "yaw": float}.
 var water: Array[Dictionary] = []
 const WATER_LIGHT := Color("7fd6c8")
+## Altura da água acima do chão (o ladrilho tem 2,5 cm).
+const WATER_HEIGHT := 0.03
 
 
 func _init(p_layout: DungeonLayout, p_flooded := false) -> void:
@@ -52,7 +54,11 @@ func _ready() -> void:
 	if flooded:
 		_build_water()
 	Weathering.apply(self)
-	add_child(ScreenGrade.new())
+	var grade := ScreenGrade.new()
+	if flooded:
+		grade.shadow_tint = Vector3(0.72, 1.0, 1.08)
+		grade.light_tint = Vector3(0.8, 1.04, 1.02)
+	add_child(grade)
 
 
 func _build_environment() -> void:
@@ -61,9 +67,10 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("0e0d1a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("3f7f80") if flooded else Color("4a5888")
-	# Escuro entre as tochas, para a tocha do explorador pesar.
-	environment.ambient_light_energy = 0.2
+	environment.ambient_light_color = Color("3f9a94") if flooded else Color("4a5888")
+	# Escuro entre as tochas, para a tocha do explorador pesar (nas
+	# Catacumbas, um pouco mais de luz ambiente, que é azul-esverdeada).
+	environment.ambient_light_energy = 0.45 if flooded else 0.2
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
@@ -78,12 +85,12 @@ func _build_environment() -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.1
 	environment.adjustment_saturation = 0.92
-	CaveDressing.refine_environment(environment, Color("6f8a86"), 0.02)
+	CaveDressing.refine_environment(environment, Color("5fb3a8") if flooded else Color("6f8a86"), 0.04 if flooded else 0.02)
 	world.environment = environment
 	add_child(world)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-60.0, -35.0, 0.0)
-	moon.light_color = Color("7f90c8")
+	moon.light_color = Color("6fc8c0") if flooded else Color("7f90c8")
 	moon.light_energy = 0.22
 	moon.shadow_enabled = true
 	add_child(moon)
@@ -230,7 +237,7 @@ func _dress_room(index: int) -> void:
 	var rect: Rect2i = room["rect"]
 	var center := layout.room_center(index)
 	var size := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE
-	var room_light := TORCH_COLOR.lerp(WATER_LIGHT, 0.7) if flooded else TORCH_COLOR
+	var room_light := WATER_LIGHT if flooded else TORCH_COLOR
 	_light(center + Vector3(0.0, 2.8, 0.0), room_light, 1.6 if room["kind"] == "entrance" else 1.3, size * 0.9)
 	# Tochas nas paredes de cima e de baixo, onde não há corredor.
 	for row in [rect.position.y, rect.end.y - 1]:
@@ -337,10 +344,13 @@ func _build_water() -> void:
 
 
 func _add_pool(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, variant: int) -> void:
-	var pool := CaveDressing.puddle(parent, spot, size, yaw, variant)
+	# O ladrilho do chão tem 2,5 cm de altura: a água fica por cima dele.
+	var pool := CaveDressing.puddle(parent, spot + Vector3(0.0, WATER_HEIGHT, 0.0), size, yaw, variant)
 	var material := pool.material_override as StandardMaterial3D
 	if material != null:
-		material.albedo_color = Color(0.08, 0.2, 0.22, 0.88)
+		material.albedo_color = Color(0.14, 0.42, 0.44, 0.92)
+		material.emission_enabled = true
+		material.emission = Color(0.06, 0.22, 0.24)
 	water.append({"center": spot, "size": size, "yaw": yaw})
 
 
@@ -359,7 +369,8 @@ func in_water(point: Vector3) -> bool:
 func _torch(position: Vector3, yaw: float) -> void:
 	_model("torch_mounted", position, yaw, Vector3.ONE * 0.6)
 	var forward := Vector3(sin(yaw), 0.0, cos(yaw))
-	_light(position + forward * 0.6 + Vector3(0.0, 0.5, 0.0), TORCH_COLOR, 1.5, 6.0)
+	# Nas Catacumbas as tochas queimam com uma chama fria.
+	_light(position + forward * 0.6 + Vector3(0.0, 0.5, 0.0), TORCH_COLOR.lerp(WATER_LIGHT, 0.6) if flooded else TORCH_COLOR, 1.5, 6.0)
 	CaveDressing.embers(self, position + forward * 0.32 + Vector3(0.0, 0.42, 0.0))
 
 

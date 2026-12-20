@@ -7,13 +7,13 @@ extends RefCounted
 ## do dia (DungeonLevelPanel); com um nível só, desce direto.
 ##
 ## - 1, Cripta rasa: minion, rogue e guerreiro; cogumelo das cavernas.
-## - 2, Catacumbas alagadas: entra o mago esqueleto, que lança bolas de gelo;
+## - 2, Catacumbas alagadas: só magos esqueletos, que lançam bolas de gelo;
 ##   o chão tem poças que deixam o explorador mais lento; peixe cego e musgo
 ##   luminoso, e o pergaminho do Peixe cego na brasa.
 
 const LEVELS: Array[Dictionary] = [
-	{"id": 1, "name": "Cripta rasa", "difficulty": 1.0, "unlock_recipe": "", "flooded": false},
-	{"id": 2, "name": "Catacumbas alagadas", "difficulty": 1.25, "unlock_recipe": "ensopado_de_cogumelo", "flooded": true},
+	{"id": 1, "name": "Cripta rasa", "difficulty": 2.0, "unlock_recipe": "", "flooded": false},
+	{"id": 2, "name": "Catacumbas alagadas", "difficulty": 2.5, "unlock_recipe": "ensopado_de_cogumelo", "flooded": true},
 ]
 
 ## O nível da próxima descida, escolhido na boca da caverna (não fica salvo).
