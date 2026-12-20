@@ -1,7 +1,7 @@
 class_name LootPickup
 extends Node3D
-## Algo caído no chão da masmorra: um ingrediente, o pergaminho de uma
-## receita ou uma peça de armadura. Pula para fora de quem o deixou, cai, e fica girando com uma
+## Algo caído no chão da masmorra: um ingrediente, uma pedra (ou minério),
+## o pergaminho de uma receita ou uma peça de armadura. Pula para fora de quem o deixou, cai, e fica girando com uma
 ## luzinha até o explorador passar por cima.
 ##
 ## O cogumelo das cavernas é um cogumelo 3D de chapéu azul que brilha; os
@@ -67,6 +67,9 @@ func _ready() -> void:
 	elif is_armor():
 		_build_armor()
 		glow = Color("cfe0ff")
+	elif Catalog.mineral(item) != null:
+		_build_stone(Catalog.mineral(item))
+		glow = Color("d8d2c8")
 	else:
 		var sprite := Sprite3D.new()
 		sprite.texture = UiIcons.SCROLL if is_recipe() else (UiIcons.TORCH if is_torch() else UiIcons.ingredient(item))
@@ -83,6 +86,27 @@ func _ready() -> void:
 	light.light_energy = 1.2 if is_recipe() else 0.7
 	light.omni_range = 2.2
 	add_child(light)
+
+
+## Um pedaço de rocha (ou de minério, com as pintas do veio): duas pedras
+## de poucas faces, uma em cima da outra.
+func _build_stone(mineral: MineralData) -> void:
+	var color := Color("a39380")
+	for i in range(2):
+		var lump := SphereMesh.new()
+		lump.radius = 0.16 - i * 0.05
+		lump.height = lump.radius * 1.5
+		lump.radial_segments = 6
+		lump.rings = 3
+		var piece := MeshInstance3D.new()
+		piece.mesh = lump
+		piece.position = Vector3(i * 0.06, 0.1 + i * 0.14, 0.0)
+		piece.rotation = Vector3(0.4 * i, 0.9 * i, 0.3)
+		var material := StandardMaterial3D.new()
+		material.albedo_color = mineral.vein_color if i == 1 and mineral.vein_color.a > 0.0 else color.lightened(0.08 * i)
+		material.roughness = 0.95
+		piece.material_override = material
+		_visual.add_child(piece)
 
 
 ## Um cogumelo de caverna: pé claro e chapéu azul que brilha um pouco.

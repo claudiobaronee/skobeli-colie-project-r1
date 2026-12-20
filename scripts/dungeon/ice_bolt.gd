@@ -60,6 +60,6 @@ func _physics_process(delta: float) -> void:
 			target.take_hit(damage, direction)
 			queue_free()
 			return
-	var off_floor := layout != null and not layout.is_floor(DungeonLayout.world_to_tile(global_position))
+	var off_floor := layout != null and not layout.is_open(DungeonLayout.world_to_tile(global_position))
 	if _age >= LIFETIME or off_floor:
 		queue_free()

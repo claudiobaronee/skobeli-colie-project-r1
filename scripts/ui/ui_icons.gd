@@ -38,6 +38,7 @@ const SCROLL := preload("res://assets/ui_icons/scroll.svg")
 const MEAT := preload("res://assets/ui_icons/meat.svg")
 const VEGGIE := preload("res://assets/ui_icons/veggie.svg")
 const SPICE := preload("res://assets/ui_icons/spice.svg")
+const STONE := preload("res://assets/ui_icons/stone.svg")
 ## A armadura e o manequim da taverna.
 const HELMET := preload("res://assets/ui_icons/helmet.svg")
 const CHESTPLATE := preload("res://assets/ui_icons/chestplate.svg")
@@ -58,7 +59,8 @@ static func armor_slot(slot: int) -> Texture2D:
 	return [HELMET, CHESTPLATE, SHIELD, BOOTS][clampi(slot, 0, 3)]
 
 
-## O ícone de um ingrediente da despensa (o que a mochila da masmorra mostra).
+## O ícone de um ingrediente da despensa ou de um mineral (o que a mochila
+## da masmorra mostra).
 static func ingredient(ingredient_id: String) -> Texture2D:
 	match ingredient_id:
 		"cogumelo_das_cavernas":
@@ -75,4 +77,7 @@ static func ingredient(ingredient_id: String) -> Texture2D:
 			return FISH
 		"musgo_luminoso":
 			return MOSS
+	var mineral := Catalog.mineral(ingredient_id)
+	if mineral != null and mineral.icon != null:
+		return mineral.icon
 	return BACKPACK

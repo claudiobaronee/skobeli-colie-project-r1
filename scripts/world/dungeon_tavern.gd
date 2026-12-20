@@ -1,12 +1,13 @@
 class_name DungeonTavern
 extends Node3D
-## O cenário da taverna: um salão de madeira no meio de um grande salão de
-## pedra da masmorra, numa caverna, iluminado por tochas, velas e lustres. Por
-## cima do salão de madeira há um forro de vigas e tábuas (que some quando a
-## câmera sobe acima dele); por cima de tudo, a abóbada de rocha da caverna,
-## com estalactites, raios de luz descendo de frestas e poeira no ar. Monta o chão, as paredes
-## com colisão, a decoração e as luzes. As mesas, o balcão e a pia ficam no
-## script principal, porque fazem parte do jogo.
+## O cenário da taverna: um salão de paredes de pedra no meio de um vilarejo
+## (Village), no fim da tarde, iluminado por dentro por tochas, velas e
+## lustres. Por cima das paredes de pedra há um andar de enxaimel (reboco e
+## vigas), o forro de vigas e tábuas por dentro e um telhado de duas águas por
+## fora. Em frente à porta, na borda oeste do vilarejo, a boca de caverna que
+## desce à masmorra. Monta o chão, as paredes com colisão, a decoração e as
+## luzes. As mesas, o balcão e a pia ficam no script principal, porque fazem
+## parte do jogo.
 ##
 ## Modelos do KayKit Dungeon Remastered (CC0), em assets/kaykit_dungeon/.
 
@@ -17,8 +18,11 @@ const TILE := 2.0
 const TILE_SCALE := 0.5
 ## Altura das paredes da taverna em relação ao modelo original (4 m).
 const WALL_HEIGHT_SCALE := 0.6
-## O salão de pedra vai até esta distância das paredes da taverna.
+## A boca de caverna fica a esta distância da parede da porta (é a borda
+## oeste do vilarejo; Village.bounds dá a área toda).
 const HALL_MARGIN := 10.0
+## A calçada de pedra em volta da taverna, em ladrilhos.
+const APRON_TILES := 1
 ## Camada de colisão das paredes; a câmera só desvia destas.
 const WALL_LAYER := 2
 ## A porta tem o dobro da largura do modelo: ocupa dois blocos da parede, com
@@ -27,8 +31,8 @@ const DOOR_WIDTH_SCALE := 2.0
 const DOOR_GAP := 2.0
 ## Quanto tempo a folha da porta leva para abrir ou fechar.
 const DOOR_SWING_TIME := 0.6
-## As paredes de pedra do salão de fora (blocos de 3 m) e a boca de caverna
-## que desce à masmorra, numa delas, em frente à porta, com o vão da porta.
+## A boca de caverna que desce à masmorra (3 m de largura, o tamanho dos
+## blocos da parede do antigo salão de pedra), com o vão da porta.
 const HALL_WALL_SCALE := 0.75
 const HALL_WALL_STEP := 4.0 * HALL_WALL_SCALE
 const CAVE_GAP_HEIGHT := 1.65
@@ -38,9 +42,9 @@ const CANDLE_COLOR := Color("ffb45e")
 ## O forro de madeira: altura das vigas e das tábuas.
 const CEILING_BEAM_Y := 4.45
 const CEILING_PLANK_Y := 4.65
-## A abóbada: altura no meio (sobre a taverna) e na borda do salão de pedra.
-const VAULT_HIGH := 12.5
-const VAULT_LOW := 3.1
+## O telhado do kit é achatado nesta proporção (o salão é bem mais largo que
+## o telhado original, e ele ficaria alto demais).
+const ROOF_HEIGHT_SCALE := 0.75
 ## A pilha de barris do canto do fundo (as garrafas vão em cima dela).
 var _barrel_stack: Node3D
 
@@ -69,32 +73,46 @@ func _ready() -> void:
 	_build_environment()
 	_build_floor()
 	_build_tavern_walls()
-	_build_hall()
+	_build_cave_mouth(cave_center(entrance_z))
 	_build_tavern_decoration()
 	_build_ceiling()
-	_build_cave()
+	_build_roof()
+	_build_dust()
 	_build_details()
 	Weathering.apply(self)
+	add_child(Village.new(room_width, room_size, entrance_z))
 	add_child(ScreenGrade.new())
 
 
-## Escuro azulado em volta, névoa que apaga o fundo do salão e brilho nas chamas.
+## Fim de tarde: céu azul escuro em cima e laranja no horizonte, o sol baixo
+## atrás da floresta do oeste (sombras compridas), luz ambiente fraca para as
+## velas e tochas de dentro ainda pesarem, e uma névoa da cor do horizonte que
+## apaga o fundo da floresta.
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("141325")
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("1f2c52")
+	sky_material.sky_horizon_color = Color("d98a5c")
+	sky_material.sky_curve = 0.12
+	sky_material.ground_horizon_color = Color("5a4048")
+	sky_material.ground_bottom_color = Color("1c1820")
+	sky_material.sun_angle_max = 12.0
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("5a6a9a")
-	environment.ambient_light_energy = 0.42
+	environment.ambient_light_color = Color("7a7aa8")
+	environment.ambient_light_energy = 0.45
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	# Um azul-arroxeado escuro: o fundo da caverna some numa névoa, não num preto chapado.
-	environment.fog_light_color = Color("1a1830")
-	environment.fog_density = 0.012
-	environment.fog_depth_begin = 10.0
-	environment.fog_depth_end = 34.0
+	environment.fog_light_color = Color("8a6a70")
+	environment.fog_sky_affect = 0.0
+	environment.fog_depth_begin = 24.0
+	environment.fog_depth_end = 75.0
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.9
 	environment.glow_bloom = 0.05
@@ -102,18 +120,26 @@ func _build_environment() -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.08
 	environment.adjustment_saturation = 0.95
-	CaveDressing.refine_environment(environment, Color("8a90b8"), 0.012)
+	CaveDressing.refine_environment(environment, Color("c8a8a0"), 0.004)
 	world.environment = environment
 	add_child(world)
 
-	# Uma luz fria e fraca de cima dá forma e sombra aos objetos.
-	var moon := DirectionalLight3D.new()
-	moon.name = "CoolFillLight"
-	moon.rotation_degrees = Vector3(-55.0, -30.0, 0.0)
-	moon.light_color = Color("8fa0d8")
-	moon.light_energy = 0.35
-	moon.shadow_enabled = true
-	add_child(moon)
+	# O sol baixo, vindo do oeste (de trás do morro da caverna).
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-14.0, -100.0, 0.0)
+	sun.light_color = Color("ffb27a")
+	sun.light_energy = 0.9
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 70.0
+	add_child(sun)
+	# Uma luz fria e fraca de cima dá forma aos objetos do lado da sombra.
+	var fill := DirectionalLight3D.new()
+	fill.name = "CoolFillLight"
+	fill.rotation_degrees = Vector3(-60.0, 40.0, 0.0)
+	fill.light_color = Color("8fa0d8")
+	fill.light_energy = 0.18
+	add_child(fill)
 
 
 func _build_floor() -> void:
@@ -123,16 +149,18 @@ func _build_floor() -> void:
 	add_child(ground)
 	var ground_shape := CollisionShape3D.new()
 	var ground_box := BoxShape3D.new()
-	var span := maxf(room_width, room_size) + HALL_MARGIN * 2.0
-	ground_box.size = Vector3(span, 0.2, span)
+	var area := Village.bounds(room_width, room_size).grow(4.0)
+	ground_box.size = Vector3(area.size.x, 0.2, area.size.y)
 	ground_shape.shape = ground_box
-	ground_shape.position = Vector3(room_width * 0.5, -0.1, room_size * 0.5)
+	ground_shape.position = Vector3(area.get_center().x, -0.1, area.get_center().y)
 	ground.add_child(ground_shape)
 
+	# Tábuas dentro da taverna e uma calçada de pedra em volta dela.
 	var half := TILE * 0.5
-	var first := -HALL_MARGIN + half
-	var last_x := room_width + HALL_MARGIN - half
-	var last_z := room_size + HALL_MARGIN - half
+	var apron := TILE * APRON_TILES
+	var first := -apron + half
+	var last_x := room_width + apron - half
+	var last_z := room_size + apron - half
 	var x := first
 	while x <= last_x:
 		var z := first
@@ -235,7 +263,7 @@ func _build_door() -> void:
 		body.add_child(shape)
 
 
-## Abre (para fora, para o salão de pedra) ou fecha a folha da porta.
+## Abre (para fora, para o vilarejo) ou fecha a folha da porta.
 func set_door_open(open: bool, animate := true) -> void:
 	if _door_leaf == null:
 		return
@@ -254,76 +282,15 @@ func is_door_open() -> bool:
 	return _door_leaf != null and absf(angle_difference(_door_leaf.rotation.y, _door_closed_yaw)) > 0.1
 
 
-## O meio da boca de caverna da masmorra, na parede de pedra do lado da porta:
-## o bloco dessa parede que fica mais em frente à porta.
+## O meio da boca de caverna da masmorra, no morro da borda oeste do
+## vilarejo, em frente à porta (no mesmo lugar de quando era um bloco da
+## parede do salão de pedra).
 static func cave_center(p_entrance_z: float) -> Vector3:
 	var first := -HALL_MARGIN + HALL_WALL_STEP * 0.5
 	return Vector3(-HALL_MARGIN, 0.0, first + HALL_WALL_STEP * roundf((p_entrance_z - first) / HALL_WALL_STEP))
 
 
-## O grande salão da masmorra em volta: paredes externas, pilares com tochas
-## (que colidem com o garçom) e entulho.
-func _build_hall() -> void:
-	var outer_scale := HALL_WALL_SCALE
-	var step := HALL_WALL_STEP
-	var lo := -HALL_MARGIN
-	var hi_x := room_width + HALL_MARGIN
-	var hi_z := room_size + HALL_MARGIN
-	var pieces := ["wall", "wall_cracked", "wall_arched", "wall_broken", "wall_archedwindow_gated", "wall_gated"]
-	var i := 0
-	var along := lo + step * 0.5
-	while along < hi_x:
-		_model(pieces[i % pieces.size()], Vector3(along, 0.0, lo), 0.0, Vector3.ONE * outer_scale, WALL_LAYER)
-		_model(pieces[(i + 2) % pieces.size()], Vector3(along, 0.0, hi_z), PI, Vector3.ONE * outer_scale, WALL_LAYER)
-		along += step
-		i += 1
-	i = 0
-	along = lo + step * 0.5
-	var cave := cave_center(entrance_z)
-	while along < hi_z:
-		if absf(along - cave.z) < 0.01:
-			_build_cave_mouth(cave)
-		else:
-			_model(pieces[(i + 4) % pieces.size()], Vector3(lo, 0.0, along), PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
-		_model(pieces[(i + 1) % pieces.size()], Vector3(hi_x, 0.0, along), -PI * 0.5, Vector3.ONE * outer_scale, WALL_LAYER)
-		along += step
-		i += 1
-	# Pilares com tochas pelo salão.
-	var mid := room_size * 0.5
-	var mid_x := room_width * 0.5
-	for spot: Vector3 in [
-		Vector3(-5.0, 0.0, -5.0), Vector3(mid_x, 0.0, -5.0), Vector3(room_width + 5.0, 0.0, -5.0),
-		Vector3(-5.0, 0.0, room_size + 5.0), Vector3(mid_x, 0.0, room_size + 5.0), Vector3(room_width + 5.0, 0.0, room_size + 5.0),
-		Vector3(room_width + 5.0, 0.0, mid), Vector3(-6.0, 0.0, mid + 4.0),
-	]:
-		_model("pillar", spot, 0.0, Vector3(0.6, 0.75, 0.6), WALL_LAYER | 1)
-		var to_room: Vector3 = Vector3(mid_x, 0.0, mid) - spot
-		to_room.y = 0.0
-		var face: Vector3 = to_room.normalized()
-		_torch(spot + face * 0.5 + Vector3(0.0, 1.6, 0.0), atan2(face.x, face.z))
-	# Entulho, baús e caixas espalhados.
-	var props := [
-		["rubble_large", Vector3(-7.0, 0.0, 2.0), 20.0, 0.5],
-		["rubble_half", Vector3(room_width + 6.5, 0.0, 3.0), 70.0, 0.5],
-		["rubble_half", Vector3(4.0, 0.0, room_size + 6.0), 10.0, 0.5],
-		["crates_stacked", Vector3(-7.5, 0.0, room_size + 6.5), 20.0, 0.5],
-		["chest", Vector3(room_width + 7.0, 0.0, room_size + 7.0), -140.0, 0.5],
-		["coin_stack_large", Vector3(room_width + 6.0, 0.0, room_size + 7.5), 0.0, 0.5],
-		["barrel_small_stack", Vector3(room_width + 7.0, 0.0, -6.5), 15.0, 0.5],
-		["box_stacked", Vector3(-7.5, 0.0, -7.0), 0.0, 0.5],
-		["sword_shield_broken", Vector3(room_size * 0.5 + 3.0, 0.0, -3.5), 60.0, 0.5],
-		["trunk_large_A", Vector3(2.0, 0.0, -7.5), 15.0, 0.5],
-		["floor_tile_big_grate", Vector3(room_size * 0.5, 0.01, -6.0), 0.0, 0.5],
-		["candle_triple", Vector3(-2.0, 0.0, entrance_z + 5.0), 0.0, 0.5],
-	]
-	for prop in props:
-		var model := _model(prop[0], prop[1], deg_to_rad(prop[2]), Vector3.ONE * prop[3])
-		if is_big_rock(prop[0]):
-			rock_collider(self, model)
-
-
-## A boca de caverna que desce à masmorra, no lugar de um bloco da parede de
-## pedra: dois lados e o alto de rocha em volta de um vão do tamanho do da
+## A boca de caverna que desce à masmorra, no morro da borda oeste: dois lados e o alto de rocha em volta de um vão do tamanho do da
 ## porta (2 m de largura por 1,65 m de altura), um túnel escuro por trás com
 ## degraus descendo e a luz azulada que vem lá de baixo.
 func _build_cave_mouth(center: Vector3) -> void:
@@ -331,14 +298,11 @@ func _build_cave_mouth(center: Vector3) -> void:
 	mouth.name = "DungeonCave"
 	mouth.position = center
 	add_child(mouth)
-	var rock := CaveDressing.plain(CaveDressing.ROCK_DARK, 1.0)
-	var rock_light := CaveDressing.plain(CaveDressing.ROCK_LIGHT.darkened(0.35), 1.0)
 	var height := HALL_WALL_STEP
 	var depth := 1.0
 	var side_width := (HALL_WALL_STEP - DOOR_GAP) * 0.5
 	for side in [-1.0, 1.0]:
 		var jamb_z: float = side * (DOOR_GAP * 0.5 + side_width * 0.5)
-		_box_mesh(mouth, Vector3(depth, height, side_width), Vector3(0.0, height * 0.5, jamb_z), rock)
 		var body := StaticBody3D.new()
 		body.collision_layer = WALL_LAYER | 1
 		body.position = center + Vector3(0.0, height * 0.5, jamb_z)
@@ -348,18 +312,29 @@ func _build_cave_mouth(center: Vector3) -> void:
 		box.size = Vector3(depth, height, side_width)
 		shape.shape = box
 		body.add_child(shape)
-	_box_mesh(mouth, Vector3(depth, height - CAVE_GAP_HEIGHT, DOOR_GAP), Vector3(0.0, CAVE_GAP_HEIGHT + (height - CAVE_GAP_HEIGHT) * 0.5, 0.0), rock)
+	# A rocha em volta do vão: dois pilares calombudos e uma laje por cima,
+	# mais largos que a colisão, para a boca parecer cavada no morro.
+	var rock_material := VillageKit.rock_material(0.35, Color("c8bcb0"))
+	var blobs := [
+		[Vector3(-0.1, 1.9, 2.4), Vector3(0.95, 2.1, 1.15), 31],
+		[Vector3(-0.1, 1.9, -2.4), Vector3(0.95, 2.1, 1.15), 32],
+		[Vector3(-0.2, 3.25, 0.0), Vector3(1.0, 1.25, 1.9), 33],
+		[Vector3(-0.4, 4.0, 1.3), Vector3(1.1, 1.0, 1.4), 34],
+		[Vector3(-0.4, 3.9, -1.4), Vector3(1.1, 1.0, 1.3), 35],
+	]
+	for blob in blobs:
+		var piece := _mesh(mouth, CaveDressing.rock_blob(blob[2], Color("3d3530"), Color("8a7c6c"), 0.22), blob[0], rock_material)
+		piece.scale = blob[1]
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Pedras soltas em volta do vão, para o arco não parecer uma caixa.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
 	for index in range(9):
 		var t := float(index) / 8.0
 		var arc := Vector3(depth * 0.45, CAVE_GAP_HEIGHT * sin(t * PI) + 0.15, cos(t * PI) * (DOOR_GAP * 0.5 + 0.1))
-		var stone := SphereMesh.new()
-		var radius := rng.randf_range(0.22, 0.38)
-		stone.radius = radius
-		stone.height = radius * rng.randf_range(1.3, 1.9)
-		_mesh(mouth, stone, arc, rock_light if index % 2 == 0 else rock)
+		var radius := rng.randf_range(0.2, 0.34)
+		var stone := _mesh(mouth, CaveDressing.rock_blob(40 + index, Color("3d3530"), Color("8a7c6c"), 0.3), arc, rock_material)
+		stone.scale = Vector3(radius, radius * rng.randf_range(0.7, 1.0), radius * 1.2)
 	# O túnel: paredes, teto e o fundo pretos, e os degraus descendo.
 	var dark := CaveDressing.plain(Color("0d0b10"), 1.0)
 	var tunnel_length := 4.0
@@ -636,51 +611,79 @@ func _chandelier(ceiling: Node3D, spot: Vector3) -> void:
 	_light(Vector3(spot.x, ring_y - 0.2, spot.z), CANDLE_COLOR, 1.3 if central else 1.1, 7.0 if central else 6.5, central)
 
 
-## A caverna por cima de tudo: abóbada de rocha que desce até as paredes do
-## salão de pedra, estalactites, frestas com raios de luz e poeira no ar.
-func _build_cave() -> void:
-	var cave := Node3D.new()
-	cave.name = "Cave"
-	add_child(cave)
-	var rock_noise := CaveDressing.noise(7)
-	var room := Rect2(0.0, 0.0, room_width, room_size)
-	var reach := HALL_MARGIN + 3.0
-	var height := func(x: float, z: float) -> float:
-		var outside := Vector2(maxf(maxf(room.position.x - x, x - room.end.x), 0.0), maxf(maxf(room.position.y - z, z - room.end.y), 0.0)).length()
-		var dome := lerpf(VAULT_HIGH, VAULT_LOW, smoothstep(1.0, HALL_MARGIN + 0.5, outside))
-		var bumps := rock_noise.get_noise_2d(x, z) * lerpf(2.2, 0.5, smoothstep(4.0, HALL_MARGIN, outside))
-		return dome + bumps
-	var vault := MeshInstance3D.new()
-	vault.name = "Vault"
-	vault.mesh = CaveDressing.height_field(Vector2(-reach, -reach), Vector2(room_width + reach, room_size + reach), 1.25, height, rock_noise, true)
-	vault.material_override = CaveDressing.rock_material()
-	vault.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cave.add_child(vault)
+## O andar de cima por fora: módulos de enxaimel do kit (reboco com vigas em
+## grade, achatados para caber entre o alto da pedra e o forro), forrados de
+## tábuas escuras por dentro; e o telhado de telhas do kit, de duas águas, com
+## a cumeeira de um lado ao outro (eixo x), as empenas nas pontas e uma
+## chaminé em cima da cozinha. Tudo faz sombra, para o sol de fora não entrar
+## pelo forro.
+func _build_roof() -> void:
+	var roof := Node3D.new()
+	roof.name = "Roof"
+	add_child(roof)
+	var wall_top := TILE * WALL_HEIGHT_SCALE * 2.0
+	var top := CEILING_PLANK_Y + 0.1
+	var height := top - wall_top
+	var storey_scale := height / VillageKit.STOREY
+	# [ponto do meio da linha, giro (a frente do módulo olha para fora), comprimento]
+	var sides := [
+		[Vector3(room_width * 0.5, wall_top, -0.25), PI, room_width + 0.5],
+		[Vector3(room_width * 0.5, wall_top, room_size + 0.25), 0.0, room_width + 0.5],
+		[Vector3(-0.25, wall_top, room_size * 0.5), -PI * 0.5, room_size + 0.5],
+		[Vector3(room_width + 0.25, wall_top, room_size * 0.5), PI * 0.5, room_size + 0.5],
+	]
+	var boards := _flat_material(WOOD_PLANK.darkened(0.35), 0.95)
+	for side in sides:
+		var length: float = side[2]
+		var count := maxi(int(round(length / VillageKit.MODULE)), 1)
+		var stretch := length / (count * VillageKit.MODULE)
+		var basis := Basis(Vector3.UP, side[1])
+		for i in range(count):
+			var offset := (float(i) - float(count - 1) * 0.5) * VillageKit.MODULE * stretch
+			var piece := "Wall_Plaster_Window_Thin_Round" if i % 3 == 1 else "Wall_Plaster_WoodGrid"
+			var spot: Vector3 = side[0] + basis * Vector3(offset, 0.0, 0.0)
+			VillageKit.place(roof, VillageKit.village(piece), spot, side[1], Vector3(stretch, storey_scale, 1.0))
+			if i % 3 == 1:
+				VillageKit.place(roof, VillageKit.village("Window_Thin_Round1"), spot, side[1], Vector3(stretch, storey_scale, 1.0))
+		# Por dentro, tábuas escuras (o reboco claro por dentro parecia céu).
+		var inward: Vector3 = basis * Vector3(0.0, 0.0, -1.0)
+		var lining := Vector3(length, height, 0.02)
+		var board := _shadow_box(roof, lining, side[0] + Vector3(0.0, height * 0.5, 0.0) + inward * 0.34, boards)
+		board.rotation.y = side[1]
+	for corner in [Vector3(-0.25, wall_top, -0.25), Vector3(room_width + 0.25, wall_top, -0.25), Vector3(-0.25, wall_top, room_size + 0.25), Vector3(room_width + 0.25, wall_top, room_size + 0.25)]:
+		VillageKit.place(roof, VillageKit.village("Corner_Exterior_Wood"), corner, 0.0, Vector3(1.4, storey_scale, 1.4))
+	# O telhado do kit (8 x 8 m), esticado para o salão; a cumeeira vai em x.
+	var span_scale := (room_size + 0.5) / 8.0
+	var length_scale := (room_width + 0.5) / 8.0
+	var center := Vector3(room_width * 0.5, top, room_size * 0.5)
+	VillageKit.place(roof, VillageKit.village("Roof_RoundTiles_8x8"), center, PI * 0.5, Vector3(span_scale, ROOF_HEIGHT_SCALE, length_scale))
+	for end in [[-0.25, -PI * 0.5], [room_width + 0.25, PI * 0.5]]:
+		VillageKit.place(roof, VillageKit.village("Roof_Front_Brick8"), Vector3(end[0], top, room_size * 0.5), end[1], Vector3(span_scale, ROOF_HEIGHT_SCALE, 1.0))
+	VillageKit.glow_windows(roof)
+	for node in roof.find_children("*", "MeshInstance3D", true, false):
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# A chaminé do fogão, em cima da cozinha, saindo do telhado.
+	var shape: Array = VillageKit.ROOF_SHAPE[8]
+	var chimney_z := room_size * 0.78
+	var across := absf(chimney_z - room_size * 0.5) / span_scale
+	var roof_y := top + lerpf(shape[0], shape[2], across / shape[1]) * ROOF_HEIGHT_SCALE
+	VillageKit.place(roof, VillageKit.village("Prop_Chimney"), Vector3(room_width * 0.3, roof_y - 1.4, chimney_z), 0.0, 1.35)
+	# Uma placa pendurada ao lado da porta, com uma caneca pintada.
+	var wood := VillageKit.surface_material("wood", Color("8a7060"))
+	_shadow_box(roof, Vector3(1.0, 0.08, 0.08), Vector3(-0.8, 2.55, entrance_z - 1.9), wood)
+	_shadow_box(roof, Vector3(0.06, 0.6, 0.8), Vector3(-1.1, 2.15, entrance_z - 1.9), VillageKit.surface_material("wood", Color("c09070")))
+	_shadow_box(roof, Vector3(0.08, 0.3, 0.26), Vector3(-1.1, 2.15, entrance_z - 1.9), _flat_material(Color("d9a441"), 0.6))
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var stone := CaveDressing.stalactite_material()
-	for i in range(70):
-		var x := rng.randf_range(-HALL_MARGIN + 0.5, room_width + HALL_MARGIN - 0.5)
-		var z := rng.randf_range(-HALL_MARGIN + 0.5, room_size + HALL_MARGIN - 0.5)
-		var top_y: float = height.call(x, z)
-		var length := rng.randf_range(0.6, 2.6) * clampf((top_y - 3.0) / 5.0, 0.3, 1.0)
-		CaveDressing.stalactite(cave, Vector3(x, top_y, z), length, rng.randf_range(0.15, 0.45), stone)
-	# Frestas com luz fria, no salão de pedra em volta da taverna.
-	for spot: Vector2 in [Vector2(-5.5, room_size * 0.35), Vector2(room_width + 5.0, room_size * 0.6), Vector2(room_width * 0.5 - 3.0, room_size + 5.5)]:
-		CaveDressing.light_shaft(cave, Vector3(spot.x, height.call(spot.x, spot.y) - 0.2, spot.y))
-	# Luzes frias e fracas lá no alto, para a rocha da abóbada aparecer no
-	# escuro (sem sombra).
-	for spot: Vector2 in [Vector2(-4.0, -4.0), Vector2(room_width + 4.0, -4.0), Vector2(-4.0, room_size + 4.0), Vector2(room_width + 4.0, room_size + 4.0), Vector2(room_width * 0.5, room_size * 0.5)]:
-		var glow := OmniLight3D.new()
-		glow.light_color = Color("7d8cc8")
-		glow.light_energy = 0.9
-		glow.omni_range = 13.0
-		glow.omni_attenuation = 0.8
-		glow.position = Vector3(spot.x, float(height.call(spot.x, spot.y)) - 3.5, spot.y)
-		cave.add_child(glow)
-	# Poeira dourada no ar do salão de madeira.
-	CaveDressing.dust(cave, AABB(Vector3(0.5, 0.4, 0.5), Vector3(room_width - 1.0, 3.6, room_size - 1.0)), 70)
+
+func _shadow_box(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:
+	var box := _box_mesh(parent, size, position, material)
+	box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return box
+
+
+## Poeira dourada no ar do salão de madeira.
+func _build_dust() -> void:
+	CaveDressing.dust(self, AABB(Vector3(0.5, 0.4, 0.5), Vector3(room_width - 1.0, 3.6, room_size - 1.0)), 70)
 
 
 func _flat_material(color: Color, roughness: float) -> StandardMaterial3D:
@@ -707,8 +710,7 @@ func _mesh(parent: Node3D, mesh: Mesh, position: Vector3, material: Material) ->
 
 
 ## Detalhes postos à mão, sem colisão e longe dos caminhos: manchas no chão
-## de tábuas, umidade e musgo na pedra do salão de fora, teias nos cantos
-## altos, sacos perto das caixas da cozinha e garrafas em cima dos barris.
+## de tábuas, teias nos cantos altos, sacos perto das caixas da cozinha e garrafas em cima dos barris.
 func _build_details() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2207
@@ -720,20 +722,6 @@ func _build_details() -> void:
 		var spot := Vector3(rng.randf_range(0.8, room_width - 0.8), 0.0, rng.randf_range(0.8, room_size - 0.8))
 		var shade := Color(0.16, 0.1, 0.06, rng.randf_range(0.35, 0.6))
 		CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(0.6, 1.7), shade, Vector3.UP, i % 3, rng.randf() * TAU)
-	# Umidade e musgo na pedra do salão de fora, mais perto das paredes.
-	for i in range(26):
-		var side := rng.randi_range(0, 3)
-		var along := rng.randf()
-		var depth := rng.randf_range(0.6, 4.0)
-		var spot := Vector3.ZERO
-		match side:
-			0: spot = Vector3(lerpf(-HALL_MARGIN, room_width + HALL_MARGIN, along), 0.0, -HALL_MARGIN + depth)
-			1: spot = Vector3(lerpf(-HALL_MARGIN, room_width + HALL_MARGIN, along), 0.0, room_size + HALL_MARGIN - depth)
-			2: spot = Vector3(-HALL_MARGIN + depth, 0.0, lerpf(-HALL_MARGIN, room_size + HALL_MARGIN, along))
-			_: spot = Vector3(room_width + HALL_MARGIN - depth, 0.0, lerpf(-HALL_MARGIN, room_size + HALL_MARGIN, along))
-		var moss := rng.randf() < 0.4
-		var shade := Color(0.14, 0.24, 0.12, 0.55) if moss else Color(0.05, 0.07, 0.09, 0.5)
-		CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(1.2, 3.2), shade, Vector3.UP, i % 3, rng.randf() * TAU)
 	# Teias nos quatro cantos altos da taverna.
 	var top := WALL_HEIGHT_SCALE * 4.0 - 0.05
 	for corner in [Vector2(0.12, 0.12), Vector2(room_width - 0.12, 0.12), Vector2(0.12, room_size - 0.12), Vector2(room_width - 0.12, room_size - 0.12)]:

@@ -557,3 +557,44 @@ static func glow_mushrooms(parent: Node3D, spot: Vector3, rng: RandomNumberGener
 		light.omni_range = 1.8
 		light.position = spot + Vector3(0.0, 0.25, 0.0)
 		parent.add_child(light)
+
+
+static var _blobs: Dictionary = {}
+
+
+## Uma pedra calombuda: uma esfera de raio 1 com a superfície empurrada por
+## ruído e colorida pelos vértices, entre `dark` e `light` (use com
+## rock_material). A mesma semente dá a mesma pedra, e a malha fica guardada.
+static func rock_blob(seed_value: int, dark: Color, light: Color, lumpiness := 0.22) -> ArrayMesh:
+	var key := "%d_%s_%s_%.2f" % [seed_value, dark.to_html(), light.to_html(), lumpiness]
+	if _blobs.has(key):
+		return _blobs[key]
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 22
+	sphere.rings = 12
+	var arrays := sphere.get_mesh_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var shape := noise(seed_value, 0.9)
+	var shade := noise(seed_value + 7, 2.2)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var moved := PackedVector3Array()
+	var colors := PackedColorArray()
+	for vertex in vertices:
+		var push := 1.0 + shape.get_noise_3dv(vertex * 1.6) * lumpiness * 2.0
+		moved.append(vertex * push)
+		var tone := clampf(shade.get_noise_3dv(vertex * 2.0) * 0.6 + 0.5 + vertex.y * 0.15, 0.0, 1.0)
+		colors.append(dark.lerp(light, tone))
+	for i in range(0, indices.size(), 3):
+		for index in [indices[i], indices[i + 1], indices[i + 2]]:
+			surface.set_color(colors[index])
+			surface.add_vertex(moved[index])
+	# Junta os vértices iguais, para as normais saírem suaves (a textura dá o relevo).
+	surface.index()
+	surface.generate_normals()
+	var mesh := surface.commit()
+	_blobs[key] = mesh
+	return mesh

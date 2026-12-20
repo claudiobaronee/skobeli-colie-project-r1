@@ -5,10 +5,15 @@ extends CharacterBody3D
 ## dano e, com escudo, deixa bloquear (segurar o botão) os golpes de frente. Anda como na taverna (WASD em relação à câmera, Shift corre,
 ## Espaço dá o dash), e o dash deixa ele intocável por um instante. O ataque
 ## é um golpe em arco à frente, com recarga curta; se um esqueleto está perto
-## e mais ou menos à frente, ele vira para ele antes de golpear.
+## e mais ou menos à frente, ele vira para ele antes de golpear. O golpe
+## também cava o bloco de rocha à frente dele (RockMass). O que ele tem na
+## mão (a ferramenta escolhida na barra, ToolData) decide o dano e quanto
+## cada golpe cava.
 
 signal hurt(health: float)
 signal died
+## Um golpe acertou um bloco de rocha.
+signal mined(tile: Vector2i)
 
 const CHARACTER := "res://assets/kaykit_customers/characters/Knight.glb"
 const MODEL_SCALE := 0.55
@@ -27,6 +32,9 @@ const ATTACK_HIT_DELAY := 0.2
 const ATTACK_RANGE := 2.1
 const ATTACK_ARC_COS := 0.42
 const ATTACK_DAMAGE := 1
+## Minerar: até que distância do meio dele o golpe chega no bloco de rocha
+## à frente.
+const MINE_REACH := 1.6
 ## Animação do golpe mais rápida que a original, para o ataque ser ágil.
 const ATTACK_ANIMATION_SPEED := 2.0
 ## Depois de levar um golpe ele pisca e fica intocável por este tempo.
@@ -53,6 +61,10 @@ const BLOCK_KNOCKBACK := 0.3
 const BLOCK_ARC_COS := 0.35
 
 var camera: FollowCamera
+## A rocha que o golpe cava (a masmorra põe aqui).
+var rock_mass: RockMass
+## O que está na mão (a barra de 1 a 9); sem nada, a espada velha.
+var tool: ToolData
 ## O que a armadura vestida dá (GameState.armor_stats()).
 var stats: Dictionary = {}
 var max_health := float(MAX_HEALTH)
@@ -160,6 +172,70 @@ static func make_sword(blade_color: Color) -> Node3D:
 	return sword
 
 
+## Uma picareta de caixas: cabo de madeira e a cabeça curva (duas pontas)
+## da cor do material. Fica de pé, com o cabo na origem.
+static func make_pickaxe(head_color: Color) -> Node3D:
+	var pickaxe := Node3D.new()
+	pickaxe.name = "Pickaxe"
+	_box_part(pickaxe, Vector3(0.04, 0.66, 0.04), Vector3(0.0, 0.26, 0.0), Vector3.ZERO, Color("8a5a32"), 0.0)
+	_box_part(pickaxe, Vector3(0.07, 0.08, 0.08), Vector3(0.0, 0.58, 0.0), Vector3.ZERO, head_color.darkened(0.2), 0.6)
+	for side in [-1.0, 1.0]:
+		_box_part(pickaxe, Vector3(0.2, 0.05, 0.05), Vector3(side * 0.12, 0.565, 0.0), Vector3(0.0, 0.0, side * -14.0), head_color, 0.6)
+		_box_part(pickaxe, Vector3(0.09, 0.035, 0.035), Vector3(side * 0.26, 0.515, 0.0), Vector3(0.0, 0.0, side * -32.0), head_color.lightened(0.15), 0.6)
+	return pickaxe
+
+
+## Uma tocha de mão: cabo de madeira, a ponta enrolada e a chama que brilha.
+## Fincada no chão (placed), é maior, fica de pé e acende uma luz quente.
+static func make_torch(placed: bool) -> Node3D:
+	var torch := Node3D.new()
+	torch.name = "Torch"
+	var stick := 1.1 if placed else 0.5
+	_box_part(torch, Vector3(0.05, stick, 0.05), Vector3(0.0, stick * 0.5, 0.0), Vector3.ZERO, Color("7a4a2a"), 0.0)
+	_box_part(torch, Vector3(0.08, 0.1, 0.08), Vector3(0.0, stick, 0.0), Vector3.ZERO, Color("3a2a22"), 0.0)
+	var flame := MeshInstance3D.new()
+	var flame_mesh := SphereMesh.new()
+	flame_mesh.radius = 0.06
+	flame_mesh.height = 0.2
+	flame.mesh = flame_mesh
+	flame.position = Vector3(0.0, stick + 0.12, 0.0)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("ffb347")
+	glow.emission_enabled = true
+	glow.emission = Color("ff8a2a")
+	glow.emission_energy_multiplier = 4.0
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.material_override = glow
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	torch.add_child(flame)
+	if placed:
+		var light := OmniLight3D.new()
+		light.position = Vector3(0.0, stick + 0.3, 0.0)
+		light.light_color = Color("ffa75a")
+		light.light_energy = 1.5
+		light.omni_range = 6.5
+		light.omni_attenuation = 1.2
+		torch.add_child(light)
+		LightFlicker.add(light, 0.14)
+		CaveDressing.embers(torch, Vector3(0.0, stick + 0.15, 0.0), 4)
+	return torch
+
+
+static func _box_part(parent: Node3D, size: Vector3, spot: Vector3, rotation_deg: Vector3, color: Color, metal: float) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	piece.position = spot
+	piece.rotation_degrees = rotation_deg
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metal * 0.3
+	material.roughness = 0.4 if metal > 0.0 else 0.85
+	piece.material_override = material
+	parent.add_child(piece)
+
+
 func _physics_process(delta: float) -> void:
 	_attack_cooldown = maxf(_attack_cooldown - delta, 0.0)
 	_dash_cooldown = maxf(_dash_cooldown - delta, 0.0)
@@ -253,7 +329,30 @@ func swing_hits() -> int:
 			continue
 		enemy.take_hit(attack_damage(), to_enemy.normalized() if distance > 0.01 else facing())
 		hits += 1
+	var tile := rock_in_reach()
+	if tile != RockMass.NO_TILE:
+		var result := rock_mass.hit(tile, mining_power(), mining_tier(), global_position)
+		if result == "chipped" or result == "broken":
+			mined.emit(tile)
+			hits += 1
 	return hits
+
+
+## O bloco de rocha logo à frente, ao alcance do golpe, ou RockMass.NO_TILE.
+func rock_in_reach() -> Vector2i:
+	if rock_mass == null:
+		return RockMass.NO_TILE
+	return rock_mass.target(global_position + Vector3(0.0, 1.0, 0.0), facing(), MINE_REACH)
+
+
+## Quanto cada golpe tira da dureza da rocha (a picareta tira mais).
+func mining_power() -> int:
+	return (tool.mining_power if tool != null else 1) + int(stats.get("mining", 0))
+
+
+## Que minérios a ferramenta na mão quebra (MineralData.min_tier).
+func mining_tier() -> int:
+	return tool.mining_tier if tool != null else 0
 
 
 func dash() -> bool:
@@ -332,7 +431,7 @@ func has_shield() -> bool:
 
 
 func attack_damage() -> int:
-	return ATTACK_DAMAGE + int(stats.get("damage", 0))
+	return (tool.damage if tool != null else ATTACK_DAMAGE) + int(stats.get("damage", 0))
 
 
 func dash_cooldown() -> float:

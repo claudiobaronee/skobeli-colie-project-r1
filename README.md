@@ -1,6 +1,6 @@
 # Restaurante Pequeno — MVP de salão
 
-Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna medieval no meio de uma masmorra: um salão de madeira com seis mesas, balcão e cozinha, cercado por um grande salão de pedra iluminado por tochas e velas. O jogo é em primeira pessoa: a câmera fica nos olhos do garçom.
+Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna medieval: um salão de madeira com seis mesas, balcão e cozinha, no meio de um vilarejo cercado de floresta, no fim da tarde. Em frente à porta, num morro de rocha, fica a boca de caverna que desce à masmorra. O jogo é em primeira pessoa: a câmera fica nos olhos do garçom.
 
 ## Como abrir
 
@@ -22,7 +22,8 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Enter`: abrir o salão e começar o turno.
 - `X`: desistir de posicionar uma mesa.
 - `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação, e a caverna da masmorra abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita (não fica salvo).
-- `J` ou clique do mouse: golpe de espada, só na masmorra.
+- `J` ou clique do mouse: golpe com o que está na mão (espada, picareta) ou fincar uma tocha, só na masmorra.
+- `1` a `9` ou rodinha do mouse: escolher o espaço da barra (o que vai na mão), só na masmorra.
 - `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
 - `R`: passar para o próximo dia depois do resumo final.
 
@@ -39,7 +40,23 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 
 ## Masmorra
 
-Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no salão de pedra, do lado de fora, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
+Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no morro do vilarejo, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas soltas dentro de um bloco de **rocha maciça**, sem corredor nenhum, com a escada de volta na sala de entrada (sempre no lado esquerdo do bloco) e um baú na sala mais longe dela.
+
+Para sair da sala de entrada é preciso **cavar**: toda a rocha entre as salas se quebra em blocos de 2 m, como num jogo de blocos (`scripts/dungeon/rock_mass.gd`). Olhe para a parede e golpeie: cada golpe tira a força da ferramenta da dureza do bloco, a face vai rachando e, quando a dureza acaba, o bloco cai e vira túnel (a parede de tijolo da sala cai junto). A dica no alto diz quantos golpes faltam. Para saber para onde cavar há a **bússola** reta no alto da tela (N, L, S e O): cada sala ainda escondida aparece como um **?** na direção dela, com a distância embaixo; o da sala do baú é dourado e vira **!** quando a sala é aberta, até o baú ser aberto. A escada de volta também aparece. Ao abrir uma sala, aparece um aviso, o ? dela some e os esqueletos dela vêm. Em algumas partes vazias há **bolsões escondidos**, caverninhas com um baú pequeno (ingredientes raros e, às vezes, uma peça de armadura). Fora do bloco do andar a rocha não quebra. A tocha dura 150 s.
+
+Cada bloco de pedra solta 1 ou 2 **pedras**. A rocha tem **veios** em bolos de 2 a 5 blocos, com pintas da cor do minério: **carvão** (pintas pretas, dureza 5) e **minério de ferro** (pintas cor de ferrugem, dureza 6, só quebra com picareta). O que cai vai para a mochila e, na volta, para o baú de casa (aba Despensa do inventário; desmaiando, volta a metade, como os ingredientes). Os minerais ficam em `data/minerals/` (`MineralData`: dureza, quanto dá, cor do veio, chance e a ferramenta mínima).
+
+**Barra e craft.** Embaixo da tela fica a barra de 1 a 9, com o que vai na mão: começa só com a **espada velha** (1 de dano, cava 1 por golpe). Na aba **Craft** do inventário (`Tab`, na masmorra ou na taverna) se fabricam ferramentas com os minerais da mochila e do baú de casa (gasta primeiro a mochila); o que sai entra no primeiro espaço vazio da barra e fica no save:
+
+| Ferramenta | Receita | Faz |
+| --- | --- | --- |
+| Picareta de pedra | 5 pedras | cava 2 por golpe e quebra ferro |
+| Espada de pedra | 4 pedras | 2 de dano |
+| Tocha (3 por vez) | 1 carvão | clique para fincar no chão e iluminar o túnel |
+| Picareta de ferro | 3 minérios de ferro e 2 pedras | cava 4 por golpe (a pedra cai num golpe) |
+| Espada de ferro | 3 minérios de ferro e 1 pedra | 3 de dano |
+
+As ferramentas ficam em `data/tools/` (`ToolData`); a armadura soma o dano dela por cima.
 
 A masmorra tem níveis (`scripts/dungeon/dungeon_levels.gd`). Com mais de um liberado, `E` na caverna abre a escolha do nível; com um só, desce direto. Cada nível tem uma dificuldade base, que multiplica a vida e o dano dos esqueletos (a tocha de reserva soma 0,5 por cima), e é liberado pelo pergaminho do baú do fundo do nível anterior.
 
@@ -56,10 +73,10 @@ Os esqueletos (vida, dano e velocidade ficam todos em `scripts/dungeon/enemy_sta
 | Mago | 2 (5 nas Catacumbas) | 1 (2 nas Catacumbas) | igual | 2,4 m/s | só nas Catacumbas; lança bolas de gelo de longe |
 
 - Todo **rogue** é **invisível** e espera atrás de uma pedra grande, no lado da sala longe da porta. Ele nota o explorador quando este chega a metade da sala (metade do lado maior dela, de 4 a 6 m) ou quando leva um golpe. Aí contorna o explorador, sem passar pela frente dele, até ficar às costas, e só aparece, numa nuvenzinha de poeira, quando começa o primeiro golpe: meio segundo antes do dano, o que dá tempo para o dash. Se não chegar às costas em 4 s, golpeia de onde estiver. Uma espadada também o faz aparecer. Depois de aparecer, fica visível. Pelas costas ele tira o dano de backstab, que o escudo não segura (o escudo só bloqueia golpes de frente).
-- As pedras grandes (do tamanho do personagem ou maiores), nas salas da masmorra e no salão de pedra, têm colisão: não dá para atravessá-las, e elas tapam a visão dos esqueletos.
+- As pedras grandes (do tamanho do personagem ou maiores), nas salas da masmorra e no morro da caverna, têm colisão: não dá para atravessá-las, e elas tapam a visão dos esqueletos.
 - O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. No golpe final, o esqueleto some numa nuvenzinha de poeira, como os clientes que perdem a paciência, e dela saltam ingredientes para o chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
-- A tocha dura 90 segundos. Em cada descida, um esqueleto sorteado carrega uma **tocha de reserva**, que salta do saque quando ele vira poeira (uma por dia). Com ela, um ícone de tocha aparece no HUD, e `T` a acende: a luz volta ao máximo, mas a dificuldade da descida sobe 0,5 na hora, também para os esqueletos de pé (vida multiplicada pela dificuldade, arredondada para cima, e dano multiplicado, arredondado para baixo). A dificuldade aparece ao lado da tocha e volta à base do nível na descida seguinte; uma tocha não acesa se perde na volta. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
+- A tocha dura 150 segundos. Em cada descida, um esqueleto sorteado carrega uma **tocha de reserva**, que salta do saque quando ele vira poeira (uma por dia). Com ela, um ícone de tocha aparece no HUD, e `T` a acende: a luz volta ao máximo, mas a dificuldade da descida sobe 0,5 na hora, também para os esqueletos de pé (vida multiplicada pela dificuldade, arredondada para cima, e dano multiplicado, arredondado para baixo). A dificuldade aparece ao lado da tocha e volta à base do nível na descida seguinte; uma tocha não acesa se perde na volta. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
 - Depois da volta, a caverna fica fechada até o dia seguinte.
 
 ### Armadura
@@ -77,7 +94,7 @@ As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, ed
 
 ## Ciclo do turno
 
-1. Grupos de uma a quatro pessoas esperam na fila no salão da masmorra, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. A porta tem 2 m de largura, abre para fora quando o dia começa e fecha no resumo do fim do turno. O garçom pode sair por ela e andar pelo salão de pedra até as paredes da caverna; os pilares de lá têm colisão, o entulho não. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
+1. Grupos de uma a quatro pessoas esperam na fila no vilarejo, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. A porta tem 2 m de largura, abre para fora quando o dia começa e fecha no resumo do fim do turno. O garçom pode sair por ela e andar pelo vilarejo até a floresta, que fecha o mapa; as casas, o poço, a barraca, as cercas e as árvores soltas têm colisão. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
 2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares). Na porta, `E` tira o grupo da fila e ele passa a andar atrás do garçom, com o balão de paciência em cima (a paciência da fila continua gastando e, se acabar no caminho, o grupo some em poeira). As mesas livres em que ele cabe mostram um bonequinho; `E` perto de uma delas senta o grupo ali, e `E` de volta na porta o devolve ao começo da fila. **Barulho:** um grupo silencioso perde paciência 50% mais rápido para cada mesa vizinha (a menos de 4,5 m, com as mesas do primeiro dia só as do lado) com um grupo barulhento; os barulhentos não se incomodam. Por isso vale escolher onde sentar cada um. Sobre cada grupo da fila aparece um balão com sua posição, um bonequinho por pessoa e uma barra de paciência que vai do verde ao vermelho; um X vermelho marca quem não cabe em nenhuma mesa livre. Escolha com `Q` ou `1`-`3` qual grupo levar: o escolhido ganha contorno amarelo e é o que `E` chama. Sem escolha, `E` chama o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
@@ -117,11 +134,13 @@ O atendente é o Knight do KayKit Adventurers sem elmo e capa, com animações d
 
 ## Cenário e câmera
 
-A taverna e a masmorra em volta são montadas por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, pedra fora, paredes com colisão, pilares com tochas, entulho, luz fria e fraca de cima, luzes quentes de tochas e velas, névoa escura e brilho nas chamas. Por cima do salão de madeira há um teto de vigas e tábuas com três lustres de velas. Em volta, o salão de pedra fica dentro de uma caverna: uma abóbada de rocha com estalactites, fachos de luz fraca que descem de fendas, poeira no ar e uma névoa azul-escura no fundo. Na masmorra, um teto de pedra baixo cobre corredores e salas e, por cima das paredes, há rocha bruta no lugar do vazio. A câmera em primeira pessoa fica em `scripts/world/follow_camera.gd`: ela vai presa aos olhos do garçom (ou do explorador, na masmorra), esconde o corpo dele e mostra o que ele segura no canto de baixo da tela.
+A taverna é montada por `scripts/world/dungeon_tavern.gd`: piso de tábuas dentro, calçada de pedra em volta, paredes de pedra com colisão, um andar de enxaimel por cima (reboco e vigas por fora, tábuas por dentro), telhado de duas águas, luzes quentes de tochas e velas e brilho nas chamas. Por dentro há um forro de vigas e tábuas com três lustres de velas. Em volta, `scripts/world/village.gd` monta o vilarejo no fim da tarde, todo com malhas simples feitas no código: grama e caminhos de terra, casas de enxaimel com janelas acesas e lampião na porta, a praça com o poço, bancos e uma barraca de feira, a horta cercada com espantalho, o celeiro com feno, postes de lampião, o morro de rocha com a boca de caverna e a floresta (MultiMesh) que fecha o mapa e some na névoa, com o sol baixo atrás do morro. Na masmorra, um teto de pedra baixo cobre salas e túneis, e a rocha maciça em volta é desenhada só nas faces que dão para o que está aberto. A câmera em primeira pessoa fica em `scripts/world/follow_camera.gd`: ela vai presa aos olhos do garçom (ou do explorador, na masmorra), esconde o corpo dele e mostra o que ele segura no canto de baixo da tela.
 
 ## Assets e licença
 
 O cenário, as mesas, as cadeiras, os barris e a decoração vêm do KayKit Dungeon Remastered (CC0, licença em `assets/kaykit_dungeon/License.txt`). A comida e os pratos vêm do KayKit Restaurant Bits (CC0, licença em `assets/kaykit_restaurant/License.txt`); os GLTF e os `.bin` ficam juntos para o Godot importar as referências.
+
+O vilarejo em volta da taverna usa os kits CC0 da Quaternius (Medieval Village MegaKit para as casas, Stylized Nature MegaKit para as árvores, plantas e pedras, em `assets/quaternius_village/` e `assets/quaternius_nature/`) e texturas CC0 da Poly Haven para o chão e a rocha (`assets/polyhaven/`).
 
 Os clientes são aventureiros do KayKit Adventurers e esqueletos do KayKit Character Pack Skeletons, animados com o KayKit Character Animations, todos CC0. As licenças estão em `assets/kaykit_customers/` e `assets/kaykit_skeletons/`.
 

@@ -28,6 +28,19 @@ var _notice: Label
 var _notice_tween: Tween
 var _damage: ColorRect
 var _card: Control
+## A barra de 1 a 9 embaixo, no meio, e o nome do que entrou na mão.
+var _hotbar_row: HBoxContainer
+var _hotbar_text := ""
+var _tool_name: Label
+var _tool_tween: Tween
+const SLOT := 78.0
+## A bússola reta do alto: para onde ele olha e as marcas (veja set_compass).
+var compass: Control
+var _compass_yaw := 0.0
+var _compass_marks: Array = []
+const COMPASS_SIZE := Vector2(720.0, 62.0)
+## Quanto da volta a faixa mostra, de ponta a ponta (180°).
+const COMPASS_SPAN := PI
 
 
 func _ready() -> void:
@@ -39,6 +52,8 @@ func _ready() -> void:
 	add_child(_damage)
 	_build_top()
 	_build_hint()
+	_build_hotbar()
+	_build_compass()
 
 
 func _build_top() -> void:
@@ -103,7 +118,7 @@ func _build_top() -> void:
 func _build_hint() -> void:
 	var holder := VBoxContainer.new()
 	holder.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	holder.position.y = 110.0
+	holder.position.y = 110.0 + COMPASS_SIZE.y + 14.0
 	holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	holder.alignment = BoxContainer.ALIGNMENT_CENTER
 	holder.add_theme_constant_override("separation", 10)
@@ -241,6 +256,177 @@ func flash(text: String) -> void:
 	_notice_tween.tween_interval(2.2)
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.5)
 	_notice_tween.tween_callback(func() -> void: _notice.visible = false)
+
+
+## A bússola: uma faixa de madeira no alto, no meio, com N, L, S e O, um
+## risquinho a cada 15° e as marcas de para onde cavar.
+func _build_compass() -> void:
+	compass = Control.new()
+	compass.name = "Compass"
+	compass.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	compass.custom_minimum_size = COMPASS_SIZE
+	compass.size = COMPASS_SIZE
+	compass.position = Vector2(-COMPASS_SIZE.x * 0.5, 100.0)
+	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compass.draw.connect(_draw_compass)
+	add_child(compass)
+
+
+## yaw: para onde o explorador olha (rotation.y). marks: [{"bearing": o
+## ângulo no mundo (atan2(x, z)), "kind": "room", "treasure", "chest" ou
+## "stairs", "meters": a distância}].
+func set_compass(yaw: float, marks: Array) -> void:
+	_compass_yaw = yaw
+	_compass_marks = marks
+	compass.queue_redraw()
+
+
+## Onde um ângulo do mundo cai na faixa (x), ou NAN se fica fora dela. À
+## direita de quem olha é x maior.
+func compass_x(bearing: float) -> float:
+	var relative := wrapf(bearing - _compass_yaw, -PI, PI)
+	if absf(relative) > COMPASS_SPAN * 0.5:
+		return NAN
+	return COMPASS_SIZE.x * 0.5 - relative / (COMPASS_SPAN * 0.5) * (COMPASS_SIZE.x * 0.5 - 18.0)
+
+
+func _draw_compass() -> void:
+	var box := UiTheme.wood(0.0)
+	compass.draw_style_box(box, Rect2(Vector2(0, 8), Vector2(COMPASS_SIZE.x, COMPASS_SIZE.y - 16)))
+	var font := UiTheme.title_font()
+	var line_y := COMPASS_SIZE.y * 0.5
+	# Os risquinhos e os pontos cardeais (N é -z, como a frente do Godot).
+	for step in range(24):
+		var bearing := step * PI / 12.0
+		var x := compass_x(bearing)
+		if is_nan(x):
+			continue
+		var cardinal := step % 6 == 0
+		if cardinal:
+			var letter: String = {0: "S", 6: "L", 12: "N", 18: "O"}[step]
+			compass.draw_string(font, Vector2(x - 12, line_y + 9), letter, HORIZONTAL_ALIGNMENT_CENTER, 24, 24, UiTheme.BRASS_LIGHT if letter == "N" else Color(UiIcons.CREAM, 0.8))
+		else:
+			var tall := 7.0 if step % 3 == 0 else 4.0
+			compass.draw_line(Vector2(x, line_y - tall), Vector2(x, line_y + tall), Color(UiIcons.CREAM, 0.45), 2.0)
+	# A seta do meio: para onde ele olha.
+	compass.draw_colored_polygon(PackedVector2Array([Vector2(COMPASS_SIZE.x * 0.5 - 8, 2), Vector2(COMPASS_SIZE.x * 0.5 + 8, 2), Vector2(COMPASS_SIZE.x * 0.5, 13)]), UiTheme.BRASS_LIGHT)
+	# As marcas, a mais longe primeiro (a mais perto fica por cima).
+	var marks := _compass_marks.duplicate()
+	marks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["meters"]) > float(b["meters"]))
+	for mark: Dictionary in marks:
+		var x := compass_x(float(mark["bearing"]))
+		if is_nan(x):
+			continue
+		var kind := String(mark["kind"])
+		if kind == "stairs":
+			compass.draw_texture_rect(UiIcons.STAIRS, Rect2(Vector2(x - 13, line_y - 13), Vector2(26, 26)), false)
+			continue
+		var gold := kind == "treasure" or kind == "chest"
+		var color := UiIcons.ACCENT if gold else UiIcons.CREAM
+		var radius := 15.0 if gold else 12.0
+		compass.draw_circle(Vector2(x, line_y), radius + 2.0, UiTheme.WOOD_EDGE)
+		compass.draw_circle(Vector2(x, line_y), radius, UiTheme.BRASS_DARK if gold else Color("4a3322"))
+		var glyph := "!" if kind == "chest" else "?"
+		compass.draw_string(font, Vector2(x - 12, line_y + 9), glyph, HORIZONTAL_ALIGNMENT_CENTER, 24, 26 if gold else 22, color)
+	# A distância embaixo, da mais perto para a mais longe, sem encavalar.
+	var labels: Array[float] = []
+	marks.reverse()
+	for mark: Dictionary in marks:
+		var x := compass_x(float(mark["bearing"]))
+		if is_nan(x) or String(mark["kind"]) == "stairs":
+			continue
+		var free := true
+		for other in labels:
+			free = free and absf(other - x) > 46.0
+		if not free:
+			continue
+		labels.append(x)
+		var gold := String(mark["kind"]) != "room"
+		compass.draw_string(font, Vector2(x - 30, COMPASS_SIZE.y + 1), "%d m" % roundi(float(mark["meters"])), HORIZONTAL_ALIGNMENT_CENTER, 60, 15, Color(UiIcons.ACCENT if gold else UiIcons.CREAM, 0.85))
+
+
+## A barra de 1 a 9: nove quadrados de madeira com o número, o ícone e,
+## nas tochas, quantas sobram.
+func _build_hotbar() -> void:
+	var holder := VBoxContainer.new()
+	holder.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	holder.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	holder.position.y = -MARGIN
+	holder.alignment = BoxContainer.ALIGNMENT_END
+	holder.add_theme_constant_override("separation", 6)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	_tool_name = _label(30)
+	_tool_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tool_name.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_tool_name.modulate.a = 0.0
+	holder.add_child(_tool_name)
+	_hotbar_row = HBoxContainer.new()
+	_hotbar_row.add_theme_constant_override("separation", 6)
+	_hotbar_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hotbar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(_hotbar_row)
+
+
+## slots: o id da ferramenta em cada espaço ("" vazio); selected: o da mão.
+func set_hotbar(slots: Array, selected: int) -> void:
+	var counts: Array = []
+	for tool_id in slots:
+		counts.append(GameState.tool_count(String(tool_id)))
+	var text := str(slots) + str(counts) + str(selected)
+	if text == _hotbar_text:
+		return
+	_hotbar_text = text
+	for child in _hotbar_row.get_children():
+		child.queue_free()
+	for i in range(slots.size()):
+		_hotbar_row.add_child(_hotbar_slot(i, Catalog.tool(String(slots[i])), i == selected))
+
+
+func _hotbar_slot(index: int, item: ToolData, selected: bool) -> Control:
+	var slot := Panel.new()
+	slot.name = "Slot_%d" % (index + 1)
+	slot.custom_minimum_size = Vector2(SLOT, SLOT)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(UiTheme.WOOD_DARK, 0.86)
+	box.border_color = UiTheme.BRASS_LIGHT if selected else UiTheme.BRASS_DARK
+	box.set_border_width_all(5 if selected else 3)
+	box.set_corner_radius_all(6)
+	box.shadow_color = Color(0, 0, 0, 0.4)
+	box.shadow_size = 4
+	slot.add_theme_stylebox_override("panel", box)
+	if selected:
+		slot.scale = Vector2.ONE * 1.08
+		slot.pivot_offset = Vector2(SLOT, SLOT) * 0.5
+	var number := _label(18, UiTheme.BRASS_LIGHT if selected else Color(UiIcons.CREAM, 0.7))
+	number.text = str(index + 1)
+	number.position = Vector2(7, 2)
+	slot.add_child(number)
+	if item != null:
+		var icon := _icon(item.icon, SLOT - 22.0)
+		icon.position = Vector2(11, 11)
+		slot.add_child(icon)
+		if item.stacks():
+			var count := _label(22)
+			count.text = str(GameState.tool_count(item.id))
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			count.position = Vector2(SLOT - 40.0, SLOT - 32.0)
+			count.size = Vector2(32, 28)
+			slot.add_child(count)
+	return slot
+
+
+## O nome do que entrou na mão aparece em cima da barra e some.
+func show_tool_name(text: String) -> void:
+	_tool_name.text = text
+	_tool_name.modulate.a = 1.0
+	if _tool_tween != null:
+		_tool_tween.kill()
+	_tool_tween = create_tween()
+	_tool_tween.tween_interval(1.3)
+	_tool_tween.tween_property(_tool_name, "modulate:a", 0.0, 0.4)
 
 
 ## A tela fica vermelha um instante quando o explorador leva um golpe.

@@ -53,10 +53,10 @@ const MENU_BOARD_SPOT := Vector3(1.0, 0.0, 9.6)
 ## O baú de melhorias, encostado na parede da frente; o garçom o abre daqui.
 const UPGRADE_CHEST_SPOT := Vector3(6.0, 0.0, 1.6)
 ## Onde o garçom fica para descer à masmorra: na frente da boca de caverna,
-## na parede de pedra do salão de fora, em frente à porta
+## no morro da borda oeste do vilarejo, em frente à porta
 ## (DungeonTavern.cave_center(ENTRANCE_Z) fica em x = -10, z = 3,5).
 const DUNGEON_CAVE_SPOT := Vector3(-8.6, 0.0, 3.5)
-## Até onde o garçom anda no salão de pedra, antes das paredes da caverna.
+## Até onde o garçom anda lá fora, antes da floresta e do morro da caverna.
 const HALL_EDGE := 0.8
 const DUNGEON_SCENE := "res://dungeon.tscn"
 ## O manequim de armadura, na parede da frente, e onde o garçom fica para usá-lo.
@@ -384,13 +384,13 @@ func _physics_process(delta: float) -> void:
 		_update_placement()
 
 
-## As paredes da taverna param o garçom, e pela porta ele sai para o salão de
-## pedra; isto o segura antes das paredes da caverna lá fora.
+## As paredes da taverna param o garçom, e pela porta ele sai para o
+## vilarejo; isto o segura antes da floresta (e do morro da caverna, a oeste).
 func _keep_player_in_room() -> void:
 	var spot := player.global_position
-	var margin := DungeonTavern.HALL_MARGIN - HALL_EDGE
-	spot.x = clampf(spot.x, -margin, room_width + margin)
-	spot.z = clampf(spot.z, -margin, ROOM_SIZE + margin)
+	var area := Village.bounds(room_width, ROOM_SIZE).grow(-HALL_EDGE)
+	spot.x = clampf(spot.x, area.position.x, area.end.x)
+	spot.z = clampf(spot.z, area.position.y, area.end.y)
 	player.global_position = spot
 
 
