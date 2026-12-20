@@ -367,6 +367,7 @@ func _process(_delta: float) -> void:
 	hud.set_torch(torch_left, torch_left / torch_time, GameState.debug_mode)
 	hud.set_difficulty(difficulty_text(), spare_torch)
 	hud.set_backpack(backpack, found_recipes, found_armor)
+	hud.set_compass(explorer.rotation.y, compass_marks())
 	_update_first_person_shield()
 	if finished:
 		return
@@ -546,6 +547,37 @@ func _on_rock_refused(_tile: Vector2i, reason: String) -> void:
 		hud.flash("Duro demais para isto: faça uma picareta de pedra (aba Craft, %s)." % GameSettings.key_text("inventario"))
 	else:
 		hud.flash("Rocha maciça: aqui é o fim da masmorra.")
+
+
+## As marcas da bússola: um "?" para cada sala que ainda não foi aberta (o
+## da sala do baú é dourado), um "!" na sala do baú já aberta enquanto o baú
+## está fechado, e a escada de volta. Os bolsões ficam de fora: são segredo.
+func compass_marks() -> Array:
+	var marks: Array = []
+	var from := explorer.global_position
+	for index in range(layout.rooms.size()):
+		if index == layout.entrance:
+			continue
+		var found := _found_places.has("room_%d" % index)
+		var kind := ""
+		if not found:
+			kind = "treasure" if index == layout.treasure else "room"
+		elif index == layout.treasure and not chest_opened:
+			kind = "chest"
+		if kind != "":
+			marks.append(_mark(from, layout.room_center(index), kind))
+	marks.append(_mark(from, dungeon_floor.stairs_spot, "stairs"))
+	return marks
+
+
+func _mark(from: Vector3, to: Vector3, kind: String) -> Dictionary:
+	var offset := to - from
+	return {"bearing": atan2(offset.x, offset.z), "kind": kind, "meters": Vector2(offset.x, offset.z).length()}
+
+
+## Marca a sala como achada (some o "?" dela da bússola).
+func mark_room_found(index: int) -> void:
+	_found_places["room_%d" % index] = true
 
 
 # --- Barra de 1 a 9 ---------------------------------------------------------------

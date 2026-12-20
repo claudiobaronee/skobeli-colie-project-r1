@@ -479,6 +479,24 @@ func _test_mining() -> void:
 	run.explorer.camera = null
 	await physics_frame
 	_check(run.layout.is_rock(target), "atrás da parede da sala há rocha")
+	# A bússola: um "?" por sala escondida (o do baú dourado) e a escada.
+	var marks := run.compass_marks()
+	var rooms_marked := 0
+	var treasure_marked := false
+	for mark in marks:
+		rooms_marked += 1 if mark["kind"] == "room" or mark["kind"] == "treasure" else 0
+		treasure_marked = treasure_marked or mark["kind"] == "treasure"
+	_check(rooms_marked == run.layout.rooms.size() - 1 and treasure_marked, "a bússola marca toda sala escondida e a do baú")
+	run.hud.set_compass(run.explorer.rotation.y, [])
+	var ahead := run.hud.compass_x(PI * 0.5)
+	var to_right := run.hud.compass_x(atan2(5.0, 1.0))
+	_check(absf(ahead - DungeonHud.COMPASS_SIZE.x * 0.5) < 1.0 and to_right > ahead, "na bússola, o que está à frente fica no meio e o da direita, à direita")
+	_check(is_nan(run.hud.compass_x(-PI * 0.5)), "o que está atrás fica fora da bússola")
+	run.mark_room_found(run.layout.treasure)
+	var chest_mark := false
+	for mark in run.compass_marks():
+		chest_mark = chest_mark or mark["kind"] == "chest"
+	_check(chest_mark and run.compass_marks().size() == marks.size(), "achada a sala do baú, o ? vira ! até abrir o baú")
 	_check(run.explorer.rock_in_reach() == target, "o bloco à frente fica ao alcance do golpe")
 	_check(run._nearby() == "rock", "perto da rocha, a dica é cavar")
 	var covered := rock_mass.covers.has(target)
