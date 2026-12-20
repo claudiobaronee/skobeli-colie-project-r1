@@ -51,11 +51,11 @@ Os esqueletos (vida, dano e velocidade ficam todos em `scripts/dungeon/enemy_sta
 | Esqueleto | Vida | Dano | Pelas costas | Velocidade | Jeito |
 | --- | --- | --- | --- | --- | --- |
 | Minion | 3 (6) | 1 (2) | igual | 2,7 m/s | corre atrás e golpeia de perto |
-| Rogue | 2 (4) | 1,5 (3) | 2 (4) | 3,5 m/s | fica escondido atrás de uma pedra |
+| Rogue | 2 (4) | 1,5 (3) | 2 (4) | 3,5 m/s | invisível, chega pelas costas |
 | Guerreiro | 5 (10) | 2 (4) | igual | 2,3 m/s | só longe da entrada; guarda o baú |
 | Mago | 2 (5 nas Catacumbas) | 1 (2 nas Catacumbas) | igual | 2,4 m/s | só nas Catacumbas; lança bolas de gelo de longe |
 
-- Todo **rogue** fica agachado atrás de uma pedra grande, no lado da sala longe da porta. Escondido, ele só nota o explorador a menos de 3 m ou quando leva um golpe, e aí corre (é o mais rápido). Se acerta o explorador pelas costas, tira o dano de backstab, que o escudo não segura (o escudo só bloqueia golpes de frente).
+- Todo **rogue** é **invisível** e espera atrás de uma pedra grande, no lado da sala longe da porta. Ele nota o explorador quando este chega a metade da sala (metade do lado maior dela, de 4 a 6 m) ou quando leva um golpe. Aí contorna o explorador, sem passar pela frente dele, até ficar às costas, e só aparece, numa nuvenzinha de poeira, quando começa o primeiro golpe: meio segundo antes do dano, o que dá tempo para o dash. Se não chegar às costas em 4 s, golpeia de onde estiver. Uma espadada também o faz aparecer. Depois de aparecer, fica visível. Pelas costas ele tira o dano de backstab, que o escudo não segura (o escudo só bloqueia golpes de frente).
 - As pedras grandes (do tamanho do personagem ou maiores), nas salas da masmorra e no salão de pedra, têm colisão: não dá para atravessá-las, e elas tapam a visão dos esqueletos.
 - O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. No golpe final, o esqueleto some numa nuvenzinha de poeira, como os clientes que perdem a paciência, e dela saltam ingredientes para o chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.

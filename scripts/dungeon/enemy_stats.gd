@@ -15,18 +15,25 @@ extends RefCounted
 ## - backstab: dano do golpe pelas costas do explorador (só quem tem).
 ## - speed: velocidade correndo, em m/s (o explorador anda a 4,2).
 ## - ranged: ataca de longe (o mago).
-## - hides: fica agachado atrás de uma pedra até o explorador chegar perto
-##   (HIDDEN_NOTICE) ou o acertar.
+## - hides: espera atrás de uma pedra até o explorador chegar a metade da
+##   sala (o raio de ameaça; HIDDEN_NOTICE fora de uma sala) ou o acertar.
+## - invisible: fica invisível até começar o primeiro golpe (meio segundo
+##   antes do dano) ou levar um golpe, e contorna o explorador para atacar
+##   pelas costas.
 
 const KINDS := {
 	"minion": {"health": 3, "damage": 1.0, "speed": 2.7},
-	"rogue": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true},
+	"rogue": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true},
 	"warrior": {"health": 5, "damage": 2.0, "speed": 2.3},
 	"mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true},
 }
 
-## O escondido só nota o explorador a menos desta distância (em metros).
+## O escondido fora de uma sala só nota o explorador a menos desta distância
+## (em metros); numa sala, o raio é metade do lado maior dela.
 const HIDDEN_NOTICE := 3.0
+## Invisível, desiste de chegar pelas costas depois deste tempo (segundos)
+## e golpeia de onde estiver.
+const STALK_TIME := 4.0
 
 
 static func of(kind: String) -> Dictionary:

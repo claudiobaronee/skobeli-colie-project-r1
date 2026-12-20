@@ -8,9 +8,11 @@ extends CharacterBody3D
 ## Só "vê" o explorador se nenhuma parede está no meio (raio contra a camada
 ## das paredes, onde também ficam as pedras grandes).
 ##
-## Vida, dano e velocidade de cada tipo ficam em EnemyStats. O rogue fica
-## agachado atrás de uma pedra (`hide_behind`) até o explorador chegar a menos
-## de EnemyStats.HIDDEN_NOTICE ou acertá-lo, e bate mais forte pelas costas.
+## Vida, dano e velocidade de cada tipo ficam em EnemyStats. O rogue espera
+## agachado atrás de uma pedra (`hide_behind`) até o explorador chegar a
+## metade da sala ou acertá-lo. Ele é invisível: contorna o explorador até as
+## costas dele e só aparece quando começa o primeiro golpe, meio segundo
+## antes do dano, que pelas costas é maior.
 
 signal died(enemy: SkeletonEnemy)
 ## O mago lança uma bola de gelo (DungeonRun cria a IceBolt).
@@ -79,6 +81,11 @@ var backstab_damage := 1
 var ranged := false
 ## Agachado atrás de uma pedra, esperando (o rogue).
 var hidden := false
+## Até onde o escondido nota o explorador (metade da sala dele).
+var notice_radius := EnemyStats.HIDDEN_NOTICE
+## Invisível até começar o primeiro golpe ou levar um (o rogue).
+var invisible := false
+var _stalk := 0.0
 ## A pedra que o esconde: não conta como parede quando ele procura o
 ## explorador perto.
 var cover: CollisionObject3D
@@ -111,6 +118,7 @@ func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
 	health = max_health
 	speed = float(stats["speed"])
 	ranged = bool(stats.get("ranged", false))
+	invisible = bool(stats.get("invisible", false))
 	set_difficulty(1.0)
 	target = p_target
 	return self
@@ -127,10 +135,12 @@ func set_difficulty(difficulty: float) -> void:
 	backstab_damage = EnemyStats.scaled_damage(base_backstab, difficulty)
 
 
-## Agacha atrás da pedra `rock`, olhando para `watch` (a porta da sala).
-func hide_behind(rock: CollisionObject3D, watch: Vector3) -> void:
+## Agacha atrás da pedra `rock`, olhando para `watch` (a porta da sala), e
+## nota o explorador a menos de `notice` metros.
+func hide_behind(rock: CollisionObject3D, watch: Vector3, notice := EnemyStats.HIDDEN_NOTICE) -> void:
 	hidden = true
 	cover = rock
+	notice_radius = notice
 	var to_watch := watch - position
 	rotation.y = atan2(to_watch.x, to_watch.z)
 
@@ -154,6 +164,7 @@ func _ready() -> void:
 	if rig != null:
 		rig.name = "Rig_Medium"
 	add_child(_model)
+	_model.visible = not invisible
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
 	if not skeletons.is_empty() and not ranged:
 		var hand := BoneAttachment3D.new()
@@ -240,10 +251,23 @@ func _chase(delta: float) -> Vector3:
 	to_target.y = 0.0
 	if ranged and sees and to_target.length() <= CAST_RANGE:
 		return _keep_casting(to_target, delta)
-	if sees and to_target.length() <= ATTACK_REACH:
+	var behind := _is_behind(to_target)
+	if invisible and sees:
+		_stalk += delta
+	var sneaking := invisible and sees and not behind and _stalk < EnemyStats.STALK_TIME
+	if sees and to_target.length() <= ATTACK_REACH and not sneaking:
 		_face(target.global_position, delta)
 		if _cooldown <= 0.0:
 			_start_attack()
+		return Vector3.ZERO
+	if sneaking:
+		var step := _sneak_point() - global_position
+		step.y = 0.0
+		if step.length() > 0.1:
+			var sneak_direction := (step.normalized() + _separation()).normalized()
+			_face(global_position + sneak_direction, delta)
+			return sneak_direction * speed
+		_face(target.global_position, delta)
 		return Vector3.ZERO
 	var to_goal := _last_seen - global_position
 	to_goal.y = 0.0
@@ -291,7 +315,7 @@ func _notices_from_hiding() -> bool:
 		return false
 	var from := global_position + Vector3(0.0, 1.0, 0.0)
 	var to := target.global_position + Vector3(0.0, 1.0, 0.0)
-	if from.distance_to(to) > EnemyStats.HIDDEN_NOTICE:
+	if from.distance_to(to) > notice_radius:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(from, to, DungeonTavern.WALL_LAYER)
 	if cover != null and is_instance_valid(cover):
@@ -325,7 +349,40 @@ func _cast_bolt() -> void:
 	cast.emit(self, global_position + forward * 0.5, to_target if to_target.length() > 0.01 else forward)
 
 
+## O explorador de costas para o esqueleto (`to_target` vai do esqueleto até
+## ele).
+func _is_behind(to_target: Vector3) -> bool:
+	return to_target.length() > 0.01 and target.facing().dot(to_target.normalized()) > BACKSTAB_COS
+
+
+## Invisível, para onde ir para chegar às costas do explorador: atrás dele,
+## ou primeiro do lado, para não passar pela frente.
+func _sneak_point() -> Vector3:
+	var facing := target.facing()
+	var from_target := global_position - target.global_position
+	from_target.y = 0.0
+	if facing.dot(from_target.normalized()) > -0.2:
+		var side := Vector3(-facing.z, 0.0, facing.x)
+		if side.dot(from_target) < 0.0:
+			side = -side
+		return target.global_position + side * 1.8 - facing * 0.6
+	return target.global_position - facing * (ATTACK_REACH * 0.8)
+
+
+## O invisível aparece (no começo do golpe, ou quando leva um).
+func reveal() -> void:
+	if not invisible:
+		return
+	invisible = false
+	if _model != null:
+		_model.visible = true
+	var parent := get_parent() as Node3D
+	if parent != null and is_inside_tree():
+		DustCloud.spawn(parent, global_position + Vector3(0.0, 0.3, 0.0))
+
+
 func _start_attack() -> void:
+	reveal()
 	state = State.ATTACK
 	_timer = ATTACK_TIME
 	_hit_pending = true
@@ -356,7 +413,7 @@ func strike_damage() -> int:
 		return damage
 	var to_target := target.global_position - global_position
 	to_target.y = 0.0
-	if to_target.length() > 0.01 and target.facing().dot(to_target.normalized()) > BACKSTAB_COS:
+	if _is_behind(to_target):
 		return backstab_damage
 	return damage
 
@@ -366,6 +423,7 @@ func take_hit(amount: int, direction: Vector3) -> void:
 	if state == State.DEAD:
 		return
 	health -= amount
+	reveal()
 	_knock = direction * KNOCKBACK
 	_flash = 0.15
 	_hit_pending = false

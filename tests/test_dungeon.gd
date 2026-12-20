@@ -285,6 +285,8 @@ func _test_rogue() -> void:
 				continue
 			rogues += 1
 			_check(enemy.hidden and enemy.cover != null, "semente %d: todo rogue começa escondido atrás de uma pedra" % seed_value)
+			_check(enemy.invisible and not enemy._model.visible, "semente %d: todo rogue começa invisível" % seed_value)
+			_check(enemy.notice_radius >= DungeonLayout.ROOM_MIN * DungeonLayout.TILE * 0.5, "semente %d: o raio de ameaça é metade da sala" % seed_value)
 			if enemy.cover != null:
 				_check(enemy.cover.global_position.distance_to(enemy.global_position) < DungeonFloor.HIDE_GAP + 0.3, "semente %d: a pedra fica junto do rogue" % seed_value)
 				_check(enemy.cover.collision_layer & DungeonTavern.WALL_LAYER != 0, "semente %d: a pedra tem colisão e tapa a visão" % seed_value)
@@ -315,9 +317,24 @@ func _test_rogue() -> void:
 	for i in range(3):
 		await physics_frame
 	_check(not rogue.hidden and rogue.state != SkeletonEnemy.State.IDLE, "a menos de 3 m, ele sai do esconderijo")
+	_check(rogue.invisible and rogue.state != SkeletonEnemy.State.ATTACK, "de frente para o explorador, ele continua invisível e não golpeia")
 	_check(rogue.strike_damage() == 3, "de frente, o rogue tira 3 na Cripta")
 	explorer.rotation.y += PI
 	_check(rogue.strike_damage() == 4, "pelas costas, o rogue tira 4 na Cripta")
+	# A câmera devolve o giro do explorador: põe o rogue atrás dele.
+	await physics_frame
+	rogue.global_position = explorer.global_position - explorer.facing() * 1.2
+	var revealed := false
+	for i in range(30):
+		await physics_frame
+		if rogue.state == SkeletonEnemy.State.ATTACK:
+			revealed = not rogue.invisible and rogue._model.visible
+			break
+	_check(revealed, "pelas costas ele golpeia e aparece no começo do golpe")
+	var struck := run.spawn_enemy("rogue", explorer.global_position + Vector3(8.0, 0.0, 0.0))
+	await physics_frame
+	struck.take_hit(1, Vector3.LEFT)
+	_check(not struck.invisible, "levando um golpe, o rogue aparece")
 	var minion := run.spawn_enemy("minion", explorer.global_position - explorer.facing() * 1.2)
 	_check(minion.strike_damage() == minion.damage, "o minion tira o mesmo pelas costas")
 	run.queue_free()
