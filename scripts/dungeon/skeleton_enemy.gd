@@ -13,6 +13,10 @@ extends CharacterBody3D
 ## metade da sala ou acertá-lo. Ele é invisível: contorna o explorador até as
 ## costas dele e só aparece quando começa o primeiro golpe, meio segundo
 ## antes do dano, que pelas costas é maior.
+##
+## Os outros mobs usam o mesmo corpo: o ranger e o bárbaro do Covil dos
+## saqueadores são aventureiros do KayKit (o mesmo rig dos esqueletos), e a
+## aranha do Ninho é um bicho com as animações dela (CREATURES).
 
 signal died(enemy: SkeletonEnemy)
 ## O mago lança uma bola de gelo (DungeonRun cria a IceBolt).
@@ -24,11 +28,26 @@ const MODEL_SCALE := 0.55
 ## O modelo de cada tipo (os números ficam em EnemyStats). O mago fica longe
 ## e lança bolas de gelo (só nas Catacumbas alagadas).
 const MODELS := {
-	"minion": "Skeleton_Minion.glb",
-	"rogue": "Skeleton_Rogue.glb",
-	"warrior": "Skeleton_Warrior.glb",
-	"mage": "Skeleton_Mage.glb",
+	"minion": DIR + "Skeleton_Minion.glb",
+	"rogue": DIR + "Skeleton_Rogue.glb",
+	"warrior": DIR + "Skeleton_Warrior.glb",
+	"mage": DIR + "Skeleton_Mage.glb",
+	"ranger": ADVENTURERS + "Ranger.glb",
+	"barbarian": ADVENTURERS + "Barbarian.glb",
+	"spider": SPIDER,
+	"spider_mother": SPIDER,
 }
+const ADVENTURERS := "res://assets/kaykit_customers/characters/"
+## A aranha (br-n518, CC0), com as animações dela: Idle, Walk e Attack.
+const SPIDER := "res://assets/opengameart_spider/spider.glb"
+## Os bichos sem o rig dos esqueletos: o tamanho do modelo, o raio do corpo
+## e os clipes que vêm no modelo para cada animação do jogo (o que falta,
+## como a morte, só não toca).
+const CREATURES := {
+	"spider": {"scale": 0.08, "radius": 0.45},
+	"spider_mother": {"scale": 0.144, "radius": 0.8},
+}
+const CREATURE_ANIMATIONS := {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Attack"}
 ## O golpe é pelas costas quando o explorador olha para longe do esqueleto
 ## (o produto da direção dele com a do esqueleto até ele passa disto).
 const BACKSTAB_COS := 0.3
@@ -148,23 +167,39 @@ func hide_behind(rock: CollisionObject3D, watch: Vector3, notice := EnemyStats.H
 func _ready() -> void:
 	name = "Skeleton_%s" % kind
 	add_to_group(GROUP)
+	var creature: Dictionary = CREATURES.get(kind, {})
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32
-	capsule.height = 1.5
+	capsule.radius = float(creature.get("radius", 0.32))
+	capsule.height = maxf(1.5, capsule.radius * 2.0)
 	var collider := CollisionShape3D.new()
 	collider.shape = capsule
-	collider.position.y = 0.75
+	collider.position.y = capsule.height * 0.5
 	add_child(collider)
-	var scene := load(DIR + String(MODELS[kind])) as PackedScene
+	var scene := load(String(MODELS[kind])) as PackedScene
 	_model = scene.instantiate() as Node3D if scene != null else Node3D.new()
+	add_child(_model)
+	_model.visible = not invisible
+	if not creature.is_empty():
+		_model.scale = Vector3.ONE * float(creature["scale"])
+		_animation = _creature_animations(_model)
+	else:
+		_dress_rig()
+	_play("hide" if hidden else "idle")
+	_flash_material = StandardMaterial3D.new()
+	_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_flash_material.albedo_color = Color(1.0, 0.95, 0.85, 0.0)
+
+
+## Esqueletos e aventureiros: o rig médio do KayKit, a espada na mão (menos
+## no mago) e as animações compartilhadas.
+func _dress_rig() -> void:
 	_model.scale = Vector3.ONE * MODEL_SCALE
 	# Os esqueletos chamam o rig de "Rig"; as animações procuram "Rig_Medium"
 	# (os ossos são os mesmos dos aventureiros).
 	var rig := _model.get_node_or_null("Rig")
 	if rig != null:
 		rig.name = "Rig_Medium"
-	add_child(_model)
-	_model.visible = not invisible
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
 	if not skeletons.is_empty() and not ranged:
 		var hand := BoneAttachment3D.new()
@@ -174,11 +209,24 @@ func _ready() -> void:
 		sword.scale = Vector3.ONE / MODEL_SCALE * 0.85
 		hand.add_child(sword)
 	_animation = RigAnimations.attach(_model, ANIMATIONS, LOOPING)
-	_play("hide" if hidden else "idle")
-	_flash_material = StandardMaterial3D.new()
-	_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_flash_material.albedo_color = Color(1.0, 0.95, 0.85, 0.0)
+
+
+## Um bicho (a aranha): usa o AnimationPlayer que vem no modelo, com os
+## clipes dele copiados com os nomes do jogo.
+func _creature_animations(model: Node3D) -> AnimationPlayer:
+	var players := model.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		return null
+	var player := players[0] as AnimationPlayer
+	var library := player.get_animation_library("")
+	for key: String in CREATURE_ANIMATIONS:
+		var source_name := String(CREATURE_ANIMATIONS[key])
+		if not player.has_animation(source_name):
+			continue
+		var animation := player.get_animation(source_name).duplicate() as Animation
+		animation.loop_mode = Animation.LOOP_LINEAR if LOOPING.has(key) else Animation.LOOP_NONE
+		library.add_animation(key, animation)
+	return player
 
 
 func is_alive() -> bool:

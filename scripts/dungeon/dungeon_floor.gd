@@ -30,6 +30,15 @@ var chest_lid: Node3D
 var flooded := false
 ## As poças que atrasam: {"center": Vector3, "size": Vector2, "yaw": float}.
 var water: Array[Dictionary] = []
+## Ninho das aranhas: teias pelo chão, que deixam o explorador mais lento
+## (in_web), teias penduradas nos cantos e a luz fria, meio violeta.
+var webbed := false
+## As teias do chão: {"center": Vector3, "radius": float}.
+var webs: Array[Dictionary] = []
+const WEB_SHADER := preload("res://scripts/world/spider_web.gdshader")
+const WEB_LIGHT := Color("b9a6e8")
+## Altura da teia do chão (acima do ladrilho e da poça).
+const WEB_HEIGHT := 0.04
 const WATER_LIGHT := Color("7fd6c8")
 ## Altura da água acima do chão (o ladrilho tem 2,5 cm).
 const WATER_HEIGHT := 0.03
@@ -46,10 +55,12 @@ var rock_mass: RockMass
 var caches: Array[Dictionary] = []
 
 
-func _init(p_layout: DungeonLayout, p_flooded := false) -> void:
+## `floor_kind`: o chão especial do nível ("water", "webs" ou "").
+func _init(p_layout: DungeonLayout, floor_kind := "") -> void:
 	name = "DungeonFloor"
 	layout = p_layout
-	flooded = p_flooded
+	flooded = floor_kind == "water"
+	webbed = floor_kind == "webs"
 
 
 func _ready() -> void:
@@ -68,11 +79,16 @@ func _ready() -> void:
 	_build_details()
 	if flooded:
 		_build_water()
+	if webbed:
+		_build_webs()
 	Weathering.apply(self)
 	var grade := ScreenGrade.new()
 	if flooded:
 		grade.shadow_tint = Vector3(0.72, 1.0, 1.08)
 		grade.light_tint = Vector3(0.8, 1.04, 1.02)
+	elif webbed:
+		grade.shadow_tint = Vector3(0.92, 0.86, 1.08)
+		grade.light_tint = Vector3(0.98, 0.96, 1.04)
 	add_child(grade)
 
 
@@ -82,7 +98,7 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("0e0d1a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("3f9a94") if flooded else Color("4a5888")
+	environment.ambient_light_color = Color("3f9a94") if flooded else (Color("5a4a7a") if webbed else Color("4a5888"))
 	# Escuro entre as tochas, para a tocha do explorador pesar (nas
 	# Catacumbas, um pouco mais de luz ambiente, que é azul-esverdeada).
 	environment.ambient_light_energy = 0.45 if flooded else 0.2
@@ -90,7 +106,7 @@ func _build_environment() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	# O fundo some numa névoa azul-escura, não num preto chapado.
-	environment.fog_light_color = Color("0f2224") if flooded else Color("121022")
+	environment.fog_light_color = Color("0f2224") if flooded else (Color("1a1222") if webbed else Color("121022"))
 	environment.fog_depth_begin = 9.0
 	environment.fog_depth_end = 28.0
 	environment.glow_enabled = true
@@ -105,7 +121,7 @@ func _build_environment() -> void:
 	add_child(world)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-60.0, -35.0, 0.0)
-	moon.light_color = Color("6fc8c0") if flooded else Color("7f90c8")
+	moon.light_color = Color("6fc8c0") if flooded else (Color("9a86c8") if webbed else Color("7f90c8"))
 	moon.light_energy = 0.22
 	moon.shadow_enabled = true
 	add_child(moon)
@@ -229,7 +245,7 @@ func _dress_room(index: int) -> void:
 	var rect: Rect2i = room["rect"]
 	var center := layout.room_center(index)
 	var size := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE
-	var room_light := WATER_LIGHT if flooded else TORCH_COLOR
+	var room_light := WATER_LIGHT if flooded else (TORCH_COLOR.lerp(WEB_LIGHT, 0.5) if webbed else TORCH_COLOR)
 	_light(center + Vector3(0.0, 2.8, 0.0), room_light, 1.6 if room["kind"] == "entrance" else 1.3, size * 0.9)
 	# Tochas nas paredes de cima e de baixo, onde não há corredor.
 	for row in [rect.position.y, rect.end.y - 1]:
@@ -425,6 +441,69 @@ func _add_pool(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, variant
 		material.emission_enabled = true
 		material.emission = Color(0.06, 0.22, 0.24)
 	water.append({"center": spot, "size": size, "yaw": yaw})
+
+
+## As teias do Ninho: duas ou três no chão de cada sala (menos na de
+## entrada), cada uma entra em `webs`; e uma pendurada em cada canto da sala.
+func _build_webs() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout.seed_value * 17 + 9
+	var parent := Node3D.new()
+	parent.name = "Webs"
+	add_child(parent)
+	for index in range(layout.rooms.size()):
+		var room := layout.rooms[index]
+		var rect: Rect2i = room["rect"]
+		var low := Vector2(rect.position) * DungeonLayout.TILE
+		var high := Vector2(rect.end) * DungeonLayout.TILE
+		# Nos quatro cantos, uma teia atravessada no alto, de parede a parede.
+		for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+			var at := Vector2(lerpf(low.x, high.x, corner.x), lerpf(low.y, high.y, corner.y))
+			var inward := Vector2(1.0 - corner.x * 2.0, 1.0 - corner.y * 2.0)
+			var reach := rng.randf_range(1.0, 1.5)
+			# De frente para o meio da sala, a corda do canto: a teia vai de
+			# uma parede à outra, com o centro no alto.
+			var size := reach * 1.45
+			var quad := _web_quad(parent, size, rng, Vector2(0.5, 0.0))
+			quad.position = Vector3(at.x + inward.x * reach * 0.5, WALL_HEIGHT - size * 0.5 - 0.1, at.y + inward.y * reach * 0.5)
+			quad.rotation.y = atan2(inward.x, inward.y)
+		if room["kind"] == "entrance":
+			continue
+		var inner := Rect2(low + Vector2.ONE, high - low - Vector2.ONE * 2.0)
+		for i in range(rng.randi_range(2, 3)):
+			var center := Vector3(rng.randf_range(inner.position.x, inner.end.x), 0.0, rng.randf_range(inner.position.y, inner.end.y))
+			var radius := rng.randf_range(0.9, 1.4)
+			var web := _web_quad(parent, radius * 2.0, rng, Vector2(0.5, 0.5))
+			web.position = center + Vector3(0.0, WEB_HEIGHT, 0.0)
+			web.rotation = Vector3(-PI * 0.5, rng.randf() * TAU, 0.0)
+			webs.append({"center": center, "radius": radius})
+
+
+func _web_quad(parent: Node3D, size: float, rng: RandomNumberGenerator, web_center: Vector2) -> MeshInstance3D:
+	var material := ShaderMaterial.new()
+	material.shader = WEB_SHADER
+	material.set_shader_parameter("center", web_center)
+	material.set_shader_parameter("twist", rng.randf() * TAU)
+	material.set_shader_parameter("spokes", float(rng.randi_range(10, 14)))
+	material.set_shader_parameter("rings", float(rng.randi_range(6, 9)))
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2.ONE * size
+	var quad := MeshInstance3D.new()
+	quad.mesh = mesh
+	quad.material_override = material
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(quad)
+	return quad
+
+
+## Se o ponto está numa teia do chão do Ninho (conta um pouco menos que o
+## desenho, que some na borda).
+func in_web(point: Vector3) -> bool:
+	for web in webs:
+		var offset: Vector3 = point - web["center"]
+		if Vector2(offset.x, offset.z).length() <= float(web["radius"]) * 0.8:
+			return true
+	return false
 
 
 ## Se o ponto está numa poça das Catacumbas. A mancha da poça não enche o

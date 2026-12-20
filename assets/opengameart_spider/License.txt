@@ -1,0 +1,8 @@
+Spider (low poly, animated: Idle, Walk, Attack)
+Author: br-n518
+Source: https://opengameart.org/content/spider-2
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Converted for this project from spider_1.blend (Blender 2.79) to spider.glb,
+with the spider texture (spider_7.png) packed in and the cameras and lamps removed.

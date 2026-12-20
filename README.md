@@ -62,6 +62,8 @@ A masmorra tem níveis (`scripts/dungeon/dungeon_levels.gd`). Com mais de um lib
 
 1. **Cripta rasa** (dificuldade 2): minion, rogue e guerreiro; cogumelo das cavernas e o pergaminho do ensopado.
 2. **Catacumbas alagadas** (2,5; liberada pelo pergaminho do ensopado): luz azul-esverdeada, tochas de chama fria e poças grandes que deixam o explorador 20% mais lento. Só há **magos esqueletos** (2 de vida antes da dificuldade), que fica longe, recua se o explorador chega perto e a cada 2,5 s lança uma bola de gelo lenta (1 de dano antes da dificuldade; o dash desvia e o escudo segura). Eles deixam cair peixe cego e musgo luminoso, e o baú do fundo, guardado por dois magos, tem o pergaminho do **Peixe cego na brasa**.
+3. **Covil dos saqueadores** (3, 50% acima da Cripta; liberado pelo pergaminho do peixe na brasa): minion, **ranger** (com os números e o jeito do rogue: invisível, escondido atrás de uma pedra, golpe maior pelas costas) e **bárbaro** (com os do guerreiro, só longe da entrada). São os aventureiros Ranger e Bárbaro do KayKit. Eles deixam cair **carne de caça**, e o baú do fundo, guardado por dois rangers e um bárbaro, tem o pergaminho do **Assado de caça**.
+4. **Ninho das aranhas** (3,5; liberado pelo pergaminho do assado): luz fria, meio violeta, teias penduradas nos cantos e teias no chão que deixam o explorador 35% mais lento. Só há **aranhas**, rápidas, e o baú do fundo é guardado pela **aranha-mãe** (o mesmo bicho, 1,8 vez maior) e mais duas aranhas. Elas deixam cair **ovo de aranha**, e o baú tem o pergaminho da **Omelete do ninho**, que fica guardado para liberar um nível 5.
 
 Os esqueletos (vida, dano e velocidade ficam todos em `scripts/dungeon/enemy_stats.gd`; mude lá, e o jogo e os testes acompanham). A tabela mostra os valores do código, antes da dificuldade, e entre parênteses o que se sente na Cripta rasa (dificuldade 2):
 
@@ -71,6 +73,10 @@ Os esqueletos (vida, dano e velocidade ficam todos em `scripts/dungeon/enemy_sta
 | Rogue | 2 (4) | 1,5 (3) | 2 (4) | 3,5 m/s | invisível, chega pelas costas |
 | Guerreiro | 5 (10) | 2 (4) | igual | 2,3 m/s | só longe da entrada; guarda o baú |
 | Mago | 2 (5 nas Catacumbas) | 1 (2 nas Catacumbas) | igual | 2,4 m/s | só nas Catacumbas; lança bolas de gelo de longe |
+| Ranger | 2 (6 no Covil) | 1,5 (4 no Covil) | 2 (6 no Covil) | 3,5 m/s | só no Covil; o rogue de lá |
+| Bárbaro | 5 (15 no Covil) | 2 (6 no Covil) | igual | 2,3 m/s | só no Covil, longe da entrada; guarda o baú |
+| Aranha | 3 (11 no Ninho) | 1,5 (5 no Ninho) | igual | 4,0 m/s | só no Ninho; corre quase como o explorador |
+| Aranha-mãe | 9 (32 no Ninho) | 3 (10 no Ninho) | igual | 2,8 m/s | só no Ninho; guarda o baú |
 
 - Todo **rogue** é **invisível** e espera atrás de uma pedra grande, no lado da sala longe da porta. Ele nota o explorador quando este chega a metade da sala (metade do lado maior dela, de 4 a 6 m) ou quando leva um golpe. Aí contorna o explorador, sem passar pela frente dele, até ficar às costas, e só aparece, numa nuvenzinha de poeira, quando começa o primeiro golpe: meio segundo antes do dano, o que dá tempo para o dash. Se não chegar às costas em 4 s, golpeia de onde estiver. Uma espadada também o faz aparecer. Depois de aparecer, fica visível. Pelas costas ele tira o dano de backstab, que o escudo não segura (o escudo só bloqueia golpes de frente).
 - As pedras grandes (do tamanho do personagem ou maiores), nas salas da masmorra e no morro da caverna, têm colisão: não dá para atravessá-las, e elas tapam a visão dos esqueletos.
@@ -117,6 +123,8 @@ A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto 
 | Jantar especial | 11 s | $24 | 2 carnes, legumes, especiarias |
 | Ensopado de cogumelo das cavernas (receita da masmorra, ainda trancada) | 8 s | $30 | 2 cogumelos das cavernas, legumes |
 | Peixe cego na brasa (receita das Catacumbas alagadas, trancada) | 9 s | $40 | 2 peixes cegos, musgo luminoso |
+| Assado de caça (receita do Covil dos saqueadores, trancada) | 10 s | $50 | 2 carnes de caça, especiarias |
+| Omelete do ninho (receita do Ninho das aranhas, trancada) | 10 s | $60 | 2 ovos de aranha, legumes |
 
 No fornecedor: pão $1, carne $3, legumes $2 e especiarias $4 a unidade.
 

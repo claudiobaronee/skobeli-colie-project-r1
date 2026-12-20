@@ -8,6 +8,8 @@ extends RefCounted
 ## a vida, arredondada para cima, e o dano, arredondado para baixo e nunca
 ## menos de 1. Na Cripta rasa a dificuldade é 2: o minion fica com 6 de vida
 ## e 2 de dano, e o rogue com 4 de vida, 3 de dano de frente e 4 pelas costas.
+## No Covil dos saqueadores (3) o ranger, com os números do rogue, fica com 6
+## de vida, 4 de frente e 6 pelas costas.
 ##
 ## - health: vida.
 ## - damage: dano do golpe (do mago, da bola de gelo). Aceita meio ponto, que
@@ -26,6 +28,12 @@ const KINDS := {
 	"rogue": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true},
 	"warrior": {"health": 5, "damage": 2.0, "speed": 2.3},
 	"mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true},
+	# Covil dos saqueadores: o ranger é o rogue de lá, e o bárbaro, o guerreiro.
+	"ranger": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true},
+	"barbarian": {"health": 5, "damage": 2.0, "speed": 2.3},
+	# Ninho das aranhas: a aranha é rápida, e a aranha-mãe guarda o baú.
+	"spider": {"health": 3, "damage": 1.5, "speed": 4.0},
+	"spider_mother": {"health": 9, "damage": 3.0, "speed": 2.8},
 }
 
 ## O escondido fora de uma sala só nota o explorador a menos desta distância
