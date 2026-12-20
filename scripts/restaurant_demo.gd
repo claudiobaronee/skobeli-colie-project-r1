@@ -78,6 +78,8 @@ const WATER_SHADER := preload("res://scripts/world/water.gdshader")
 const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 ## Altura, acima da mesa, da ponta do balão que mostra o que ela precisa.
 const TABLE_BUBBLE_HEIGHT := 2.0
+## Segundos entre um grupo e o próximo, com a avaliação neutra.
+const SPAWN_INTERVAL := 12.0
 ## Os pratos prontos ficam enfileirados no balcão de retirada, centralizados nele.
 const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, COUNTER_TOP + 0.05, 14.15)
 const COUNTER_FOOD_SPACING := 0.85
@@ -174,6 +176,9 @@ var _placement_material: StandardMaterial3D
 var closing := false
 var closing_time := 0.0
 var sent_home_groups := 0
+## A nota (1 a 5) de cada grupo que saiu neste turno; a média vira as
+## estrelas do dia (Reputation).
+var shift_scores: Array[int] = []
 var walk_speed := 4.0
 var follow_camera: FollowCamera
 var settings := GameSettings.new()
@@ -233,9 +238,9 @@ func _process(delta: float) -> void:
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
 			_spawn_waiting_group()
-			spawn_timer = 12.0
+			spawn_timer = SPAWN_INTERVAL * Reputation.arrival_multiplier(GameState.rating())
 
-	lost_groups += guest_queue.update(delta)
+	_count_lost(guest_queue.update(delta))
 	for table in tables:
 		table.patience_rate = 1.0 + MESS_PATIENCE_RATE * float(_messes_near(table))
 		table.update(delta)
@@ -243,8 +248,15 @@ func _process(delta: float) -> void:
 		_start_closing()
 	if closing and _service_done():
 		shift_finished = true
-		GameState.finish_day(cash, Hud.star_count(served_groups, lost_groups))
+		GameState.finish_day(cash, Reputation.day_stars(shift_scores))
 	_update_hud()
+
+
+## Grupos que desistiram: cada um conta como perdido e deixa a nota mais baixa.
+func _count_lost(count: int) -> void:
+	lost_groups += count
+	for _index in range(count):
+		shift_scores.append(Reputation.GAVE_UP_SCORE)
 
 
 ## Time is up: nobody new comes in and the queue goes home. The groups still
@@ -253,6 +265,8 @@ func _start_closing() -> void:
 	closing = true
 	closing_time = 0.0
 	sent_home_groups = guest_queue.size()
+	for _index in range(sent_home_groups):
+		shift_scores.append(Reputation.SENT_HOME_SCORE)
 	guest_queue.clear()
 
 
@@ -917,6 +931,7 @@ func _update_hud() -> void:
 			"beers": beers_served,
 			"messes": messes_cleaned,
 			"closing_time": closing_time,
+			"scores": shift_scores,
 		})
 		return
 	hud.update_stats(shift_time_left, shift_time_left / SHIFT_DURATION, closing, closing_time, cash, tips, served_groups, lost_groups)
@@ -1369,7 +1384,7 @@ func _interact_with_table(table: Table) -> void:
 
 
 func _on_table_group_gave_up(table: Table) -> void:
-	lost_groups += 1
+	_count_lost(1)
 	# Quem desiste esperando a comida deixa o pedido para trás.
 	var hand := _hand_holding(table.order)
 	if hand >= 0:
@@ -1559,8 +1574,15 @@ func _spawn_mess(spot: Vector3, kind: FloorMess.Kind) -> void:
 	messes.append(FloorMess.spawn(self, spot, kind))
 
 
-## Quem sai às vezes deixa migalhas no chão, ao lado da mesa.
-func _on_table_group_left(table: Table) -> void:
+## Quem sai dá a nota do atendimento (um rostinho sobe da mesa) e às vezes
+## deixa migalhas no chão, ao lado da mesa.
+func _on_table_group_left(table: Table, group: GuestGroup) -> void:
+	var score := Reputation.group_score(group.average_patience(), table.beer_served, _messes_near(table))
+	shift_scores.append(score)
+	var camera := get_viewport().get_camera_3d()
+	var spot := table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)
+	if hud != null and camera != null and not camera.is_position_behind(spot):
+		hud.pop_icon(camera.unproject_position(spot), Hud.face_for_score(score))
 	if randf() >= CRUMBS_CHANCE:
 		return
 	var angle := randf() * TAU
@@ -1596,8 +1618,10 @@ func _messes_near(table: Table) -> int:
 
 
 ## Sujeira perto da mesa corta a gorjeta.
+## Quanto da gorjeta fica: a sujeira por perto corta, a avaliação da taverna
+## aumenta ou diminui.
 func _tip_factor(table: Table) -> float:
-	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0)
+	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0) * Reputation.tip_multiplier(GameState.rating())
 
 
 func _on_spill() -> bool:
@@ -1731,9 +1755,10 @@ func _hand_place(hand: int, item_scale: float) -> Dictionary:
 
 func _spawn_waiting_group() -> void:
 	if guest_queue.is_full():
-		lost_groups += 1
+		_count_lost(1)
 		return
-	var profile := GuestGroup.PROFILE_HURRIED if randf() < 0.5 else GuestGroup.PROFILE_RELAXED
+	var relaxed := randf() < Reputation.relaxed_chance(GameState.rating())
+	var profile := GuestGroup.PROFILE_RELAXED if relaxed else GuestGroup.PROFILE_HURRIED
 	var party_size := _random_party_size()
 	var group := GuestGroup.new(next_group_id, profile, party_size, customer_character_paths, customer_animations)
 	group.enter_queue(self)
@@ -1815,6 +1840,7 @@ func _restart_shift() -> void:
 	closing = false
 	closing_time = 0.0
 	sent_home_groups = 0
+	shift_scores.clear()
 	waiter_action_lock = 0.0
 	task_time_left = 0.0
 	dash_time_left = 0.0

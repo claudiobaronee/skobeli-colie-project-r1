@@ -45,6 +45,9 @@ var patience: float
 ## Paciência no começo da espera atual; serve de régua para a gorjeta.
 var max_patience: float
 var state: State = State.ARRIVING
+## A paciência (0 a 1) que sobrou ao fim de cada etapa já vencida: a fila, o
+## pedido e a comida. A média vira a nota do grupo (Reputation.group_score).
+var stage_patience: Array[float] = []
 var visual: Node3D
 
 var _character_paths: Array[String]
@@ -87,6 +90,7 @@ func consume_patience(delta: float) -> bool:
 func sit_at(parent: Node3D, table_position: Vector3) -> void:
 	_change_state(State.AT_TABLE)
 	_remove_visual()
+	finish_stage()
 	_reset_patience(0.0)
 	_create_visual(parent, table_position, true)
 
@@ -94,7 +98,23 @@ func sit_at(parent: Node3D, table_position: Vector3) -> void:
 ## Depois de pedir, o grupo espera a comida com a paciência cheia, mais
 ## um tempo extra para pratos demorados.
 func wait_for_food(prep_time: float) -> void:
+	finish_stage()
 	_reset_patience(prep_time)
+
+
+## Guarda quanto de paciência sobrou na etapa que acabou.
+func finish_stage() -> void:
+	stage_patience.append(patience_fraction())
+
+
+## A média da paciência que sobrou nas etapas vencidas (1 se nenhuma).
+func average_patience() -> float:
+	if stage_patience.is_empty():
+		return 1.0
+	var total := 0.0
+	for value in stage_patience:
+		total += value
+	return total / float(stage_patience.size())
 
 
 ## Ponto do mundo onde fica a ponta do balão sobre o grupo; null sem personagens.

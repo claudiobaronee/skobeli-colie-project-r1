@@ -104,7 +104,7 @@ func _panel_theme() -> Theme:
 
 
 func _refresh_all() -> void:
-	_status.text = "Dia %d     Cofre: %s     Reputação: %d estrelas" % [GameState.day, GameState.coins_text(), GameState.reputation]
+	_status.text = "Dia %d     Cofre: %s     Reputação: %d estrelas     Avaliação: %.1f" % [GameState.day, GameState.coins_text(), GameState.reputation, GameState.rating()]
 	_refresh()
 
 

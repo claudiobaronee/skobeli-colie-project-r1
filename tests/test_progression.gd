@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_menu_choice()
 	_test_game_state()
 	_test_upgrades()
+	_test_reputation()
 	await _test_order_uses_pantry()
 	await _test_tables_in_room()
 	print("progressão: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
@@ -25,6 +26,30 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FALHOU: " + message)
+
+
+func _test_reputation() -> void:
+	_check(Reputation.group_score(1.0, false, 0) == 5, "atendimento sem espera dá nota 5")
+	_check(Reputation.group_score(0.0, false, 0) == 1, "atendimento no limite dá nota 1")
+	_check(Reputation.group_score(0.5, true, 0) == 4, "a cerveja servida soma um ponto")
+	_check(Reputation.group_score(0.5, false, 2) == 2, "sujeira perto da mesa tira um ponto")
+	_check(Reputation.group_score(1.0, true, 0) == 5, "a nota não passa de 5")
+	var scores: Array[int] = [5, 4, Reputation.GAVE_UP_SCORE]
+	_check(Reputation.day_stars(scores) == 3, "as estrelas do dia são a média das notas")
+	_check(Reputation.day_stars([] as Array[int]) == 0, "sem grupos, nenhuma estrela")
+	_check(is_equal_approx(Reputation.rating([] as Array[int]), Reputation.NEUTRAL_RATING), "taverna nova tem avaliação neutra")
+	var history: Array[int] = [0, 1, 5]
+	_check(is_equal_approx(Reputation.rating(history), (5.0 * 3.0 + 1.0 * 2.0) / 6.0), "o dia mais recente pesa mais")
+	_check(is_equal_approx(Reputation.relaxed_chance(Reputation.NEUTRAL_RATING), 0.5), "avaliação neutra: metade tranquilos")
+	_check(Reputation.relaxed_chance(5.0) > 0.5 and Reputation.relaxed_chance(0.0) >= Reputation.RELAXED_MIN, "avaliação alta atrai tranquilos")
+	_check(Reputation.arrival_multiplier(5.0) < 1.0 and Reputation.arrival_multiplier(0.0) <= Reputation.ARRIVAL_MAX, "avaliação alta traz mais grupos, baixa ainda traz alguns")
+	_check(Reputation.tip_multiplier(5.0) > 1.0 and Reputation.tip_multiplier(0.0) < 1.0, "a avaliação mexe na gorjeta")
+	# O grupo guarda a paciência que sobrou em cada etapa.
+	var group := GuestGroup.new(1, GuestGroup.PROFILE_RELAXED, 2, [] as Array[String], {})
+	group.patience = group.max_patience * 0.5
+	group.finish_stage()
+	group.finish_stage()
+	_check(is_equal_approx(group.average_patience(), 0.5), "média da paciência das etapas")
 
 
 func _test_recipe_portions() -> void:
@@ -59,6 +84,7 @@ func _test_game_state() -> void:
 	_check(GameState.toggle_on_board("hamburguer") and GameState.is_on_board("hamburguer"), "põe o prato de volta")
 	GameState.finish_day(55, 2)
 	_check(GameState.day == 2 and GameState.reputation == 2, "o dia avança e as estrelas viram reputação")
+	_check(GameState.star_history == [2] and is_equal_approx(GameState.rating(), 2.0), "as estrelas do dia entram na avaliação")
 	var saved := JSON.stringify(GameState.to_dict())
 	# Muda só na memória, sem salvar, e carrega o que está no arquivo.
 	GameState.coins = 0
@@ -107,6 +133,9 @@ func _test_upgrades() -> void:
 	_check(GameState.buy_table(big, Vector2(1.0, 1.0)) and GameState.coins == 0, "no modo debug compra sem gastar")
 	GameState.toggle_debug()
 	_check(not GameState.buy_table(big, Vector2(1.0, 1.0)), "sem o modo debug volta a pedir moedas")
+	# Um save da versão 2: as estrelas eram de 0 a 3 e passam a valer de 0 a 5.
+	GameState.from_dict({"version": 2, "reputation": 6})
+	_check(GameState.reputation == 10 and GameState.star_history.is_empty(), "reputação antiga vai para a escala de 5 estrelas")
 	# Um save da versão 1, com as mesas de lugar fixo.
 	GameState.from_dict({"version": 1, "upgrades": ["mesa_parede_direita", "fogao_a_lenha"]})
 	_check(GameState.table_layout.size() == GameState.START_TABLES.size() + 1 and GameState.owns("fogao_a_lenha"), "save antigo vira o formato novo")
@@ -225,5 +254,16 @@ func _test_order_uses_pantry() -> void:
 		for amount in table.order.dish.ingredients.values():
 			expected += int(amount) * group.size
 		_check(used == expected, "o pedido gasta da despensa uma porção por pessoa")
+		_check(group.stage_patience.size() == 2, "sentar e pedir fecham duas etapas de paciência")
+		# Servido sem espera, o grupo come, sai e dá a nota do atendimento.
+		var meal := Node3D.new()
+		scene.add_child(meal)
+		table.order.update(table.order.prep_total + 0.1)
+		table.pick_up_order()
+		table.serve(meal)
+		table.update(Table.EATING_TIME + 0.1)
+		table.update(Table.LEAVING_TIME + 0.1)
+		_check(table.state == Table.State.DIRTY and scene.shift_scores.size() == 1, "quem sai deixa uma nota")
+		_check(scene.shift_scores[0] >= Reputation.HAPPY_SCORE if scene.shift_scores.size() > 0 else false, "atendimento rápido deixa o grupo feliz")
 	scene.queue_free()
 	await process_frame

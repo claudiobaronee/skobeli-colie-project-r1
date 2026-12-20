@@ -13,8 +13,9 @@ extends RefCounted
 
 signal group_gave_up(table: Table)
 signal order_ready(table: Table)
-## O grupo se levantou e saiu, deixando a mesa suja.
-signal group_left(table: Table)
+## O grupo se levantou e saiu, deixando a mesa suja. `group` é quem saiu
+## (a mesa já não o guarda), para a nota do atendimento.
+signal group_left(table: Table, group: GuestGroup)
 
 enum State { FREE, WAITING_TO_ORDER, WAITING_FOR_FOOD, EATING, LEAVING, DIRTY }
 
@@ -120,7 +121,8 @@ func serve_beer(mug: Node3D) -> void:
 ## Entrega a comida e devolve a gorjeta, calculada com a paciência que
 ## sobrou ao grupo; tip_factor corta a gorjeta (salão sujo).
 func serve(meal: Node3D, tip_factor := 1.0) -> int:
-	var tip := roundi(group.calculate_tip(order.total_price()) * clampf(tip_factor, 0.0, 1.0))
+	var tip := roundi(group.calculate_tip(order.total_price()) * maxf(tip_factor, 0.0))
+	group.finish_stage()
 	order.deliver()
 	meal_visual = meal
 	_time_left = EATING_TIME
@@ -157,9 +159,10 @@ func update(delta: float) -> void:
 		State.LEAVING:
 			_time_left -= delta
 			if _time_left <= 0.0:
+				var leaving := group
 				_dismiss_group()
 				_change_state(State.DIRTY)
-				group_left.emit(self)
+				group_left.emit(self, leaving)
 
 
 ## Volta a mesa para FREE de qualquer estado, ao recomeçar o turno.
