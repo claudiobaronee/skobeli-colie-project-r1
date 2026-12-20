@@ -40,10 +40,18 @@ func _test_reputation() -> void:
 	_check(is_equal_approx(Reputation.rating([] as Array[int]), Reputation.NEUTRAL_RATING), "taverna nova tem avaliação neutra")
 	var history: Array[int] = [0, 1, 5]
 	_check(is_equal_approx(Reputation.rating(history), (5.0 * 3.0 + 1.0 * 2.0) / 6.0), "o dia mais recente pesa mais")
-	_check(is_equal_approx(Reputation.relaxed_chance(Reputation.NEUTRAL_RATING), 0.5), "avaliação neutra: metade tranquilos")
-	_check(Reputation.relaxed_chance(5.0) > 0.5 and Reputation.relaxed_chance(0.0) >= Reputation.RELAXED_MIN, "avaliação alta atrai tranquilos")
-	_check(Reputation.arrival_multiplier(5.0) < 1.0 and Reputation.arrival_multiplier(0.0) <= Reputation.ARRIVAL_MAX, "avaliação alta traz mais grupos, baixa ainda traz alguns")
-	_check(Reputation.tip_multiplier(5.0) > 1.0 and Reputation.tip_multiplier(0.0) < 1.0, "a avaliação mexe na gorjeta")
+	_check(is_equal_approx(Reputation.tip_multiplier(5.0), 1.2) and is_equal_approx(Reputation.tip_multiplier(1.0), 0.8), "cada estrela de avaliação mexe 10% na gorjeta")
+	_check(is_equal_approx(Reputation.tip_multiplier(Reputation.NEUTRAL_RATING), 1.0), "avaliação neutra não mexe na gorjeta")
+	# Perfil fixo por modelo: o grupo todo vem dos modelos do seu perfil.
+	for profile in [GuestGroup.PROFILE_HURRIED, GuestGroup.PROFILE_RELAXED]:
+		var models := GuestGroup.models_for(profile)
+		var guests := GuestGroup.new(2, profile, 4, models, {})
+		var same_profile := guests.member_paths.size() == 4
+		for path in guests.member_paths:
+			same_profile = same_profile and models.has(path)
+		_check(same_profile, "o grupo %s vem só dos modelos do perfil" % profile)
+	_check(GuestGroup.models_for(GuestGroup.PROFILE_HURRIED).has(GuestGroup.CHARACTER_DIR + "Barbarian.glb"), "o bárbaro é barulhento")
+	_check(GuestGroup.models_for(GuestGroup.PROFILE_RELAXED).has(GuestGroup.CHARACTER_DIR + "Mage.glb"), "o mago é silencioso")
 	# O grupo guarda a paciência que sobrou em cada etapa.
 	var group := GuestGroup.new(1, GuestGroup.PROFILE_RELAXED, 2, [] as Array[String], {})
 	group.patience = group.max_patience * 0.5
@@ -235,12 +243,35 @@ func _test_order_uses_pantry() -> void:
 	_check(not scene.planning and scene.menu.dishes.size() == 3, "abrir o salão monta o cardápio do quadro")
 	scene._spawn_waiting_group()
 	var group: GuestGroup = scene.guest_queue.groups()[0]
-	scene._seat_group(group)
+	# E na fila: o grupo sai da fila e segue o garçom; E na porta o devolve.
+	scene._lead_group(group)
+	_check(scene.escorted == group and scene.guest_queue.is_empty(), "o grupo sai da fila e segue o garçom")
+	scene._return_escorted()
+	_check(scene.escorted == null and scene.guest_queue.position_of(group) == 1, "o grupo volta para o começo da fila")
+	scene._lead_group(group)
+	scene._update_escorted(0.1)
+	# O jogador escolhe a mesa: aqui, a última de quatro lugares (o jogo
+	# escolheria a menor que serve).
 	var table: Table = null
 	for candidate in scene.tables:
-		if candidate.group == group:
+		if candidate.capacity == 4:
 			table = candidate
-	_check(table != null, "o grupo senta")
+	scene._seat_escorted(table)
+	_check(table != null and table.group == group and scene.escorted == null, "o grupo senta na mesa escolhida")
+	# Barulho: um grupo barulhento na mesa ao lado apressa só o silencioso.
+	var neighbor: Table = null
+	for candidate in scene.tables:
+		if candidate != table and candidate.is_free() and candidate.position.distance_to(table.position) < scene.NOISE_RANGE:
+			neighbor = candidate
+	var noisy := GuestGroup.new(90, GuestGroup.PROFILE_HURRIED, 1, [] as Array[String], {})
+	if neighbor != null:
+		neighbor.seat(noisy)
+	var expected_noise := 0 if group.is_noisy() else 1
+	_check(neighbor != null and scene._noisy_neighbors(table) == expected_noise, "barulho do vizinho incomoda só o silencioso")
+	_check(neighbor != null and scene._noisy_neighbors(neighbor) == 0, "o barulhento não se incomoda")
+	if neighbor != null:
+		neighbor.group = null
+		neighbor.state = Table.State.FREE
 	if table == null:
 		return
 	var before: Dictionary = GameState.pantry.duplicate()

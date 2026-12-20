@@ -4,7 +4,6 @@ const ASSET_DIR := "res://assets/kaykit_restaurant/"
 const DUNGEON_DIR := DungeonTavern.DIR
 const CUSTOMER_CHARACTER_DIR := "res://assets/kaykit_customers/characters/"
 const CUSTOMER_ANIMATION_DIR := "res://assets/kaykit_customers/animations/"
-const SKELETON_CHARACTER_DIR := "res://assets/kaykit_skeletons/"
 const ROOM_SIZE := 16.0
 const SHIFT_DURATION := 120.0
 const INTERACTION_RANGE := 2.0
@@ -78,7 +77,7 @@ const WATER_SHADER := preload("res://scripts/world/water.gdshader")
 const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 ## Altura, acima da mesa, da ponta do balão que mostra o que ela precisa.
 const TABLE_BUBBLE_HEIGHT := 2.0
-## Segundos entre um grupo e o próximo, com a avaliação neutra.
+## Segundos entre um grupo e o próximo.
 const SPAWN_INTERVAL := 12.0
 ## Os pratos prontos ficam enfileirados no balcão de retirada, centralizados nele.
 const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, COUNTER_TOP + 0.05, 14.15)
@@ -114,6 +113,11 @@ const CLEAN_RANGE := 1.0
 ## Cada mancha perto de uma mesa: paciência gasta mais rápido e gorjeta menor.
 const MESS_PATIENCE_RATE := 0.5
 const MESS_TIP_CUT := 0.3
+## Barulho: cada mesa com um grupo barulhento a NOISE_RANGE de uma mesa com
+## um grupo silencioso faz o silencioso perder paciência NOISE_PATIENCE_RATE
+## mais rápido. Com as mesas do primeiro dia, só as do lado contam.
+const NOISE_RANGE := 4.5
+const NOISE_PATIENCE_RATE := 0.5
 ## Velocidade do garçom em cima de uma poça.
 const SPILL_SLOWDOWN := 0.55
 ## Seconds of washing for each hand that brings dirty dishes to the sink.
@@ -126,18 +130,9 @@ var guest_queue := GuestQueue.new(MAX_QUEUE_SIZE, Vector3(-1.6, 0.0, ENTRANCE_Z)
 ## O cardápio do turno, montado do quadro do dia ao abrir o salão.
 var menu := Menu.new()
 var customer_animations: Dictionary = {}
-var customer_character_paths: Array[String] = [
-	CUSTOMER_CHARACTER_DIR + "Barbarian.glb",
-	CUSTOMER_CHARACTER_DIR + "Knight.glb",
-	CUSTOMER_CHARACTER_DIR + "Mage.glb",
-	CUSTOMER_CHARACTER_DIR + "Ranger.glb",
-	CUSTOMER_CHARACTER_DIR + "Rogue.glb",
-	CUSTOMER_CHARACTER_DIR + "Rogue_Hooded.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Minion.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Warrior.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Mage.glb",
-	SKELETON_CHARACTER_DIR + "Skeleton_Rogue.glb",
-]
+## O grupo que o garçom está levando até uma mesa (ele anda atrás do
+## garçom), ou null. Já saiu da fila, mas ainda gasta a paciência da fila.
+var escorted: GuestGroup
 var shift_time_left := SHIFT_DURATION
 var spawn_timer := 2.0
 var cash := 0
@@ -238,11 +233,12 @@ func _process(delta: float) -> void:
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
 			_spawn_waiting_group()
-			spawn_timer = SPAWN_INTERVAL * Reputation.arrival_multiplier(GameState.rating())
+			spawn_timer = SPAWN_INTERVAL
 
 	_count_lost(guest_queue.update(delta))
+	_update_escorted(delta)
 	for table in tables:
-		table.patience_rate = 1.0 + MESS_PATIENCE_RATE * float(_messes_near(table))
+		table.patience_rate = (1.0 + MESS_PATIENCE_RATE * float(_messes_near(table))) * (1.0 + NOISE_PATIENCE_RATE * float(_noisy_neighbors(table)))
 		table.update(delta)
 	if not closing and shift_time_left <= 0.0:
 		_start_closing()
@@ -265,6 +261,11 @@ func _start_closing() -> void:
 	closing = true
 	closing_time = 0.0
 	sent_home_groups = guest_queue.size()
+	if escorted != null:
+		# Quem o garçom levava para a mesa também vai para casa.
+		escorted.leave()
+		escorted = null
+		sent_home_groups += 1
 	for _index in range(sent_home_groups):
 		shift_scores.append(Reputation.SENT_HOME_SCORE)
 	guest_queue.clear()
@@ -986,6 +987,10 @@ func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
 		var progress := -1.0
 		var patience := -1.0
 		match table.state:
+			Table.State.FREE:
+				# Levando um grupo: as mesas livres em que ele cabe chamam.
+				if escorted != null and table.fits(escorted):
+					icon = UiIcons.PERSON
 			Table.State.WAITING_TO_ORDER:
 				icon = UiIcons.NOTEPAD
 			Table.State.WAITING_FOR_FOOD:
@@ -1069,6 +1074,14 @@ func _update_queue_bubbles(camera: Camera3D) -> void:
 		bubble.show_group(group.size, guest_queue.position_of(group), group.patience_fraction(), group == selected, badge)
 		bubble.visible = true
 		bubble.place_at(_bubble_point(camera, point, bubble.size))
+	# O grupo que anda atrás do garçom também mostra a paciência (sem posição).
+	if escorted != null and escorted.marker_position() != null:
+		var key := "group_%d" % escorted.id
+		keep.append(key)
+		var bubble := hud.bubble(key)
+		bubble.show_group(escorted.size, 0, escorted.patience_fraction(), true)
+		bubble.visible = true
+		bubble.place_at(_bubble_point(camera, escorted.marker_position(), bubble.size))
 	hud.prune_bubbles("group_", keep)
 
 
@@ -1145,14 +1158,29 @@ func _get_available_action() -> Dictionary:
 				best_distance = move_distance
 				best_action = {"kind": "move_table", "mesa": table, "icon": UiIcons.HAMMER}
 
-	var selected_group := _selected_group()
-	if selected_group != null:
-		var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
+	var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
+	if escorted != null:
+		# Levando um grupo: perto da porta, E o devolve ao começo da fila.
 		if queue_distance < best_distance:
 			best_distance = queue_distance
-			var target_table := _find_table_for(selected_group)
-			if target_table != null:
-				best_action = {"kind": "seat", "grupo": selected_group, "icon": UiIcons.PERSON}
+			best_action = {"kind": "return_group", "icon": UiIcons.PERSON}
+		# Perto de uma mesa livre, E o senta ali; se ele não cabe, fica bloqueado.
+		for table in tables:
+			if not table.is_free():
+				continue
+			var free_distance := _distance_to(table.position_3d())
+			if free_distance < best_distance:
+				best_distance = free_distance
+				if table.fits(escorted):
+					best_action = {"kind": "seat_here", "mesa": table, "icon": UiIcons.PERSON}
+				else:
+					best_action = {"kind": "blocked", "mesa": table, "icon": UiIcons.PERSON}
+	else:
+		var selected_group := _selected_group()
+		if selected_group != null and queue_distance < best_distance:
+			best_distance = queue_distance
+			if _find_table_for(selected_group) != null:
+				best_action = {"kind": "lead", "grupo": selected_group, "icon": UiIcons.PERSON}
 			else:
 				# O grupo escolhido não cabe em nenhuma mesa livre: Q troca de grupo.
 				best_action = {"kind": "blocked", "icon": UiIcons.PERSON}
@@ -1271,8 +1299,12 @@ func _perform_interaction() -> void:
 	if action.is_empty():
 		return
 	match String(action["kind"]):
-		"seat":
-			_seat_group(action["grupo"])
+		"lead":
+			_lead_group(action["grupo"])
+		"seat_here":
+			_seat_escorted(action["mesa"])
+		"return_group":
+			_return_escorted()
 		"pickup":
 			_pick_up_order(action["mesa"])
 		"sink":
@@ -1303,15 +1335,60 @@ func _perform_interaction() -> void:
 				_enter_dungeon()
 
 
-func _seat_group(group: GuestGroup) -> void:
-	if group == null or guest_queue.position_of(group) == 0:
-		return
-	var table := _find_table_for(group)
-	if table == null:
+## E na fila: o grupo sai da fila e passa a andar atrás do garçom até a
+## mesa que o jogador escolher.
+func _lead_group(group: GuestGroup) -> void:
+	if group == null or escorted != null or guest_queue.position_of(group) == 0:
 		return
 	guest_queue.admit(group)
+	escorted = group
+
+
+## E numa mesa livre em que o grupo levado cabe: ele senta ali.
+func _seat_escorted(table: Table) -> void:
+	if escorted == null or table == null or not table.fits(escorted):
+		return
+	var group := escorted
+	escorted = null
 	group.sit_at(self, table.position_3d())
 	table.seat(group)
+
+
+## E na porta com o grupo atrás: ele volta para o começo da fila.
+func _return_escorted() -> void:
+	if escorted == null:
+		return
+	var group := escorted
+	escorted = null
+	group.play_animation("Idle_A")
+	guest_queue.return_to_front(group)
+
+
+## O grupo levado anda atrás do garçom e gasta a paciência da fila; se ela
+## acaba no caminho, ele some em poeira e conta como perdido.
+func _update_escorted(delta: float) -> void:
+	if escorted == null:
+		return
+	if escorted.consume_patience(delta):
+		escorted.leave(true)
+		escorted = null
+		_count_lost(1)
+		return
+	escorted.follow(player.global_position, delta)
+
+
+## Quantas mesas com grupo barulhento ficam perto desta, se ela tem um grupo
+## silencioso; um grupo barulhento não se incomoda com barulho.
+func _noisy_neighbors(table: Table) -> int:
+	if table.group == null or table.group.is_noisy():
+		return 0
+	var count := 0
+	for other in tables:
+		if other == table or other.group == null or not other.group.is_noisy():
+			continue
+		if other.position.distance_to(table.position) < NOISE_RANGE:
+			count += 1
+	return count
 
 
 func _pick_up_order(table: Table) -> void:
@@ -1757,10 +1834,11 @@ func _spawn_waiting_group() -> void:
 	if guest_queue.is_full():
 		_count_lost(1)
 		return
-	var relaxed := randf() < Reputation.relaxed_chance(GameState.rating())
-	var profile := GuestGroup.PROFILE_RELAXED if relaxed else GuestGroup.PROFILE_HURRIED
+	# Metade dos grupos é barulhenta e com pressa, metade silenciosa e tranquila;
+	# a avaliação da taverna não muda isso, só a gorjeta.
+	var profile := GuestGroup.PROFILE_RELAXED if randf() < 0.5 else GuestGroup.PROFILE_HURRIED
 	var party_size := _random_party_size()
-	var group := GuestGroup.new(next_group_id, profile, party_size, customer_character_paths, customer_animations)
+	var group := GuestGroup.new(next_group_id, profile, party_size, GuestGroup.models_for(profile), customer_animations)
 	group.enter_queue(self)
 	next_group_id += 1
 	guest_queue.join(group)
@@ -1826,6 +1904,9 @@ func _restart_shift() -> void:
 	beers_served = 0
 	messes_cleaned = 0
 	guest_queue.clear()
+	if escorted != null:
+		escorted.leave()
+		escorted = null
 	for table in tables:
 		table.reset()
 	shift_time_left = SHIFT_DURATION

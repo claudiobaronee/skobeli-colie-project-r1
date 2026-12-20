@@ -5,8 +5,8 @@ extends RefCounted
 ##   sobrou em cada etapa do atendimento, a cerveja e a sujeira por perto;
 ## - as estrelas do dia (0 a 5) são a média das notas do turno (day_stars);
 ## - a avaliação da taverna é a média dos últimos dias, com o mais recente
-##   pesando mais (rating). Ela muda o movimento do salão: quantos grupos
-##   chegam, quantos são tranquilos e quanto de gorjeta deixam.
+##   pesando mais (rating). Ela muda só a gorjeta: não mexe em quem vem nem
+##   em quantos grupos chegam.
 ## A soma de todas as estrelas (GameState.reputation) libera as melhorias.
 
 const MAX_STARS := 5
@@ -20,19 +20,10 @@ const HAPPY_SCORE := 4
 ## Quantos dias entram na avaliação e o peso de cada um, do mais recente ao
 ## mais antigo.
 const RATING_WEIGHTS: Array[float] = [3.0, 2.0, 1.0]
-## Avaliação de uma taverna sem dias fechados; nela o salão fica como sempre foi.
+## Avaliação de uma taverna sem dias fechados; nela a gorjeta fica como sempre foi.
 const NEUTRAL_RATING := 3.0
-## Cada estrela de avaliação acima (ou abaixo) da neutra muda a chance de o
-## grupo ser tranquilo, o tempo entre grupos e a gorjeta, dentro dos limites.
-const RELAXED_PER_STAR := 0.1
-const RELAXED_MIN := 0.3
-const RELAXED_MAX := 0.7
-const ARRIVAL_PER_STAR := 0.1
-## O tempo entre grupos fica entre estes múltiplos do normal; o máximo garante
-## movimento mesmo com avaliação baixa.
-const ARRIVAL_MIN := 0.8
-const ARRIVAL_MAX := 1.25
-const TIP_PER_STAR := 0.05
+## Quanto a gorjeta muda a cada estrela de avaliação acima (ou abaixo) da neutra.
+const TIP_PER_STAR := 0.1
 
 
 ## A nota de um grupo que comeu: `stage_patience` é a média da paciência que
@@ -69,16 +60,6 @@ static func rating(history: Array[int]) -> float:
 		total += float(history[history.size() - 1 - index]) * weight
 		weights += weight
 	return total / weights
-
-
-## Chance de um grupo que chega ser tranquilo.
-static func relaxed_chance(p_rating: float) -> float:
-	return clampf(0.5 + RELAXED_PER_STAR * (p_rating - NEUTRAL_RATING), RELAXED_MIN, RELAXED_MAX)
-
-
-## Multiplica o tempo entre um grupo e o próximo (menor = mais movimento).
-static func arrival_multiplier(p_rating: float) -> float:
-	return clampf(1.0 - ARRIVAL_PER_STAR * (p_rating - NEUTRAL_RATING), ARRIVAL_MIN, ARRIVAL_MAX)
 
 
 ## Multiplica a gorjeta.
