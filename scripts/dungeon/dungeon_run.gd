@@ -94,8 +94,8 @@ var end_reason := ""
 var kept: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _end_wait := 0.0
-var _fp_sword: Node3D
-var _fp_swing: Tween
+## O que está na mão em primeira pessoa.
+var held: HeldItem
 ## O espaço da barra (0 a 8) que está na mão.
 var selected_slot := 0
 ## As salas e bolsões que o explorador já achou (para avisar ao abrir um).
@@ -118,7 +118,8 @@ func _ready() -> void:
 	_rng.seed = floor_seed + 1
 	dungeon_floor = DungeonFloor.new(layout, bool(level["flooded"]))
 	add_child(dungeon_floor)
-	dungeon_floor.rock_mass.broken.connect(_on_rock_broken)
+	dungeon_floor.rock_mass.loot.connect(_on_rock_loot)
+	dungeon_floor.rock_mass.opened.connect(_on_rock_opened)
 	dungeon_floor.rock_mass.refused.connect(_on_rock_refused)
 	_found_places["room_%d" % layout.entrance] = true
 
@@ -129,6 +130,7 @@ func _ready() -> void:
 	explorer.invincible = GameState.debug_mode
 	explorer.rock_mass = dungeon_floor.rock_mass
 	explorer.hurt.connect(_on_explorer_hurt)
+	explorer.struck.connect(_on_explorer_struck)
 	explorer.died.connect(_on_explorer_died)
 
 	torch_time = TORCH_TIME + float(explorer.stats.get("torch", 0.0))
@@ -158,7 +160,6 @@ func _ready() -> void:
 	inventory_panel.can_open = func() -> bool: return not finished
 	add_child(inventory_panel)
 	inventory_panel.changed.connect(_on_armor_changed)
-	inventory_panel.crafted.connect(_on_crafted)
 	_apply_camera_settings()
 	follow_camera.snap()
 
@@ -327,7 +328,8 @@ func _nearby() -> String:
 		return "chest"
 	if _nearby_cache() >= 0:
 		return "cache"
-	if layout.is_rock(explorer.rock_in_reach()):
+	var aim := explorer.rock_in_reach()
+	if not aim.is_empty() and not bool(aim["bedrock"]):
 		return "rock"
 	return ""
 
@@ -425,7 +427,7 @@ func drop(item: String, amount: int, from: Vector3) -> LootPickup:
 	for attempt in range(6):
 		var angle := _rng.randf() * TAU
 		var candidate := from + Vector3(cos(angle), 0.0, sin(angle)) * _rng.randf_range(0.7, 1.3)
-		if layout.is_open(DungeonLayout.world_to_tile(candidate)):
+		if _free_spot(candidate):
 			target = candidate
 			break
 	target.y = 0.0
@@ -503,27 +505,39 @@ func open_chest() -> void:
 	hud.flash("O baú estava cheio!")
 
 
-## O que a dica mostra diante de um bloco: o que ele é e quantos golpes
-## faltam com o que está na mão.
-func _rock_hint() -> String:
+## Um chão livre para algo cair: dentro do andar e sem rocha em cima.
+func _free_spot(point: Vector3) -> bool:
 	var rock_mass := dungeon_floor.rock_mass
-	var tile := explorer.rock_in_reach()
-	var vein := layout.vein_at(tile)
+	return rock_mass.in_span(point) and not rock_mass.is_solid(Vector3(point.x, 0.3, point.z))
+
+
+## O que a dica mostra diante da rocha: o que ela é e se o que está na mão
+## dá conta.
+func _rock_hint() -> String:
+	var aim := explorer.rock_in_reach()
+	var vein := layout.vein_at(aim["tile"])
 	var what := "cavar a rocha" if vein.is_empty() else "minerar " + Catalog.item_name(vein).to_lower()
-	if explorer.mining_tier() < rock_mass.tier_at(tile):
+	if explorer.mining_tier() < dungeon_floor.rock_mass.tier_at(aim["tile"]):
 		return "%s (precisa de picareta de pedra)" % what
-	var left := rock_mass.hits_left(tile, explorer.mining_power())
-	return "%s (%d %s)" % [what, left, "golpe" if left == 1 else "golpes"]
+	return what
 
 
-## Um bloco de rocha caiu: vira túnel e o que ele tinha salta dele. Se o
-## túnel abriu numa sala ou num bolsão que ainda não tinha sido achado, avisa.
-func _on_rock_broken(tile: Vector2i, vein: String) -> void:
-	var spot := DungeonLayout.tile_to_world(tile)
-	var found := RockMass.yields(vein, _rng)
-	for mineral_id in found:
-		for i in range(int(found[mineral_id])):
-			drop(mineral_id, 1, spot)
+## Saiu rocha bastante para um item: ele salta de onde o golpe acertou, para
+## o lado do explorador.
+func _on_rock_loot(point: Vector3, mineral: String, amount: int) -> void:
+	var toward := explorer.global_position - point
+	toward.y = 0.0
+	var spot := point + toward.normalized() * 0.5 if toward.length() > 0.01 else point
+	spot.y = 0.0
+	for i in range(amount):
+		drop(mineral, 1, spot)
+	if mineral != RockMass.STONE:
+		hud.flash("+ %s" % Catalog.item_name(mineral))
+
+
+## O túnel chegou a um ladrilho novo. Se ele encosta numa sala ou num bolsão
+## que ainda não tinha sido achado, avisa.
+func _on_rock_opened(tile: Vector2i) -> void:
 	for step in DungeonLayout.DIRECTIONS:
 		var next := tile + step
 		var room := layout.room_at(next)
@@ -538,13 +552,11 @@ func _on_rock_broken(tile: Vector2i, vein: String) -> void:
 						_found_places["pocket_%d" % index] = true
 						hud.flash("Um bolsão escondido na rocha!")
 						return
-	if not vein.is_empty():
-		hud.flash("+ %s" % Catalog.item_name(vein))
 
 
-func _on_rock_refused(_tile: Vector2i, reason: String) -> void:
+func _on_rock_refused(_point: Vector3, reason: String) -> void:
 	if reason == "tier":
-		hud.flash("Duro demais para isto: faça uma picareta de pedra (aba Craft, %s)." % GameSettings.key_text("inventario"))
+		hud.flash("Duro demais para isto: faça uma picareta de pedra na bancada, do lado de fora da taverna.")
 	else:
 		hud.flash("Rocha maciça: aqui é o fim da masmorra.")
 
@@ -597,7 +609,7 @@ func _refresh_hotbar() -> void:
 		hud.set_hotbar(GameState.hotbar, selected_slot)
 
 
-## Fabricou algo pelo inventário: a barra muda e a mão pode ter mudado.
+## A barra mudou (fabricou algo, por exemplo): a mão pode ter mudado.
 func _on_crafted(_item: ToolData) -> void:
 	explorer.tool = GameState.hotbar_tool(selected_slot)
 	_build_first_person_sword()
@@ -611,7 +623,7 @@ func place_torch() -> Node3D:
 	if held == null or held.kind != ToolData.Kind.TORCH or not GameState.use_tool(held.id):
 		return null
 	var spot := explorer.global_position + explorer.facing() * 0.9
-	if not layout.is_open(DungeonLayout.world_to_tile(spot)):
+	if not _free_spot(spot):
 		spot = explorer.global_position + explorer.facing() * 0.35
 	spot.y = 0.0
 	var torch := Explorer.make_torch(true)
@@ -652,6 +664,7 @@ func open_cache(index: int) -> void:
 func _on_explorer_hurt(health: float) -> void:
 	hud.set_health(health)
 	hud.show_damage()
+	follow_camera.kick(0.55)
 
 
 func _on_explorer_died() -> void:
@@ -710,43 +723,28 @@ func go_home() -> void:
 	get_tree().change_scene_to_file(return_scene)
 
 
-## O corpo some da vista; a espada fica presa à câmera, no canto de
-## baixo à direita, e golpeia de cima para baixo.
-const FP_SWORD_REST := Vector3(-30.0, 10.0, -25.0)
-const FP_SWORD_SWING := Vector3(-105.0, 25.0, 30.0)
-
-
-## O que está na mão, preso à câmera: a espada, a picareta ou a tocha da
-## barra (com a mão livre, nada).
+## O corpo some da vista; o que está na mão (a ferramenta da barra) fica preso
+## à câmera, no canto de baixo à direita, e se mexe sozinho (HeldItem).
 func _build_first_person_sword() -> void:
-	if _fp_sword != null:
-		_fp_sword.queue_free()
-		_fp_sword = null
-	var held := explorer.tool
 	if held == null:
-		return
-	match held.kind:
-		ToolData.Kind.PICKAXE:
-			_fp_sword = Explorer.make_pickaxe(held.color)
-		ToolData.Kind.TORCH:
-			_fp_sword = Explorer.make_torch(false)
-		_:
-			_fp_sword = Explorer.make_sword(held.color)
-	_fp_sword.name = "FirstPersonSword"
-	_fp_sword.scale = Vector3.ONE * 0.5
-	_fp_sword.position = Vector3(0.04, -0.06, 0.02)
-	_fp_sword.rotation_degrees = FP_SWORD_REST
-	follow_camera.hand_anchor(0).add_child(_fp_sword)
+		held = HeldItem.new()
+		held.camera = follow_camera
+		follow_camera.hand_anchor(0).add_child(held)
+	held.set_tool(explorer.tool)
 
 
 func _swing_first_person_sword() -> void:
-	if _fp_sword == null:
-		return
-	if _fp_swing != null:
-		_fp_swing.kill()
-	_fp_swing = create_tween()
-	_fp_swing.tween_property(_fp_sword, "rotation_degrees", FP_SWORD_SWING, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_fp_swing.tween_property(_fp_sword, "rotation_degrees", FP_SWORD_REST, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if held != null:
+		held.swing()
+
+
+## O golpe chegou ao alvo: a mão reage e a vista dá um tranco.
+func _on_explorer_struck(what: String) -> void:
+	if held != null:
+		held.impact(what)
+	var kick := {"rock": 0.3, "hard": 0.45, "enemy": 0.28}
+	if kick.has(what):
+		follow_camera.kick(float(kick[what]))
 
 
 ## O escudo (se vestido) fica no canto de baixo à

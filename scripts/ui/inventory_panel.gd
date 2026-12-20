@@ -7,13 +7,11 @@ extends TavernPanel
 ## À esquerda, o boneco girando com o que está vestido e, em volta dele, os
 ## espaços (elmo, peitoral, escudo, botas e a espada); embaixo, o que isso dá
 ## na masmorra e o bônus de set. À direita, em abas: as peças achadas (um
-## clique veste ou tira), a mochila da expedição, a despensa, as receitas e
-## o Craft, onde se fabricam picaretas, espadas e tochas com os minerais.
+## clique veste ou tira), a mochila da expedição, a despensa e as receitas.
+## As ferramentas se fabricam na bancada de trabalho (WorkbenchPanel).
 
 ## A armadura vestida mudou (quem abriu a tela veste o boneco de novo).
 signal changed
-## Fabricou uma ferramenta na aba Craft (ela já está na barra de 1 a 9).
-signal crafted(item: ToolData)
 
 const WIDTH := 1560.0
 const LEFT_WIDTH := 560.0
@@ -22,7 +20,7 @@ const SLOT_SIZE := 92.0
 const CARD_SIZE := Vector2(282.0, 104.0)
 const TAB_HEIGHT := 600.0
 const SPIN_SPEED := 0.45
-const TABS := ["Equipamento", "Mochila", "Despensa", "Receitas", "Craft"]
+const TABS := ["Equipamento", "Mochila", "Despensa", "Receitas"]
 
 ## Quem abriu diz se a tela pode abrir agora (por exemplo, não com outro
 ## painel aberto). Sem nada, sempre pode.
@@ -182,7 +180,6 @@ func _refresh() -> void:
 	_fill_backpack(_pages["Mochila"])
 	_fill_pantry(_pages["Despensa"])
 	_fill_recipes(_pages["Receitas"])
-	_fill_craft(_pages["Craft"])
 
 
 ## Um espaço do boneco: o ícone da peça vestida (ou apagado, se vazio) e o
@@ -415,58 +412,6 @@ func _fill_recipes(page: VBoxContainer) -> void:
 			card.tooltip_text = "Uma receita que você ainda não conhece.\nDizem que o pergaminho está na masmorra."
 			card.modulate = Color(1, 1, 1, 0.6)
 		grid.add_child(card)
-
-
-## O Craft: os minerais que dá para gastar (mochila e baú de casa), a barra
-## de 1 a 9 como está e um cartão por ferramenta; clicar fabrica.
-func _fill_craft(page: VBoxContainer) -> void:
-	_clear(page)
-	var backpack: Dictionary = run.backpack if run != null else {}
-	var stock_parts: PackedStringArray = []
-	for mineral in Catalog.minerals():
-		stock_parts.append("%s %d" % [mineral.name, GameState.craft_stock(mineral.id, backpack)])
-	page.add_child(_heading("Craft", "Gasta primeiro da mochila, depois do baú de casa · " + " · ".join(stock_parts)))
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 6)
-	for i in range(GameState.HOTBAR_SIZE):
-		var item := GameState.hotbar_tool(i)
-		var tile := _tile(item.icon if item != null else UiIcons.BACKPACK, str(i + 1), item != null)
-		var button: Button = tile.get_child(0)
-		button.custom_minimum_size = Vector2(64, 64)
-		if item != null:
-			button.tooltip_text = "%d · %s\n%s" % [i + 1, item.name, item.describe()] + ("\nSobram %d." % GameState.tool_count(item.id) if item.stacks() else "")
-		else:
-			button.tooltip_text = "%d · vazio\nO que você fabrica entra no primeiro espaço vazio." % (i + 1)
-		(tile.get_child(1) as Label).custom_minimum_size.x = 64.0
-		bar.add_child(tile)
-	page.add_child(bar)
-	var grid := _card_grid()
-	page.add_child(grid)
-	var items := Catalog.tools()
-	items.sort_custom(func(a: ToolData, b: ToolData) -> bool: return a.order < b.order)
-	for item in items:
-		if not item.is_craftable():
-			continue
-		var reason := GameState.why_not_craft(item, backpack)
-		var owned := GameState.tool_count(item.id)
-		var status := "Pronto para fabricar" if reason.is_empty() else reason
-		if item.stacks() and owned > 0:
-			status += " · tem %d" % owned
-		var card := _card(item.icon, item.name + (" × %d" % item.makes if item.makes > 1 else ""), "%s · %s" % [item.recipe_text(), status], reason.is_empty())
-		card.name = "Craft_" + item.id
-		card.tooltip_text = "%s\n%s\nLeva: %s\n%s" % [item.name, item.describe(), item.recipe_text(), "Clique para fabricar." if reason.is_empty() else reason]
-		if reason.is_empty():
-			card.pressed.connect(_craft.bind(item))
-		else:
-			card.modulate = Color(1, 1, 1, 0.6)
-		grid.add_child(card)
-
-
-func _craft(item: ToolData) -> void:
-	var backpack: Dictionary = run.backpack if run != null else {}
-	if GameState.craft(item, backpack):
-		crafted.emit(item)
-		_refresh()
 
 
 # --- Peças ----------------------------------------------------------------------

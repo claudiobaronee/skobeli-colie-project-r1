@@ -171,7 +171,7 @@ func _build_rock() -> void:
 
 ## Parede de tijolo em toda borda de sala que dá para a rocha, e um pilar em
 ## cada canto que fica para fora. A rocha atrás tem a colisão; a parede é só
-## a vista, e cai junto com o bloco de trás (RockMass.covers).
+## a vista, e cai quando o golpe tira a rocha de trás dela (RockMass.covers).
 func _build_walls() -> void:
 	var pillars := {}
 	for room in layout.rooms:
@@ -187,7 +187,8 @@ func _build_walls() -> void:
 					var pieces := ["wall", "wall", "wall_cracked", "wall", "wall_arched", "wall", "wall_shelves", "wall"]
 					var piece: String = pieces[absi(tile.x * 5 + tile.y * 3 + step.x) % pieces.size()]
 					var wall := _model(piece, center + offset, _wall_yaw(step), Vector3(SCALE, WALL_HEIGHT_SCALE, SCALE))
-					_cover(tile + step, wall)
+					var across := Vector2(0.9, 2.1) if step.x != 0 else Vector2(2.1, 0.9)
+					_cover(tile + step, wall, Rect2(Vector2(wall.position.x, wall.position.z) - across * 0.5, across))
 				for corner in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
 					if rect.has_point(tile + Vector2i(corner.x, 0)) or rect.has_point(tile + Vector2i(0, corner.y)):
 						continue
@@ -196,15 +197,13 @@ func _build_walls() -> void:
 					if not pillars.has(key):
 						pillars[key] = true
 						var pillar := _model("pillar", spot, 0.0, Vector3(0.42, WALL_HEIGHT_SCALE * 1.04, 0.42))
-						# O pilar cai quando os dois blocos dos lados caem.
-						_cover(tile + corner, pillar)
+						# O pilar cai quando a rocha em volta dele é cavada.
+						_cover(tile + corner, pillar, Rect2(Vector2(spot.x, spot.z) - Vector2.ONE * 0.5, Vector2.ONE))
 
 
-func _cover(rock_tile: Vector2i, node: Node3D) -> void:
+func _cover(rock_tile: Vector2i, node: Node3D, area: Rect2) -> void:
 	if layout.is_rock(rock_tile):
-		var list: Array = rock_mass.covers.get(rock_tile, [])
-		list.append(node)
-		rock_mass.covers[rock_tile] = list
+		rock_mass.add_cover(node, area)
 
 
 ## A parede olha para dentro do ladrilho (o mesmo giro das paredes da taverna).

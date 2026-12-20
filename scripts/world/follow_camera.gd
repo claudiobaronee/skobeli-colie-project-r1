@@ -46,6 +46,11 @@ var invert_y := false
 var _hand_anchors: Array[Node3D] = []
 var _bob_time := 0.0
 var _bob_amount := 0.0
+## Tremor da câmera (0 a 1), que cai sozinho; o quadrado dele dá o tamanho.
+var _trauma := 0.0
+var _shake_time := 0.0
+const SHAKE_ANGLE := 0.035
+const SHAKE_DECAY := 3.2
 
 
 func _init(p_target: Node3D) -> void:
@@ -121,6 +126,23 @@ func ground_right() -> Vector3:
 	return Vector3(cos(rotation.y), 0.0, -sin(rotation.y))
 
 
+## Para onde a câmera olha, com a inclinação (para mirar a picareta).
+func look_direction() -> Vector3:
+	return (Basis(Vector3.UP, rotation.y) * Basis(Vector3.RIGHT, _pitch) * Vector3.FORWARD).normalized()
+
+
+## Onde ficam os olhos, no mundo.
+func eye_position() -> Vector3:
+	if target == null or not is_instance_valid(target):
+		return global_position
+	return _target_position() + Basis(Vector3.UP, rotation.y) * Vector3(0.0, 0.0, -EYE_FORWARD)
+
+
+## Um tranco na vista (um golpe que acertou, um dano): soma ao tremor.
+func kick(amount: float) -> void:
+	_trauma = clampf(_trauma + amount, 0.0, 1.0)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -142,12 +164,16 @@ func _process(delta: float) -> void:
 	rotation.y = wrapf(rotation.y + _key_turn_velocity * delta, -PI, PI)
 	# Nos olhos: sem atraso, senão a vista balança atrás do corpo.
 	global_position = _target_position()
+	_trauma = maxf(_trauma - SHAKE_DECAY * delta, 0.0)
+	_shake_time += delta
 	_place_camera()
 	_bob_hands(delta)
 
 
 func _place_camera() -> void:
-	_camera.transform = Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3(0.0, 0.0, -EYE_FORWARD))
+	var shake := _trauma * _trauma
+	var wobble := Vector3(sin(_shake_time * 61.0), sin(_shake_time * 47.0 + 1.3), sin(_shake_time * 53.0 + 2.1)) * shake * SHAKE_ANGLE
+	_camera.transform = Transform3D(Basis.from_euler(Vector3(_pitch + wobble.x, wobble.y, wobble.z)), Vector3(0.0, 0.0, -EYE_FORWARD))
 
 
 ## As mãos sobem e descem a cada passo e balançam de leve para os lados,
