@@ -13,6 +13,11 @@ extends Node3D
 ## - quando a vida acaba: desmaia e volta com metade de cada ingrediente.
 ## Os pergaminhos de receita e as peças de armadura nunca se perdem.
 ##
+## O andar tem passagens tapadas por rocha (DungeonLayout.rock): o golpe de
+## espada também minera, e cada bloco quebrado abre a passagem e solta pedra,
+## que volta na mochila para GameState.minerals. Atrás de algumas rochas há
+## bolsões escondidos com um baú pequeno.
+##
 ## Peças de armadura (que ainda não foram achadas) caem às vezes dos
 ## esqueletos, mais dos guerreiros, e sempre do baú do fundo.
 ##
@@ -37,6 +42,8 @@ const COMMON_LOOT: Array[String] = ["carne", "legumes", "especiarias"]
 ## Chance de um esqueleto deixar cair uma peça de armadura.
 const ARMOR_DROP_WARRIOR := 0.3
 const ARMOR_DROP_OTHER := 0.05
+## Chance de o baú pequeno de um bolsão escondido ter uma peça de armadura.
+const CACHE_ARMOR_CHANCE := 0.35
 ## Acender a tocha de reserva soma isto à dificuldade da descida, que começa
 ## em 1 a cada descida e multiplica a vida e o dano dos esqueletos.
 const DIFFICULTY_PER_TORCH := 0.5
@@ -101,6 +108,8 @@ func _ready() -> void:
 	_rng.seed = floor_seed + 1
 	dungeon_floor = DungeonFloor.new(layout, bool(level["flooded"]))
 	add_child(dungeon_floor)
+	for rock in dungeon_floor.rocks:
+		rock.broken.connect(_on_rock_broken)
 
 	explorer = Explorer.new()
 	explorer.position = dungeon_floor.arrival_spot
@@ -276,15 +285,31 @@ func _interact() -> void:
 			finish("stairs")
 		"chest":
 			open_chest()
+		"cache":
+			open_cache(_nearby_cache())
 
 
-## O que dá para usar perto do explorador: "stairs", "chest" ou "".
+## O que dá para usar perto do explorador: "stairs", "chest", "cache" (um
+## baú pequeno de bolsão), "rock" (uma rocha para minerar à frente) ou "".
 func _nearby() -> String:
 	if _flat_distance(dungeon_floor.stairs_spot) < STAIRS_RANGE:
 		return "stairs"
 	if not chest_opened and _flat_distance(dungeon_floor.chest_spot) < CHEST_RANGE:
 		return "chest"
+	if _nearby_cache() >= 0:
+		return "cache"
+	if explorer.rock_in_reach() != null:
+		return "rock"
 	return ""
+
+
+## O baú pequeno fechado perto do explorador, ou -1.
+func _nearby_cache() -> int:
+	for index in range(dungeon_floor.caches.size()):
+		var cache: Dictionary = dungeon_floor.caches[index]
+		if not bool(cache["opened"]) and _flat_distance(cache["spot"]) < CHEST_RANGE:
+			return index
+	return -1
 
 
 func _flat_distance(point: Vector3) -> float:
@@ -321,6 +346,10 @@ func _process(_delta: float) -> void:
 			hud.set_hint([[GameSettings.key_text("interact"), "subir para a taverna"]])
 		"chest":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
+		"cache":
+			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
+		"rock":
+			hud.set_hint([["Clique / " + GameSettings.key_text("attack"), "minerar a rocha"]])
 		_:
 			if spare_torch:
 				hud.set_hint([[GameSettings.key_text("use_torch"), "acender a tocha nova (mais difícil)"]])
@@ -356,8 +385,7 @@ func collect(pickup: LootPickup) -> void:
 		hud.flash("Armadura: %s!" % (piece.name if piece != null else pickup.armor_id()))
 	else:
 		backpack[pickup.item] = int(backpack.get(pickup.item, 0)) + pickup.amount
-		var ingredient := Catalog.ingredient(pickup.item)
-		hud.flash("+%d %s" % [pickup.amount, ingredient.name if ingredient != null else pickup.item])
+		hud.flash("+%d %s" % [pickup.amount, Catalog.item_name(pickup.item)])
 	pickup.queue_free()
 
 
@@ -367,7 +395,7 @@ func drop(item: String, amount: int, from: Vector3) -> LootPickup:
 	for attempt in range(6):
 		var angle := _rng.randf() * TAU
 		var candidate := from + Vector3(cos(angle), 0.0, sin(angle)) * _rng.randf_range(0.7, 1.3)
-		if layout.is_floor(DungeonLayout.world_to_tile(candidate)):
+		if layout.is_open(DungeonLayout.world_to_tile(candidate)):
 			target = candidate
 			break
 	target.y = 0.0
@@ -445,6 +473,41 @@ func open_chest() -> void:
 	hud.flash("O baú estava cheio!")
 
 
+## Um bloco de rocha desmoronou: a passagem abre e a pedra (e o minério do
+## veio, quando houver) salta dele.
+func _on_rock_broken(rock: MineableRock) -> void:
+	layout.mine(rock.tile)
+	var spot := rock.global_position
+	var found := rock.yields(_rng)
+	for mineral_id in found:
+		for i in range(int(found[mineral_id])):
+			drop(mineral_id, 1, spot)
+	hud.flash("A rocha cedeu! Há um bolsão escondido aí atrás." if layout.rock_hides_pocket(rock.tile) else "A rocha cedeu e a passagem abriu.")
+
+
+## Um baú pequeno de bolsão: um pouco do raro do nível, um pouco do comum e,
+## às vezes, uma peça de armadura.
+func open_cache(index: int) -> void:
+	if index < 0 or index >= dungeon_floor.caches.size():
+		return
+	var cache: Dictionary = dungeon_floor.caches[index]
+	if bool(cache["opened"]):
+		return
+	cache["opened"] = true
+	explorer.play_interact()
+	var lid: Node3D = cache["lid"]
+	if lid != null:
+		var tween := create_tween()
+		tween.tween_property(lid, "rotation:x", deg_to_rad(-75.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var spot: Vector3 = cache["spot"]
+	for i in range(2):
+		drop((FISH if _rng.randf() < 0.5 else MOSS) if level_id() >= 2 else MUSHROOM, 1, spot)
+	drop(COMMON_LOOT[_rng.randi_range(0, COMMON_LOOT.size() - 1)], 2, spot)
+	if _rng.randf() < CACHE_ARMOR_CHANCE:
+		drop_armor(spot)
+	hud.flash("Um baú escondido!")
+
+
 func _on_explorer_hurt(health: float) -> void:
 	hud.set_health(health)
 	hud.show_damage()
@@ -489,8 +552,7 @@ func _note(brought: Dictionary) -> String:
 		return "Voltou da masmorra de mãos vazias."
 	var parts: PackedStringArray = []
 	for ingredient_id in brought:
-		var ingredient := Catalog.ingredient(ingredient_id)
-		parts.append("%d %s" % [int(brought[ingredient_id]), (ingredient.name if ingredient != null else ingredient_id).to_lower()])
+		parts.append("%d %s" % [int(brought[ingredient_id]), Catalog.item_name(ingredient_id).to_lower()])
 	for recipe_id in found_recipes:
 		var recipe := Catalog.recipe(recipe_id)
 		parts.append("a receita do " + (recipe.name.to_lower() if recipe != null else recipe_id))

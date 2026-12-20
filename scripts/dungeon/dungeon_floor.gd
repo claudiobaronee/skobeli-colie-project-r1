@@ -39,6 +39,10 @@ var _props := {}
 var _taken := {}
 ## Onde já agacha um rogue.
 var _hiding_tiles: Array[Vector2i] = []
+## Os blocos de rocha por minerar (um por ladrilho de layout.rock).
+var rocks: Array[MineableRock] = []
+## Os baús pequenos dos bolsões escondidos: {"spot": Vector3, "lid": Node3D, "opened": bool}.
+var caches: Array[Dictionary] = []
 
 
 func _init(p_layout: DungeonLayout, p_flooded := false) -> void:
@@ -53,6 +57,8 @@ func _ready() -> void:
 	_build_tiles()
 	_build_walls()
 	_build_rock()
+	_build_mineable_rocks()
+	_build_pockets()
 	for index in range(layout.rooms.size()):
 		_dress_room(index)
 	_build_stairs()
@@ -231,6 +237,8 @@ func _wall(piece: String, position: Vector3, yaw: float) -> void:
 
 
 func _is_corridor(tile: Vector2i) -> bool:
+	if layout.in_pocket(tile):
+		return false
 	for room in layout.rooms:
 		if (room["rect"] as Rect2i).has_point(tile):
 			return false
@@ -573,3 +581,32 @@ func _build_details() -> void:
 			CaveDressing.puddle(details, spot, Vector2(rng.randf_range(0.6, 1.0), rng.randf_range(0.4, 0.8)), rng.randf() * TAU)
 		elif roll < 0.25:
 			CaveDressing.stain(details, spot, Vector2.ONE * rng.randf_range(0.8, 1.6), Color(0.03, 0.04, 0.05, 0.45), Vector3.UP, tile.x % 3, rng.randf() * TAU)
+
+
+## Um bloco de rocha minerável em cada ladrilho de layout.rock.
+func _build_mineable_rocks() -> void:
+	for tile: Vector2i in layout.rock:
+		var rock := MineableRock.make(tile, String(layout.rock[tile]))
+		add_child(rock)
+		rocks.append(rock)
+
+
+## Os bolsões escondidos atrás da rocha: o chão de pedra solta, um baú
+## pequeno no meio, cogumelos que brilham e uma luz fraca, para o explorador
+## ver que achou alguma coisa assim que a rocha cai.
+func _build_pockets() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout.seed_value * 17 + 9
+	for index in range(layout.pockets.size()):
+		var center := layout.pocket_center(index)
+		var spot := center + Vector3(0.0, 0.0, -0.4)
+		var chest := _model("chest", spot, rng.randf_range(-0.4, 0.4), Vector3.ONE * 0.42, 1)
+		var lid: Node3D = null
+		for node in chest.find_children("*", "Node3D", true, false):
+			if String(node.name) == "chest_lid":
+				lid = node
+		caches.append({"spot": spot, "lid": lid, "opened": false})
+		_light(center + Vector3(0.0, 1.8, 0.0), WATER_LIGHT if flooded else Color("9fb0ff"), 0.8, 4.5)
+		var corner := center + Vector3(rng.randf_range(-1.6, 1.6), 0.0, 1.6)
+		CaveDressing.glow_mushrooms(self, corner, rng, false)
+		CaveDressing.bones(self, center + Vector3(1.3, 0.0, 0.6), rng.randf() * TAU, rng)

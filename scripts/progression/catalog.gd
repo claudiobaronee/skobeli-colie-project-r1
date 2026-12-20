@@ -47,6 +47,12 @@ const ARMOR_PATHS: Array[String] = [
 	"res://data/armor/barbaro_botas.tres",
 ]
 
+## O que sai das paredes mineradas da masmorra (MineralData). Minério novo:
+## o .tres em data/minerals/ e o caminho aqui.
+const MINERAL_PATHS: Array[String] = [
+	"res://data/minerals/pedra.tres",
+]
+
 ## Os sets: nome, o bônus de vestir as quatro peças (em texto, para o painel)
 ## e o que ele muda: corações a mais, segundos a mais de tocha, dano a mais
 ## do golpe de espada.
@@ -57,6 +63,7 @@ const ARMOR_SETS := {
 }
 
 static var _ingredients: Dictionary = {}
+static var _minerals: Dictionary = {}
 static var _upgrades: Dictionary = {}
 static var _recipes: Dictionary = {}
 static var _armor: Dictionary = {}
@@ -136,6 +143,32 @@ static func ingredient(id: String) -> IngredientData:
 	return null
 
 
+static func minerals() -> Array[MineralData]:
+	_load()
+	var list: Array[MineralData] = []
+	for path in MINERAL_PATHS:
+		var item: MineralData = _minerals.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func mineral(id: String) -> MineralData:
+	for item in minerals():
+		if item.id == id:
+			return item
+	return null
+
+
+## O nome de qualquer coisa que cabe na mochila (ingrediente ou mineral).
+static func item_name(id: String) -> String:
+	var ingredient_item := ingredient(id)
+	if ingredient_item != null:
+		return ingredient_item.name
+	var mineral_item := mineral(id)
+	return mineral_item.name if mineral_item != null else id
+
+
 static func recipe(id: String) -> RecipeData:
 	for item in recipes():
 		if item.id == id:
@@ -152,6 +185,12 @@ static func _load() -> void:
 			push_error("Ingrediente não encontrado: " + path)
 			continue
 		_ingredients[path] = item
+	for path in MINERAL_PATHS:
+		var item := load(path) as MineralData
+		if item == null:
+			push_error("Mineral não encontrado: " + path)
+			continue
+		_minerals[path] = item
 	for path in RECIPE_PATHS:
 		var item := load(path) as RecipeData
 		if item == null:

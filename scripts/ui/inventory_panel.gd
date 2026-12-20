@@ -353,17 +353,35 @@ func _fill_pantry(page: VBoxContainer) -> void:
 	if grid.get_child_count() == 0:
 		grid.free()
 		page.add_child(_empty_note("A despensa está vazia. Compre na lousa do cardápio ou traga da masmorra."))
+		_fill_minerals(page)
 		return
 	page.add_child(_heading("Na despensa da taverna", "Cada prato do cardápio gasta o que a receita pede"))
+	page.add_child(grid)
+	_fill_minerals(page)
+
+
+## A pedra (e os minérios, no futuro) guardada, embaixo da despensa.
+func _fill_minerals(page: VBoxContainer) -> void:
+	var grid := _card_grid()
+	for mineral in Catalog.minerals():
+		var amount := GameState.mineral_stock(mineral.id)
+		if amount > 0:
+			grid.add_child(_ingredient_card(mineral.id, amount))
+	if grid.get_child_count() == 0:
+		grid.free()
+		return
+	page.add_child(_heading("Minerais", "O que veio das paredes mineradas da masmorra"))
 	page.add_child(grid)
 
 
 func _ingredient_card(ingredient_id: String, amount: int) -> Control:
 	var ingredient := Catalog.ingredient(ingredient_id)
-	var title := ingredient.name if ingredient != null else ingredient_id
+	var title := Catalog.item_name(ingredient_id)
 	var card := _card(UiIcons.ingredient(ingredient_id), title, "× %d" % amount, false)
 	var origin := "Vem do fornecedor por $%d o pacote." % ingredient.supplier_price if ingredient != null and ingredient.sold_by_supplier() \
 			else "Não se compra: só na masmorra."
+	if Catalog.mineral(ingredient_id) != null:
+		origin = "Sai das paredes de rocha da masmorra, minerando."
 	card.tooltip_text = "%s × %d\n%s" % [title, amount, origin]
 	return card
 

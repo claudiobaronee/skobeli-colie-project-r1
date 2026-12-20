@@ -54,6 +54,9 @@ static var star_history: Array[int] = []
 const STAR_HISTORY_DAYS := 5
 ## id do ingrediente -> unidades na despensa.
 static var pantry: Dictionary = {}
+## id do mineral (MineralData) -> unidades guardadas: o que vem das paredes
+## mineradas da masmorra. Por enquanto só a pedra.
+static var minerals: Dictionary = {}
 static var known_recipes: Array[String] = []
 ## As receitas escolhidas para o próximo turno, na ordem do quadro.
 static var menu_board: Array[String] = []
@@ -91,6 +94,7 @@ static func new_game() -> void:
 	reputation = 0
 	star_history.clear()
 	pantry = START_PANTRY.duplicate()
+	minerals = {}
 	known_recipes = START_RECIPES.duplicate()
 	menu_board = START_RECIPES.duplicate()
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
@@ -107,6 +111,11 @@ static func new_game() -> void:
 
 static func stock(ingredient_id: String) -> int:
 	return int(pantry.get(ingredient_id, 0))
+
+
+## Quanto do mineral (pedra, minérios) está guardado.
+static func mineral_stock(mineral_id: String) -> int:
+	return int(minerals.get(mineral_id, 0))
 
 
 static func knows(recipe_id: String) -> bool:
@@ -312,17 +321,21 @@ static func dungeon_seed() -> int:
 ## (a vida acabou) perde metade de cada ingrediente, arredondando para baixo
 ## o que fica. Os pergaminhos de receita não se perdem (a receita já foi lida),
 ## nem as peças de armadura, que ele está vestindo ou carregando nas costas.
-## Devolve o que entrou na despensa.
+## A pedra (e os minérios, no futuro) da mochila vai para `minerals`, com a
+## mesma regra da metade. Devolve o que entrou na despensa e nos minerais.
 static func bring_home(backpack: Dictionary, fainted: bool, recipes: Array[String] = [], armor: Array[String] = []) -> Dictionary:
 	var kept := {}
-	for ingredient_id in backpack:
-		var amount := int(backpack[ingredient_id])
+	for item_id in backpack:
+		var amount := int(backpack[item_id])
 		if fainted:
 			amount /= 2
 		if amount <= 0:
 			continue
-		kept[ingredient_id] = amount
-		pantry[ingredient_id] = stock(ingredient_id) + amount
+		kept[item_id] = amount
+		if Catalog.mineral(item_id) != null:
+			minerals[item_id] = mineral_stock(item_id) + amount
+		else:
+			pantry[item_id] = stock(item_id) + amount
 	for recipe_id in recipes:
 		if Catalog.recipe(recipe_id) != null and not known_recipes.has(recipe_id):
 			known_recipes.append(recipe_id)
@@ -432,6 +445,7 @@ static func to_dict() -> Dictionary:
 		"reputation": reputation,
 		"star_history": star_history,
 		"pantry": pantry,
+		"minerals": minerals,
 		"known_recipes": known_recipes,
 		"menu_board": menu_board,
 		"upgrades": upgrades,
@@ -467,6 +481,11 @@ static func from_dict(data: Dictionary) -> void:
 	var saved_pantry: Dictionary = data.get("pantry", {})
 	for ingredient_id in saved_pantry:
 		pantry[String(ingredient_id)] = int(saved_pantry[ingredient_id])
+	minerals = {}
+	var saved_minerals: Dictionary = data.get("minerals", {})
+	for mineral_id in saved_minerals:
+		if Catalog.mineral(String(mineral_id)) != null:
+			minerals[String(mineral_id)] = int(saved_minerals[mineral_id])
 	known_recipes.clear()
 	for recipe_id in data.get("known_recipes", START_RECIPES):
 		if Catalog.recipe(String(recipe_id)) != null:

@@ -20,6 +20,7 @@ func _initialize() -> void:
 	await _test_rogue()
 	await _test_tavern_cave()
 	await _test_catacombs()
+	await _test_mining()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -46,6 +47,7 @@ func _test_layout() -> void:
 		if layout.signature() != first.signature():
 			different += 1
 	_check(different > 50, "sementes diferentes dão andares diferentes")
+	_test_layout_rock()
 
 
 ## A tabela de EnemyStats, com a dificuldade 2 da Cripta rasa: o rogue tem
@@ -405,3 +407,83 @@ func _test_catacombs() -> void:
 	run.queue_free()
 	await process_frame
 	DungeonLevels.chosen = 1
+
+
+## Passagens de rocha: todo andar tem pelo menos um atalho ou bolsão fechado,
+## as salas continuam alcançáveis sem minerar, e os bolsões só minerando.
+func _test_layout_rock() -> void:
+	for seed_value in range(1, 60):
+		var layout := DungeonLayout.generate(seed_value)
+		_check(not layout.rock.is_empty(), "semente %d: há passagens tapadas por rocha" % seed_value)
+		for tile: Vector2i in layout.rock:
+			_check(layout.is_floor(tile) and not layout.is_open(tile), "semente %d: a rocha fica num ladrilho de chão fechado" % seed_value)
+			_check(layout.rock[tile] == "", "semente %d: por enquanto a rocha é só pedra" % seed_value)
+		var open := layout.reachable_tiles()
+		var mined := layout.reachable_tiles(true)
+		_check(layout.reachable_rooms() == layout.rooms.size(), "semente %d: o caminho até o baú não depende de minerar" % seed_value)
+		for index in range(layout.pockets.size()):
+			var center := DungeonLayout.world_to_tile(layout.pocket_center(index))
+			_check(not open.has(center) and mined.has(center), "semente %d: o bolsão %d só se alcança minerando" % [seed_value, index])
+		# Minerar tudo abre o andar inteiro.
+		for tile in layout.rock.keys():
+			layout.mine(tile)
+		_check(layout.reachable_tiles().size() == layout.floor_tiles.size(), "semente %d: minerando tudo, todo o chão se alcança" % seed_value)
+
+
+## Na cena: o golpe de espada lasca a rocha à frente, ela cai depois de
+## tantos golpes quanto a dureza da pedra, a passagem abre e a pedra salta
+## dela para a mochila; na volta, a pedra vai para os minerais, não para a
+## despensa.
+func _test_mining() -> void:
+	GameState.new_game()
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 42
+	run.return_scene = ""
+	root.add_child(run)
+	for i in range(3):
+		await physics_frame
+	_check(not run.dungeon_floor.rocks.is_empty(), "o andar tem rochas para minerar")
+	if run.dungeon_floor.rocks.is_empty():
+		run.queue_free()
+		return
+	for enemy in run.enemies.duplicate():
+		enemy.queue_free()
+	run.enemies.clear()
+	var rock: MineableRock = run.dungeon_floor.rocks[0]
+	_check(rock.hardness == Catalog.mineral("pedra").hardness, "a rocha pura tem a dureza da pedra")
+	# O explorador para ao lado da rocha, olhando para ela, num ladrilho aberto.
+	var stand := Vector2i.ZERO
+	for step in DungeonLayout.DIRECTIONS:
+		if run.layout.is_open(rock.tile + step):
+			stand = rock.tile + step
+			break
+	run.explorer.global_position = DungeonLayout.tile_to_world(stand) + Vector3(0.0, 0.05, 0.0)
+	var toward := rock.global_position - run.explorer.global_position
+	run.explorer.rotation.y = atan2(toward.x, toward.z)
+	run.explorer.camera = null
+	await physics_frame
+	_check(run.explorer.rock_in_reach() == rock, "a rocha à frente fica ao alcance do golpe")
+	_check(run._nearby() == "rock", "perto da rocha, a dica é minerar")
+	for i in range(rock.hardness - 1):
+		run.explorer.swing_hits()
+	_check(rock.is_intact() and run.layout.is_rock(rock.tile), "a rocha aguenta os primeiros golpes")
+	run.explorer.swing_hits()
+	_check(not rock.is_intact() and run.layout.is_open(rock.tile), "no último golpe a rocha cai e a passagem abre")
+	var stones := 0
+	for pickup in run.loot:
+		if is_instance_valid(pickup) and pickup.item == MineableRock.STONE:
+			stones += 1
+	_check(stones >= Catalog.mineral("pedra").min_yield, "a rocha solta pedra")
+	await create_timer(LootPickup.POP_TIME + 0.2).timeout
+	for pickup in run.loot.duplicate():
+		if is_instance_valid(pickup) and pickup.landed:
+			run.collect(pickup)
+	var carried := int(run.backpack.get(MineableRock.STONE, 0))
+	_check(carried == stones, "a pedra vai para a mochila")
+	run.finish("stairs")
+	_check(GameState.mineral_stock(MineableRock.STONE) == carried and GameState.stock(MineableRock.STONE) == 0, "na volta, a pedra entra nos minerais, não na despensa")
+	GameState.load_game()
+	_check(GameState.mineral_stock(MineableRock.STONE) == carried, "os minerais ficam no save")
+	GameState.expedition_note = ""
+	run.queue_free()
+	await process_frame

@@ -5,10 +5,13 @@ extends CharacterBody3D
 ## dano e, com escudo, deixa bloquear (segurar o botão) os golpes de frente. Anda como na taverna (WASD em relação à câmera, Shift corre,
 ## Espaço dá o dash), e o dash deixa ele intocável por um instante. O ataque
 ## é um golpe em arco à frente, com recarga curta; se um esqueleto está perto
-## e mais ou menos à frente, ele vira para ele antes de golpear.
+## e mais ou menos à frente, ele vira para ele antes de golpear. O golpe
+## também minera a rocha que tapa passagens (MineableRock) à frente dele.
 
 signal hurt(health: float)
 signal died
+## Um golpe acertou um bloco de rocha minerável.
+signal mined(rock: MineableRock)
 
 const CHARACTER := "res://assets/kaykit_customers/characters/Knight.glb"
 const MODEL_SCALE := 0.55
@@ -27,6 +30,10 @@ const ATTACK_HIT_DELAY := 0.2
 const ATTACK_RANGE := 2.1
 const ATTACK_ARC_COS := 0.42
 const ATTACK_DAMAGE := 1
+## Minerar: até que distância da face do bloco de rocha o golpe chega e quão
+## de frente ele precisa estar (cosseno, uns 55°).
+const MINE_RANGE := 1.2
+const MINE_ARC_COS := 0.55
 ## Animação do golpe mais rápida que a original, para o ataque ser ágil.
 const ATTACK_ANIMATION_SPEED := 2.0
 ## Depois de levar um golpe ele pisca e fica intocável por este tempo.
@@ -253,7 +260,38 @@ func swing_hits() -> int:
 			continue
 		enemy.take_hit(attack_damage(), to_enemy.normalized() if distance > 0.01 else facing())
 		hits += 1
+	var rock := rock_in_reach()
+	if rock != null and rock.take_hit(mining_power()):
+		mined.emit(rock)
+		hits += 1
 	return hits
+
+
+## O bloco de rocha minerável mais perto, à frente e ao alcance do golpe.
+func rock_in_reach() -> MineableRock:
+	var best: MineableRock = null
+	var best_distance := INF
+	for node in get_tree().get_nodes_in_group(MineableRock.GROUP):
+		var rock := node as MineableRock
+		if rock == null or not rock.is_intact():
+			continue
+		var to_rock := rock.global_position - global_position
+		to_rock.y = 0.0
+		# A distância até a face do bloco, não até o meio dele.
+		var distance := maxf(absf(to_rock.x), absf(to_rock.z)) - MineableRock.SIZE * 0.5
+		if distance > MINE_RANGE or to_rock.length() < 0.01:
+			continue
+		if facing().dot(to_rock.normalized()) < MINE_ARC_COS:
+			continue
+		if distance < best_distance:
+			best_distance = distance
+			best = rock
+	return best
+
+
+## Quanto cada golpe tira da rocha (a picareta, no futuro, tira mais).
+func mining_power() -> int:
+	return 1 + int(stats.get("mining", 0))
 
 
 func dash() -> bool:

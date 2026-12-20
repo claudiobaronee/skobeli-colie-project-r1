@@ -13,8 +13,8 @@ descreve as regras, os controles e o cardápio.
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), despensa, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
-  `user://save_1.json`; `RecipeData`, `IngredientData` e `UpgradeData` são os Resources de `data/`, que o
+  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), despensa, minerais (a pedra minerada), receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
+  `user://save_1.json`; `RecipeData`, `IngredientData`, `UpgradeData` e `MineralData` são os Resources de `data/`, que o
   `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
   (`UiIcons`) o menu do Esc (`PauseMenu`) e os painéis da taverna antes do turno (`TavernPanel`, com a
@@ -22,20 +22,24 @@ descreve as regras, os controles e o cardápio.
 - `scripts/settings/`: `GameSettings`, as teclas e a câmera que o jogador escolhe no menu,
   salvas em `user://configuracoes.cfg`. As teclas padrão ficam em `GameSettings.DEFAULT_KEYS`;
   ação nova aparece sozinha no menu, dê um nome a ela em `GameSettings.ACTION_LABELS`.
-- `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pela boca de caverna do salão de pedra, em frente à porta da taverna.
+- `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pela boca de caverna do morro do vilarejo, em frente à porta da taverna.
   A armadura: `ArmorData` (Resources em `data/armor/`, listados no `Catalog` com os sets em
   `Catalog.ARMOR_SETS`), a coleção e o que está vestido em `GameState` (`armor_stats()` soma os bônus),
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.
   `DungeonLayout` gera a planta do andar a partir de uma semente (`GameState.dungeon_seed()`),
-  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `Explorer` é o herói com espada, `SkeletonEnemy` os inimigos
+  com atalhos e bolsões tapados por rocha (`layout.rock`, com o veio de cada bloco em `vein_for`, por enquanto só pedra),
+  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `MineableRock` a rocha que o golpe de espada minera (solta pedra; minério novo é um `MineralData` em `data/minerals/`), `Explorer` é o herói com espada, `SkeletonEnemy` os inimigos
   (vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.
+- `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e a boca de caverna;
+  `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
+  e a floresta que fecha o mapa); `Village.bounds()` é até onde o garçom anda lá fora.
 - `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador);
   `scripts/world/rig_animations.gd` põe as animações KayKit nos bonecos.
-  `CaveDressing` (rocha, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) veste a
-  caverna.
+  `CaveDressing` (rocha, pedras calombudas, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) veste a
+  masmorra e a boca de caverna.
 - `assets/`: modelos KayKit (CC0), creditados em `ASSET_CREDITS.md`.
 
 ## Skills
