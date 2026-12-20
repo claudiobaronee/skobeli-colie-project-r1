@@ -52,8 +52,12 @@ const ENTRANCE_Z := 3.0
 const MENU_BOARD_SPOT := Vector3(1.0, 0.0, 9.6)
 ## O baú de melhorias, encostado na parede da frente; o garçom o abre daqui.
 const UPGRADE_CHEST_SPOT := Vector3(6.0, 0.0, 1.6)
-## O alçapão da masmorra, no chão perto da parede da frente.
-const DUNGEON_HATCH_SPOT := Vector3(10.0, 0.0, 1.1)
+## Onde o garçom fica para descer à masmorra: na frente da boca de caverna,
+## na parede de pedra do salão de fora, em frente à porta
+## (DungeonTavern.cave_center(ENTRANCE_Z) fica em x = -10, z = 3,5).
+const DUNGEON_CAVE_SPOT := Vector3(-8.6, 0.0, 3.5)
+## Até onde o garçom anda no salão de pedra, antes das paredes da caverna.
+const HALL_EDGE := 0.8
 const DUNGEON_SCENE := "res://dungeon.tscn"
 ## O manequim de armadura, na parede da frente, e onde o garçom fica para usá-lo.
 const MANNEQUIN_SPOT := Vector3(13.0, 0.0, 1.6)
@@ -209,6 +213,8 @@ func _ready() -> void:
 	room_width = GameState.room_width()
 	tavern_scene = DungeonTavern.new(room_width, ROOM_SIZE, ENTRANCE_Z)
 	add_child(tavern_scene)
+	# O dia começa: a porta abre (quem volta da masmorra já a encontra aberta).
+	tavern_scene.set_door_open(true, GameState.expedition_note.is_empty())
 	_load_customer_animations()
 	_build_tables()
 	_build_service_counter()
@@ -244,6 +250,8 @@ func _process(delta: float) -> void:
 		_start_closing()
 	if closing and _service_done():
 		shift_finished = true
+		# O turno acabou: a porta fecha junto com o resumo.
+		tavern_scene.set_door_open(false)
 		GameState.finish_day(cash, Reputation.day_stars(shift_scores))
 	_update_hud()
 
@@ -374,12 +382,13 @@ func _physics_process(delta: float) -> void:
 		_update_placement()
 
 
-## The walls stop the waiter, but the door has no wall: this keeps him inside
-## the tavern (the queue comes to him at the door).
+## As paredes da taverna param o garçom, e pela porta ele sai para o salão de
+## pedra; isto o segura antes das paredes da caverna lá fora.
 func _keep_player_in_room() -> void:
 	var spot := player.global_position
-	spot.x = clampf(spot.x, WALL_CLEARANCE, room_width - WALL_CLEARANCE)
-	spot.z = clampf(spot.z, WALL_CLEARANCE, ROOM_SIZE - WALL_CLEARANCE)
+	var margin := DungeonTavern.HALL_MARGIN - HALL_EDGE
+	spot.x = clampf(spot.x, -margin, room_width + margin)
+	spot.z = clampf(spot.z, -margin, ROOM_SIZE + margin)
 	player.global_position = spot
 
 
@@ -393,7 +402,6 @@ func _build_tables() -> void:
 		_add_table(Vector2(entry["x"], entry["z"]), int(entry["capacity"]))
 	_build_menu_board()
 	_build_upgrade_chest()
-	_build_dungeon_hatch()
 	_build_mannequin()
 
 
@@ -702,6 +710,7 @@ func _rebuild_room() -> void:
 		tavern_scene.queue_free()
 	tavern_scene = DungeonTavern.new(room_width, ROOM_SIZE, ENTRANCE_Z)
 	add_child(tavern_scene)
+	tavern_scene.set_door_open(not shift_finished, false)
 
 
 func _panel_open() -> bool:
@@ -738,43 +747,6 @@ func _build_menu_board() -> void:
 func _build_upgrade_chest() -> void:
 	var chest := _make_dungeon_static("chest", Vector3(UPGRADE_CHEST_SPOT.x, 0.0, 0.75), 0.0, Vector3.ONE * 0.6)
 	chest.name = "UpgradeChest"
-
-
-## O alçapão da masmorra: uma grade de ferro numa moldura de tábuas, com a
-## ponta da escada aparecendo e uma luz fria vindo de baixo.
-func _build_dungeon_hatch() -> void:
-	var hatch := Node3D.new()
-	hatch.name = "DungeonHatch"
-	hatch.position = DUNGEON_HATCH_SPOT
-	add_child(hatch)
-	var grate := DungeonTavern._load("floor_tile_big_grate")
-	grate.scale = Vector3(0.3, 0.3, 0.3)
-	grate.position.y = 0.02
-	hatch.add_child(grate)
-	var frame := _material(Color(0.36, 0.22, 0.12))
-	for side in [[Vector3(1.4, 0.06, 0.14), Vector3(0.0, 0.03, -0.67)], [Vector3(1.4, 0.06, 0.14), Vector3(0.0, 0.03, 0.67)],
-			[Vector3(0.14, 0.06, 1.2), Vector3(-0.67, 0.03, 0.0)], [Vector3(0.14, 0.06, 1.2), Vector3(0.67, 0.03, 0.0)]]:
-		var mesh := BoxMesh.new()
-		mesh.size = side[0]
-		var piece := MeshInstance3D.new()
-		piece.mesh = mesh
-		piece.position = side[1]
-		piece.material_override = frame
-		hatch.add_child(piece)
-	for x in [-0.3, 0.3]:
-		var rail := BoxMesh.new()
-		rail.size = Vector3(0.07, 0.5, 0.07)
-		var post := MeshInstance3D.new()
-		post.mesh = rail
-		post.position = Vector3(x, 0.25, -0.45)
-		post.material_override = frame
-		hatch.add_child(post)
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(0.0, -0.2, 0.0)
-	glow.light_color = Color("7fa2ff")
-	glow.light_energy = 1.4
-	glow.omni_range = 2.4
-	hatch.add_child(glow)
 
 
 ## O manequim de armadura: um boneco de madeira de braços abertos num poste,
@@ -842,12 +814,12 @@ func _enter_dungeon() -> void:
 	get_tree().change_scene_to_file(DUNGEON_SCENE)
 
 
-## Voltando da masmorra: o garçom aparece ao lado do alçapão e a taverna
-## conta o que entrou na despensa.
+## Voltando da masmorra: o garçom aparece na frente da boca de caverna e a
+## taverna conta o que entrou na despensa.
 func _arrive_from_dungeon() -> void:
 	if GameState.expedition_note.is_empty():
 		return
-	player.position = DUNGEON_HATCH_SPOT + Vector3(0.0, 0.0, 1.5)
+	player.position = DUNGEON_CAVE_SPOT + Vector3(1.0, 0.0, 0.0)
 	player.reset_physics_interpolation()
 	if follow_camera != null:
 		follow_camera.snap()
@@ -890,7 +862,7 @@ func _hint_parts() -> Array:
 		return [place, [GameSettings.key_text("build_cancel"), "cancelar"]]
 	if planning:
 		var parts: Array = [[GameSettings.key_text("start_day"), "abrir o salão"]]
-		if player != null and _distance_to(DUNGEON_HATCH_SPOT) < INTERACTION_RANGE:
+		if player != null and _distance_to(DUNGEON_CAVE_SPOT) < INTERACTION_RANGE:
 			if GameState.dungeon_done_today() and not GameState.debug_mode:
 				parts.append(["!", "masmorra já explorada hoje"])
 			else:
@@ -1147,9 +1119,9 @@ func _get_available_action() -> Dictionary:
 		if mannequin_distance < best_distance:
 			best_distance = mannequin_distance
 			best_action = {"kind": "armor", "icon": UiIcons.MANNEQUIN}
-		var hatch_distance := _distance_to(DUNGEON_HATCH_SPOT)
-		if hatch_distance < best_distance:
-			best_distance = hatch_distance
+		var cave_distance := _distance_to(DUNGEON_CAVE_SPOT)
+		if cave_distance < best_distance:
+			best_distance = cave_distance
 			var closed := GameState.dungeon_done_today() and not GameState.debug_mode
 			best_action = {"kind": "blocked" if closed else "dungeon", "icon": UiIcons.STAIRS}
 		for table in tables:
@@ -1935,6 +1907,8 @@ func _restart_shift() -> void:
 		follow_camera.snap()
 	player.velocity = Vector3.ZERO
 	_set_waiter_animation("idle")
+	if tavern_scene != null:
+		tavern_scene.set_door_open(true)
 	if hud != null:
 		hud.hide_summary()
 
@@ -2142,10 +2116,9 @@ func _placement_problem(spot: Vector2, footprint: AABB) -> String:
 	if area.end.y > PLACE_MAX_Z:
 		return "Deixe livre o corredor do balcão."
 	var keep_free := [
-		[Rect2(0.0, ENTRANCE_Z - 1.4, 2.6, 2.8), "Não tape a porta da fila."],
+		[Rect2(0.0, ENTRANCE_Z - 1.9, 2.6, 3.8), "Não tape a porta da fila."],
 		[Rect2(UPGRADE_CHEST_SPOT.x - 1.2, 0.0, 2.4, 2.6), "Deixe livre a frente do baú."],
 		[Rect2(0.0, MENU_BOARD_SPOT.z - 1.1, 2.3, 2.2), "Deixe livre a frente da lousa."],
-		[Rect2(DUNGEON_HATCH_SPOT.x - 1.0, 0.0, 2.0, 2.0), "Não tape o alçapão da masmorra."],
 		[Rect2(MANNEQUIN_SPOT.x - 0.8, 0.0, 1.6, 1.9), "Deixe livre a frente do manequim."],
 	]
 	for entry in keep_free:

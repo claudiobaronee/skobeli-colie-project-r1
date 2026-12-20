@@ -22,7 +22,7 @@ descreve as regras, os controles e o cardápio.
 - `scripts/settings/`: `GameSettings`, as teclas e a câmera que o jogador escolhe no menu,
   salvas em `user://configuracoes.cfg`. As teclas padrão ficam em `GameSettings.DEFAULT_KEYS`;
   ação nova aparece sozinha no menu, dê um nome a ela em `GameSettings.ACTION_LABELS`.
-- `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pelo alçapão da taverna.
+- `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pela boca de caverna do salão de pedra, em frente à porta da taverna.
   A armadura: `ArmorData` (Resources em `data/armor/`, listados no `Catalog` com os sets em
   `Catalog.ARMOR_SETS`), a coleção e o que está vestido em `GameState` (`armor_stats()` soma os bônus),
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.

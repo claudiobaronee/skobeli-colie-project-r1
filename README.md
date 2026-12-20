@@ -20,7 +20,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Tab`: abrir e fechar a tela de personagem e inventário (pausa o jogo), na taverna e na masmorra.
 - `Enter`: abrir o salão e começar o turno.
 - `X`: desistir de posicionar uma mesa.
-- `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação, e o alçapão da masmorra abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita (não fica salvo).
+- `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação, e a caverna da masmorra abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita (não fica salvo).
 - `J` ou clique do mouse: golpe de espada, só na masmorra.
 - `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
 - `R`: passar para o próximo dia depois do resumo final.
@@ -38,12 +38,12 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 
 ## Masmorra
 
-Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pelo alçapão no chão, perto da parede da frente (à direita do baú): chegue perto e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
+Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no salão de pedra, do lado de fora, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save: seis a oito salas ligadas por corredores, com a escada de volta na sala de entrada e um baú na sala mais funda.
 
 - O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. Cada um que cai deixa ingredientes no chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
 - A tocha dura 90 segundos. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
-- Depois da volta, o alçapão fica fechado até o dia seguinte.
+- Depois da volta, a caverna fica fechada até o dia seguinte.
 
 ### Armadura
 
@@ -51,7 +51,7 @@ As peças de armadura só vêm da masmorra: os esqueletos guerreiros às vezes d
 
 - São quatro espaços: elmo (corações a mais), peitoral (menos dano), escudo (segure `K` ou o botão direito para bloquear os golpes de frente; o explorador anda mais devagar) e botas (o dash recarrega mais rápido).
 - Três sets de quatro peças, cada um com um bônus quando está completo: **Couro do Batedor** (a tocha dura 30 s a mais), **Ferro da Guarda** (+2 corações) e **Pele do Bárbaro** (o golpe de espada tira o dobro).
-- Para vestir, use o **manequim** na parede da frente, à direita do alçapão (`E` perto dele, antes de abrir o salão). O painel mostra o boneco com o que está vestido, o total na masmorra e as peças de cada set (as que faltam aparecem como "???"). O garçom também usa a armadura no salão, e os corações a mais aparecem azulados no HUD da masmorra.
+- Para vestir, use o **manequim** na parede da frente, à direita do baú (`E` perto dele, antes de abrir o salão). O painel mostra o boneco com o que está vestido, o total na masmorra e as peças de cada set (as que faltam aparecem como "???"). O garçom também usa a armadura no salão, e os corações a mais aparecem azulados no HUD da masmorra.
 - A tela de **personagem e inventário** (`Tab`) mostra o boneco vestido, os espaços (elmo, peitoral, escudo, botas e espada), o que a armadura dá e o bônus de set, ou quantas peças faltam para ele. Nas abas: as peças achadas (um clique veste ou tira, também no meio da masmorra; os corações não passam do novo máximo), a mochila da descida, a despensa e as receitas. Passe o mouse sobre um item para ver a dica. O jogo fica pausado com a tela aberta.
 - Com o `F1` ligado, todas as peças ficam disponíveis no manequim para testar.
 - As peças são arquivos `.tres` em `data/armor/`.
@@ -60,7 +60,7 @@ As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, ed
 
 ## Ciclo do turno
 
-1. Grupos de uma a quatro pessoas esperam na fila no salão da masmorra, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
+1. Grupos de uma a quatro pessoas esperam na fila no salão da masmorra, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. A porta tem 2 m de largura, abre para fora quando o dia começa e fecha no resumo do fim do turno. O garçom pode sair por ela e andar pelo salão de pedra até as paredes da caverna; os pilares de lá têm colisão, o entulho não. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
 2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares). Na porta, `E` tira o grupo da fila e ele passa a andar atrás do garçom, com o balão de paciência em cima (a paciência da fila continua gastando e, se acabar no caminho, o grupo some em poeira). As mesas livres em que ele cabe mostram um bonequinho; `E` perto de uma delas senta o grupo ali, e `E` de volta na porta o devolve ao começo da fila. **Barulho:** um grupo silencioso perde paciência 50% mais rápido para cada mesa vizinha (a menos de 4,5 m, com as mesas do primeiro dia só as do lado) com um grupo barulhento; os barulhentos não se incomodam. Por isso vale escolher onde sentar cada um. Sobre cada grupo da fila aparece um balão com sua posição, um bonequinho por pessoa e uma barra de paciência que vai do verde ao vermelho; um X vermelho marca quem não cabe em nenhuma mesa livre. Escolha com `Q` ou `1`-`3` qual grupo levar: o escolhido ganha contorno amarelo e é o que `E` chama. Sem escolha, `E` chama o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.

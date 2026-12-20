@@ -1,7 +1,7 @@
 class_name DungeonRun
 extends Node3D
-## Uma expedição à masmorra (a cena dungeon.tscn). O garçom desce pelo
-## alçapão da taverna antes de abrir o salão, uma vez por dia, e chega a um
+## Uma expedição à masmorra (a cena dungeon.tscn). O garçom desce pela
+## caverna em frente à porta da taverna antes de abrir o salão, uma vez por dia, e chega a um
 ## andar sorteado com a semente do dia (DungeonLayout). Esqueletos guardam
 ## as salas; eles e o baú da sala mais funda deixam cair ingredientes,
 ## principalmente o cogumelo das cavernas, que o fornecedor não vende.

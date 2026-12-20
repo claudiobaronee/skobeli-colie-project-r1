@@ -16,7 +16,7 @@ func _initialize() -> void:
 	_test_layout()
 	_test_bring_home()
 	await _test_run()
-	await _test_tavern_hatch()
+	await _test_tavern_cave()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -181,14 +181,30 @@ func _test_run() -> void:
 	await process_frame
 
 
-func _test_tavern_hatch() -> void:
+func _test_tavern_cave() -> void:
 	GameState.new_game()
 	var scene: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	await physics_frame
-	scene.player.global_position = scene.DUNGEON_HATCH_SPOT + Vector3(0.0, 0.0, 1.0)
-	_check(scene._get_available_action().get("kind") == "dungeon", "perto do alçapão, E desce à masmorra")
+	var cave := DungeonTavern.cave_center(scene.ENTRANCE_Z)
+	_check(absf(scene.DUNGEON_CAVE_SPOT.z - cave.z) < 0.01 and scene.DUNGEON_CAVE_SPOT.x > cave.x, "o garçom desce na frente da boca de caverna")
+	_check(scene.tavern_scene.find_child("DungeonCave", false, false) != null, "a boca de caverna fica no salão de fora")
+	await create_timer(DungeonTavern.DOOR_SWING_TIME + 0.2).timeout
+	_check(scene.tavern_scene._door_leaf != null and scene.tavern_scene.is_door_open(), "a porta fica aberta no começo do dia")
+	if scene.tavern_scene._door_leaf != null:
+		var leaf_mesh := scene.tavern_scene._door_leaf.get_child(0) as MeshInstance3D
+		var leaf_center: Vector3 = leaf_mesh.global_transform * leaf_mesh.get_aabb().get_center()
+		_check(leaf_center.x < -0.5, "a folha abre para fora da taverna (x = %.2f)" % leaf_center.x)
+	# O garçom sai pela porta e anda lá fora até a caverna.
+	scene.player.global_position = Vector3(-6.0, 0.0, scene.ENTRANCE_Z)
+	scene._keep_player_in_room()
+	_check(scene.player.global_position.x < -5.0, "o garçom anda no salão de fora")
+	scene.player.global_position = Vector3(-30.0, 0.0, scene.ENTRANCE_Z)
+	scene._keep_player_in_room()
+	_check(scene.player.global_position.x > -DungeonTavern.HALL_MARGIN, "e para antes da parede da caverna")
+	scene.player.global_position = scene.DUNGEON_CAVE_SPOT + Vector3(0.5, 0.0, 0.0)
+	_check(scene._get_available_action().get("kind") == "dungeon", "perto da caverna, E desce à masmorra")
 	GameState.dungeon_day = GameState.day
-	_check(scene._get_available_action().get("kind") == "blocked", "depois da ida do dia, o alçapão fica fechado")
+	_check(scene._get_available_action().get("kind") == "blocked", "depois da ida do dia, a caverna fica fechada")
 	scene.queue_free()
 	await process_frame

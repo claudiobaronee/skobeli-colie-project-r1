@@ -319,7 +319,7 @@ func _armor_card(piece: ArmorData) -> Control:
 func _fill_backpack(page: VBoxContainer) -> void:
 	_clear(page)
 	if run == null:
-		page.add_child(_empty_note("A mochila só vai junto na masmorra: desça pelo alçapão e o que você pegar aparece aqui."))
+		page.add_child(_empty_note("A mochila só vai junto na masmorra: desça pela caverna e o que você pegar aparece aqui."))
 		return
 	if run.backpack.is_empty() and run.found_recipes.is_empty() and run.found_armor.is_empty():
 		page.add_child(_empty_note("A mochila ainda está vazia. Os esqueletos derrubam ingredientes e o baú fica na sala mais funda."))
