@@ -6,7 +6,11 @@ extends CharacterBody3D
 ## se não o achar, para. Leva um empurrão a cada golpe de espada.
 ##
 ## Só "vê" o explorador se nenhuma parede está no meio (raio contra a camada
-## das paredes).
+## das paredes, onde também ficam as pedras grandes).
+##
+## Vida, dano e velocidade de cada tipo ficam em EnemyStats. O rogue fica
+## agachado atrás de uma pedra (`hide_behind`) até o explorador chegar a menos
+## de EnemyStats.HIDDEN_NOTICE ou acertá-lo, e bate mais forte pelas costas.
 
 signal died(enemy: SkeletonEnemy)
 ## O mago lança uma bola de gelo (DungeonRun cria a IceBolt).
@@ -15,14 +19,17 @@ signal cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3)
 const GROUP := "dungeon_enemy"
 const DIR := "res://assets/kaykit_skeletons/"
 const MODEL_SCALE := 0.55
-## Os tipos: modelo, vida, velocidade correndo e dano do golpe.
-const KINDS := {
-	"minion": {"model": "Skeleton_Minion.glb", "health": 3, "speed": 2.7, "damage": 1},
-	"rogue": {"model": "Skeleton_Rogue.glb", "health": 2, "speed": 3.5, "damage": 1},
-	"warrior": {"model": "Skeleton_Warrior.glb", "health": 5, "speed": 2.3, "damage": 2},
-	## O mago fica longe e lança bolas de gelo (só nas Catacumbas alagadas).
-	"mage": {"model": "Skeleton_Mage.glb", "health": 2, "speed": 2.4, "damage": 1, "ranged": true},
+## O modelo de cada tipo (os números ficam em EnemyStats). O mago fica longe
+## e lança bolas de gelo (só nas Catacumbas alagadas).
+const MODELS := {
+	"minion": "Skeleton_Minion.glb",
+	"rogue": "Skeleton_Rogue.glb",
+	"warrior": "Skeleton_Warrior.glb",
+	"mage": "Skeleton_Mage.glb",
 }
+## O golpe é pelas costas quando o explorador olha para longe do esqueleto
+## (o produto da direção dele com a do esqueleto até ele passa disto).
+const BACKSTAB_COS := 0.3
 ## O mago: lança a até CAST_RANGE, recua se o explorador chega a menos de
 ## KEEP_AWAY e lança de CAST_INTERVAL em CAST_INTERVAL segundos.
 const CAST_RANGE := 7.0
@@ -55,8 +62,9 @@ const ANIMATIONS := {
 	"hit": "Hit_B",
 	"death": "Death_A",
 	"cast": "Ranged_Magic_Shoot",
+	"hide": "Crouching",
 }
-const LOOPING: Array[String] = ["idle", "walk", "run"]
+const LOOPING: Array[String] = ["idle", "walk", "run", "hide"]
 
 enum State { IDLE, CHASE, ATTACK, HURT, DEAD }
 
@@ -65,11 +73,19 @@ var health := 3
 var max_health := 3
 var speed := 2.7
 var damage := 1
+## O dano pelas costas do explorador (o do rogue é maior).
+var backstab_damage := 1
 ## Ataca de longe (o mago).
 var ranged := false
+## Agachado atrás de uma pedra, esperando (o rogue).
+var hidden := false
+## A pedra que o esconde: não conta como parede quando ele procura o
+## explorador perto.
+var cover: CollisionObject3D
 ## Vida e dano do tipo, antes da dificuldade da descida (set_difficulty).
 var base_health := 3
-var base_damage := 1
+var base_damage := 1.0
+var base_backstab := 1.0
 var state := State.IDLE
 var target: Explorer
 
@@ -86,15 +102,16 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
 func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
-	kind = p_kind if KINDS.has(p_kind) else "minion"
-	var stats: Dictionary = KINDS[kind]
+	kind = p_kind if EnemyStats.KINDS.has(p_kind) else "minion"
+	var stats := EnemyStats.of(kind)
 	base_health = int(stats["health"])
-	base_damage = int(stats["damage"])
+	base_damage = float(stats["damage"])
+	base_backstab = float(stats.get("backstab", stats["damage"]))
 	max_health = base_health
 	health = max_health
 	speed = float(stats["speed"])
-	damage = base_damage
 	ranged = bool(stats.get("ranged", false))
+	set_difficulty(1.0)
 	target = p_target
 	return self
 
@@ -106,7 +123,16 @@ func set_difficulty(difficulty: float) -> void:
 	var new_max := ceili(float(base_health) * difficulty)
 	health = maxi(health + new_max - max_health, 1)
 	max_health = new_max
-	damage = maxi(floori(float(base_damage) * difficulty), 1)
+	damage = EnemyStats.scaled_damage(base_damage, difficulty)
+	backstab_damage = EnemyStats.scaled_damage(base_backstab, difficulty)
+
+
+## Agacha atrás da pedra `rock`, olhando para `watch` (a porta da sala).
+func hide_behind(rock: CollisionObject3D, watch: Vector3) -> void:
+	hidden = true
+	cover = rock
+	var to_watch := watch - position
+	rotation.y = atan2(to_watch.x, to_watch.z)
 
 
 func _ready() -> void:
@@ -119,7 +145,7 @@ func _ready() -> void:
 	collider.shape = capsule
 	collider.position.y = 0.75
 	add_child(collider)
-	var scene := load(DIR + String(KINDS[kind]["model"])) as PackedScene
+	var scene := load(DIR + String(MODELS[kind])) as PackedScene
 	_model = scene.instantiate() as Node3D if scene != null else Node3D.new()
 	_model.scale = Vector3.ONE * MODEL_SCALE
 	# Os esqueletos chamam o rig de "Rig"; as animações procuram "Rig_Medium"
@@ -137,7 +163,7 @@ func _ready() -> void:
 		sword.scale = Vector3.ONE / MODEL_SCALE * 0.85
 		hand.add_child(sword)
 	_animation = RigAnimations.attach(_model, ANIMATIONS, LOOPING)
-	_play("idle")
+	_play("hide" if hidden else "idle")
 	_flash_material = StandardMaterial3D.new()
 	_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -173,7 +199,7 @@ func _physics_process(delta: float) -> void:
 			if _timer <= 0.0:
 				state = State.CHASE
 		State.IDLE:
-			if _sees_target(SIGHT):
+			if (_notices_from_hiding() if hidden else _sees_target(SIGHT)):
 				_alert()
 		State.CHASE:
 			wanted = _chase(delta)
@@ -186,7 +212,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 	move_and_slide()
 	if state == State.IDLE:
-		_play("idle")
+		_play("hide" if hidden else "idle")
 	elif state == State.CHASE:
 		_play("run" if wanted.length() > speed * 0.6 else ("walk" if wanted.length() > 0.1 else "idle"))
 
@@ -195,6 +221,7 @@ func _physics_process(delta: float) -> void:
 func _alert() -> void:
 	if state == State.DEAD or target == null:
 		return
+	hidden = false
 	_last_seen = target.global_position
 	if state == State.IDLE:
 		state = State.CHASE
@@ -257,6 +284,21 @@ func _sees_target(reach: float) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+## Escondido, só nota o explorador bem perto, e a própria pedra não tapa
+## (as paredes, sim).
+func _notices_from_hiding() -> bool:
+	if target == null or not target.is_alive() or not is_inside_tree():
+		return false
+	var from := global_position + Vector3(0.0, 1.0, 0.0)
+	var to := target.global_position + Vector3(0.0, 1.0, 0.0)
+	if from.distance_to(to) > EnemyStats.HIDDEN_NOTICE:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, to, DungeonTavern.WALL_LAYER)
+	if cover != null and is_instance_valid(cover):
+		query.exclude = [cover.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
 ## O mago vendo o explorador de perto o bastante: vira para ele, recua se
 ## ele chega perto demais e lança quando o tempo deixa.
 func _keep_casting(to_target: Vector3, delta: float) -> Vector3:
@@ -303,7 +345,20 @@ func _strike() -> void:
 	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 	if distance > 0.5 and forward.dot(to_target / distance) < HIT_ARC_COS:
 		return
-	target.take_hit(damage, to_target.normalized() if distance > 0.01 else forward)
+	target.take_hit(strike_damage(), to_target.normalized() if distance > 0.01 else forward)
+
+
+## O dano do golpe agora: pelas costas do explorador (ele olhando para longe
+## do esqueleto), o de backstab; de frente ou de lado, o normal. O escudo só
+## segura golpes de frente, então não segura o backstab.
+func strike_damage() -> int:
+	if target == null:
+		return damage
+	var to_target := target.global_position - global_position
+	to_target.y = 0.0
+	if to_target.length() > 0.01 and target.facing().dot(to_target.normalized()) > BACKSTAB_COS:
+		return backstab_damage
+	return damage
 
 
 ## Levou um golpe de espada: perde vida, é empurrado e para o que fazia.

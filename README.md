@@ -46,6 +46,17 @@ A masmorra tem níveis (`scripts/dungeon/dungeon_levels.gd`). Com mais de um lib
 1. **Cripta rasa** (dificuldade 2): minion, rogue e guerreiro; cogumelo das cavernas e o pergaminho do ensopado.
 2. **Catacumbas alagadas** (2,5; liberada pelo pergaminho do ensopado): luz azul-esverdeada, tochas de chama fria e poças grandes que deixam o explorador 20% mais lento. Só há **magos esqueletos** (2 de vida antes da dificuldade), que fica longe, recua se o explorador chega perto e a cada 2,5 s lança uma bola de gelo lenta (1 de dano antes da dificuldade; o dash desvia e o escudo segura). Eles deixam cair peixe cego e musgo luminoso, e o baú do fundo, guardado por dois magos, tem o pergaminho do **Peixe cego na brasa**.
 
+Os esqueletos (vida, dano e velocidade ficam todos em `scripts/dungeon/enemy_stats.gd`; mude lá, e o jogo e os testes acompanham). A tabela mostra os valores do código, antes da dificuldade, e entre parênteses o que se sente na Cripta rasa (dificuldade 2):
+
+| Esqueleto | Vida | Dano | Pelas costas | Velocidade | Jeito |
+| --- | --- | --- | --- | --- | --- |
+| Minion | 3 (6) | 1 (2) | igual | 2,7 m/s | corre atrás e golpeia de perto |
+| Rogue | 2 (4) | 1,5 (3) | 2 (4) | 3,5 m/s | fica escondido atrás de uma pedra |
+| Guerreiro | 5 (10) | 2 (4) | igual | 2,3 m/s | só longe da entrada; guarda o baú |
+| Mago | 2 (5 nas Catacumbas) | 1 (2 nas Catacumbas) | igual | 2,4 m/s | só nas Catacumbas; lança bolas de gelo de longe |
+
+- Todo **rogue** fica agachado atrás de uma pedra grande, no lado da sala longe da porta. Escondido, ele só nota o explorador a menos de 3 m ou quando leva um golpe, e aí corre (é o mais rápido). Se acerta o explorador pelas costas, tira o dano de backstab, que o escudo não segura (o escudo só bloqueia golpes de frente).
+- As pedras grandes (do tamanho do personagem ou maiores), nas salas da masmorra e no salão de pedra, têm colisão: não dá para atravessá-las, e elas tapam a visão dos esqueletos.
 - O explorador tem 6 corações e uma espada: `J` ou o clique golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. No golpe final, o esqueleto some numa nuvenzinha de poeira, como os clientes que perdem a paciência, e dela saltam ingredientes para o chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
 - A tocha dura 90 segundos. Em cada descida, um esqueleto sorteado carrega uma **tocha de reserva**, que salta do saque quando ele vira poeira (uma por dia). Com ela, um ícone de tocha aparece no HUD, e `T` a acende: a luz volta ao máximo, mas a dificuldade da descida sobe 0,5 na hora, também para os esqueletos de pé (vida multiplicada pela dificuldade, arredondada para cima, e dano multiplicado, arredondado para baixo). A dificuldade aparece ao lado da tocha e volta à base do nível na descida seguinte; uma tocha não acesa se perde na volta. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.

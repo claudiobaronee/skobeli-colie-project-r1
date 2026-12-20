@@ -152,7 +152,8 @@ func _apply_camera_settings() -> void:
 
 
 ## Esqueletos em toda sala que não é a de entrada; mais nas salas fundas, e
-## os guerreiros só longe da entrada. A sala do baú tem dois guardas.
+## os guerreiros só longe da entrada. A sala do baú tem dois guardas. Cada
+## rogue agacha atrás de uma pedra grande, longe da porta, à espera.
 func _spawn_enemies() -> void:
 	for index in range(layout.rooms.size()):
 		var room := layout.rooms[index]
@@ -185,7 +186,14 @@ func _spawn_enemies() -> void:
 			var spot := DungeonLayout.tile_to_world(tile) + Vector3(_rng.randf_range(-0.4, 0.4), 0.0, _rng.randf_range(-0.4, 0.4))
 			if room["kind"] == "treasure":
 				spot = dungeon_floor.chest_spot + Vector3(-1.6 if kind == "warrior" else 1.6, 0.0, 1.3)
-			spawn_enemy(kind, spot)
+			var hiding := {}
+			if bool(EnemyStats.of(kind).get("hides", false)):
+				hiding = dungeon_floor.add_hiding_rock(index)
+				if not hiding.is_empty():
+					spot = hiding["spot"]
+			var enemy := spawn_enemy(kind, spot)
+			if bool(EnemyStats.of(kind).get("hides", false)):
+				enemy.hide_behind(hiding.get("rock"), hiding.get("watch", layout.room_center(index)))
 	# Uma tocha por dia: um dos esqueletos do andar a carrega.
 	if not enemies.is_empty():
 		torch_carrier = enemies[_rng.randi_range(0, enemies.size() - 1)]

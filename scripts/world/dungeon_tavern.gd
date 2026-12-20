@@ -317,7 +317,9 @@ func _build_hall() -> void:
 		["candle_triple", Vector3(-2.0, 0.0, entrance_z + 5.0), 0.0, 0.5],
 	]
 	for prop in props:
-		_model(prop[0], prop[1], deg_to_rad(prop[2]), Vector3.ONE * prop[3])
+		var model := _model(prop[0], prop[1], deg_to_rad(prop[2]), Vector3.ONE * prop[3])
+		if is_big_rock(prop[0]):
+			rock_collider(self, model)
 
 
 ## A boca de caverna que desce à masmorra, no lugar de um bloco da parede de
@@ -480,6 +482,38 @@ func _model(piece: String, position: Vector3, yaw: float, model_scale: Variant, 
 		shape.position = bounds.get_center()
 		body.add_child(shape)
 	return model
+
+
+## As pedras grandes (do tamanho do personagem ou maiores: as duas têm 1,75 m
+## de altura com metade do tamanho). Elas têm colisão.
+const BIG_ROCKS: Array[String] = ["rubble_large", "rubble_half"]
+## O monte de pedra é mais largo embaixo: a caixa de colisão pega esta parte
+## da base, para o personagem não bater no ar antes de encostar na pedra.
+const ROCK_FOOTPRINT := 0.75
+
+
+static func is_big_rock(piece: String) -> bool:
+	return BIG_ROCKS.has(piece)
+
+
+## A colisão de uma pedra grande já posta em `parent`: uma caixa na camada
+## das paredes (tapa também a visão dos esqueletos) e na do chão de andar.
+static func rock_collider(parent: Node3D, model: Node3D) -> StaticBody3D:
+	var bounds := mesh_bounds(model)
+	var body := StaticBody3D.new()
+	body.name = "RockCollider"
+	body.collision_layer = WALL_LAYER | 1
+	body.collision_mask = 0
+	body.position = model.position
+	body.rotation.y = model.rotation.y
+	parent.add_child(body)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(bounds.size.x * ROCK_FOOTPRINT, bounds.size.y, bounds.size.z * ROCK_FOOTPRINT)
+	shape.shape = box
+	shape.position = bounds.get_center()
+	body.add_child(shape)
+	return body
 
 
 ## A caixa que envolve as malhas do modelo, no espaço do próprio nó pai do

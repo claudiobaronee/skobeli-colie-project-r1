@@ -15,7 +15,9 @@ func _initialize() -> void:
 	await process_frame
 	_test_layout()
 	_test_bring_home()
+	_test_enemy_stats()
 	await _test_run()
+	await _test_rogue()
 	await _test_tavern_cave()
 	await _test_catacombs()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
@@ -44,6 +46,22 @@ func _test_layout() -> void:
 		if layout.signature() != first.signature():
 			different += 1
 	_check(different > 50, "sementes diferentes dão andares diferentes")
+
+
+## A tabela de EnemyStats, com a dificuldade 2 da Cripta rasa: o rogue tem
+## menos vida que o minion, mas bate mais forte, e mais ainda pelas costas.
+func _test_enemy_stats() -> void:
+	var crypt := float(DungeonLevels.get_level(1)["difficulty"])
+	_check(EnemyStats.health_at("minion", crypt) == 6 and EnemyStats.damage_at("minion", crypt) == 2, "na Cripta, o minion tem 6 de vida e 2 de dano")
+	_check(EnemyStats.health_at("rogue", crypt) == 4, "na Cripta, o rogue tem 4 de vida")
+	_check(EnemyStats.damage_at("rogue", crypt) == 3, "na Cripta, o rogue tira 3 de frente")
+	_check(EnemyStats.backstab_at("rogue", crypt) == 4, "na Cripta, o rogue tira 4 pelas costas")
+	_check(EnemyStats.backstab_at("minion", crypt) == EnemyStats.damage_at("minion", crypt), "sem backstab, pelas costas é o dano normal")
+	for kind in ["minion", "rogue", "warrior", "mage"]:
+		var enemy := SkeletonEnemy.new().setup(kind, null)
+		enemy.set_difficulty(crypt)
+		_check(enemy.max_health == EnemyStats.health_at(kind, crypt) and enemy.damage == EnemyStats.damage_at(kind, crypt), "o %s usa a tabela de EnemyStats" % kind)
+		enemy.free()
 
 
 func _test_bring_home() -> void:
@@ -247,6 +265,62 @@ func _test_tavern_cave() -> void:
 	GameState.dungeon_day = GameState.day
 	_check(scene._get_available_action().get("kind") == "blocked", "depois da ida do dia, a caverna fica fechada")
 	scene.queue_free()
+	await process_frame
+
+
+## O rogue: todos agacham atrás de uma pedra grande, só notam o explorador
+## de perto, e o golpe pelas costas tira mais. As pedras grandes têm colisão.
+func _test_rogue() -> void:
+	DungeonLevels.chosen = 1
+	var rogues := 0
+	for seed_value in [3, 7, 11, 42, 99]:
+		GameState.new_game()
+		var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+		run.seed_override = seed_value
+		run.return_scene = ""
+		root.add_child(run)
+		await physics_frame
+		for enemy in run.enemies:
+			if enemy.kind != "rogue":
+				continue
+			rogues += 1
+			_check(enemy.hidden and enemy.cover != null, "semente %d: todo rogue começa escondido atrás de uma pedra" % seed_value)
+			if enemy.cover != null:
+				_check(enemy.cover.global_position.distance_to(enemy.global_position) < DungeonFloor.HIDE_GAP + 0.3, "semente %d: a pedra fica junto do rogue" % seed_value)
+				_check(enemy.cover.collision_layer & DungeonTavern.WALL_LAYER != 0, "semente %d: a pedra tem colisão e tapa a visão" % seed_value)
+			var tile := DungeonLayout.world_to_tile(enemy.global_position)
+			_check(run.layout.is_floor(tile), "semente %d: o rogue agacha no chão da sala" % seed_value)
+		for node in run.dungeon_floor.find_children("RockCollider*", "StaticBody3D", false, false):
+			_check((node as StaticBody3D).collision_layer & 1 != 0, "semente %d: as pedras grandes dos cantos barram o caminho" % seed_value)
+		run.queue_free()
+		await process_frame
+	_check(rogues > 0, "as sementes testadas têm rogues")
+
+	# Escondido, só nota de perto; o backstab tira mais e passa pelo escudo.
+	GameState.new_game()
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 42
+	run.return_scene = ""
+	root.add_child(run)
+	await physics_frame
+	for enemy in run.enemies:
+		enemy.take_hit(999, Vector3.LEFT)
+	var explorer := run.explorer
+	var rogue := run.spawn_enemy("rogue", explorer.global_position + explorer.facing() * 5.0)
+	rogue.hide_behind(null, explorer.global_position)
+	for i in range(4):
+		await physics_frame
+	_check(rogue.hidden and rogue.state == SkeletonEnemy.State.IDLE, "escondido, o rogue não nota o explorador a 5 m")
+	rogue.global_position = explorer.global_position + explorer.facing() * 2.0
+	for i in range(3):
+		await physics_frame
+	_check(not rogue.hidden and rogue.state != SkeletonEnemy.State.IDLE, "a menos de 3 m, ele sai do esconderijo")
+	_check(rogue.strike_damage() == 3, "de frente, o rogue tira 3 na Cripta")
+	explorer.rotation.y += PI
+	_check(rogue.strike_damage() == 4, "pelas costas, o rogue tira 4 na Cripta")
+	var minion := run.spawn_enemy("minion", explorer.global_position - explorer.facing() * 1.2)
+	_check(minion.strike_damage() == minion.damage, "o minion tira o mesmo pelas costas")
+	run.queue_free()
 	await process_frame
 
 
