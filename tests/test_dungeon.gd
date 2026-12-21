@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_bring_home()
 	_test_enemy_stats()
 	await _test_run()
+	await _test_dodge()
 	await _test_rogue()
 	await _test_tavern_cave()
 	await _test_catacombs()
@@ -283,6 +284,56 @@ func _test_tavern_cave() -> void:
 
 ## O rogue: todos agacham atrás de uma pedra grande, só notam o explorador
 ## de perto, e o golpe pelas costas tira mais. As pedras grandes têm colisão.
+## A esquiva: quem tem chance pula para o lado (ou para trás) quando o
+## golpe começa, o golpe passa sem pegar, e por um tempo não esquiva de novo.
+## Atacando ou zonzo de um golpe, não esquiva; o minion nunca esquiva.
+func _test_dodge() -> void:
+	_check(EnemyStats.dodge_chance("rogue") == 0.35 and EnemyStats.dodge_chance("spider") == 0.25, "rogue e aranha têm chance de esquivar")
+	for kind in ["minion", "warrior", "spider_mother"]:
+		_check(EnemyStats.dodge_chance(kind) == 0.0, "o %s não esquiva" % kind)
+	GameState.new_game()
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 42
+	run.return_scene = ""
+	root.add_child(run)
+	for i in range(3):
+		await physics_frame
+	var explorer := run.explorer
+	var minion := run.spawn_enemy("minion", explorer.global_position + explorer.facing() * 1.3)
+	await physics_frame
+	minion._alert()
+	_check(not minion.try_dodge(explorer.global_position), "o minion não esquiva")
+	minion.take_hit(999, Vector3.LEFT)
+
+	var spider := run.spawn_enemy("spider", explorer.global_position + explorer.facing() * 1.3)
+	spider.dodge_chance = 1.0
+	await physics_frame
+	spider.state = SkeletonEnemy.State.IDLE
+	_check(not spider.try_dodge(explorer.global_position), "parado, sem ver o explorador, não esquiva")
+	spider._alert()
+	spider._start_attack()
+	_check(not spider.try_dodge(explorer.global_position), "no meio do próprio golpe, não esquiva")
+	spider.state = SkeletonEnemy.State.CHASE
+	spider._hit_pending = false
+	_check(explorer.in_swing(spider), "a aranha está no arco da espada")
+	var start := spider.global_position
+	var health := spider.health
+	_check(spider.try_dodge(explorer.global_position), "correndo atrás do explorador, esquiva")
+	_check(spider.is_dodging(), "e fica esquivando")
+	_check(explorer.swing_hits() == 0 and spider.health == health, "o golpe passa pela esquiva sem tirar vida")
+	for i in range(int(SkeletonEnemy.DODGE_TIME * 60.0) + 4):
+		await physics_frame
+	_check(spider.global_position.distance_to(start) > 1.0, "a esquiva tira a aranha do lugar")
+	_check(not spider.is_dodging(), "a esquiva acaba")
+	spider.state = SkeletonEnemy.State.CHASE
+	_check(not spider.try_dodge(explorer.global_position), "logo depois de esquivar, não esquiva de novo")
+	spider._dodge_cooldown = 0.0
+	spider.take_hit(1, Vector3.LEFT)
+	_check(not spider.try_dodge(explorer.global_position), "zonza de um golpe, não esquiva")
+	run.queue_free()
+	await process_frame
+
+
 func _test_rogue() -> void:
 	DungeonLevels.chosen = 1
 	var rogues := 0

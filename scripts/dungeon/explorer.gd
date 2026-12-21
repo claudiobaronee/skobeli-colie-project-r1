@@ -313,7 +313,27 @@ func attack() -> bool:
 	_swing_left = ATTACK_COOLDOWN
 	_attack_cooldown = ATTACK_COOLDOWN
 	_hit_in = ATTACK_HIT_DELAY
+	_warn_enemies()
 	return true
+
+
+## Quem está no arco do golpe que começou vê a espada subir e pode esquivar
+## antes de o dano sair (ATTACK_HIT_DELAY depois).
+func _warn_enemies() -> void:
+	for node in get_tree().get_nodes_in_group(SkeletonEnemy.GROUP):
+		var enemy := node as SkeletonEnemy
+		if enemy != null and enemy.is_alive() and in_swing(enemy):
+			enemy.try_dodge(global_position)
+
+
+## O mob está no alcance e no arco da espada, à frente.
+func in_swing(enemy: SkeletonEnemy) -> bool:
+	var to_enemy := enemy.global_position - global_position
+	to_enemy.y = 0.0
+	var distance := to_enemy.length()
+	if distance > ATTACK_RANGE:
+		return false
+	return distance <= 0.6 or facing().dot(to_enemy / distance) >= ATTACK_ARC_COS
 
 
 ## Acerta todo esqueleto vivo dentro do arco à frente. Devolve quantos.
@@ -321,17 +341,12 @@ func swing_hits() -> int:
 	var hits := 0
 	for node in get_tree().get_nodes_in_group(SkeletonEnemy.GROUP):
 		var enemy := node as SkeletonEnemy
-		if enemy == null or not enemy.is_alive():
+		if enemy == null or not enemy.is_alive() or not in_swing(enemy):
 			continue
 		var to_enemy := enemy.global_position - global_position
 		to_enemy.y = 0.0
-		var distance := to_enemy.length()
-		if distance > ATTACK_RANGE:
-			continue
-		if distance > 0.6 and facing().dot(to_enemy / distance) < ATTACK_ARC_COS:
-			continue
-		enemy.take_hit(attack_damage(), to_enemy.normalized() if distance > 0.01 else facing())
-		hits += 1
+		if enemy.take_hit(attack_damage(), to_enemy.normalized() if to_enemy.length() > 0.01 else facing()):
+			hits += 1
 	var what := "enemy" if hits > 0 else ""
 	var aim := rock_in_reach()
 	if hits == 0 and not aim.is_empty():
