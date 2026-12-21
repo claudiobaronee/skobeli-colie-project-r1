@@ -48,6 +48,9 @@ const HIDDEN_NOTICE := 3.0
 ## Invisível, desiste de chegar pelas costas depois deste tempo (segundos)
 ## e golpeia de onde estiver.
 const STALK_TIME := 4.0
+## TEMPORÁRIO, só para testar a esquiva: com isto true, todo mob que esquiva
+## (chance acima de 0) esquiva sempre (100%). Voltar para false depois.
+const DODGE_ALWAYS := true
 ## Depois de esquivar, fica este tempo (segundos) sem poder esquivar de novo.
 const DODGE_COOLDOWN := 2.5
 
