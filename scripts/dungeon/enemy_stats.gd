@@ -9,14 +9,16 @@ extends RefCounted
 ## menos de 1. Na Cripta rasa a dificuldade é 2: o minion fica com 6 de vida
 ## e 2 de dano, e o rogue com 4 de vida, 3 de dano de frente e 4 pelas costas.
 ## No Covil dos saqueadores (3) o ranger, com os números do rogue, fica com 6
-## de vida, 4 de frente e 6 pelas costas.
+## de vida e 4 de dano por flecha.
 ##
 ## - health: vida.
 ## - damage: dano do golpe (do mago, da bola de gelo). Aceita meio ponto, que
 ##   a dificuldade arredonda.
 ## - backstab: dano do golpe pelas costas do explorador (só quem tem).
 ## - speed: velocidade correndo, em m/s (o explorador anda a 4,2).
-## - ranged: ataca de longe (o mago).
+## - ranged: ataca de longe (o mago, com bolas de gelo; o ranger, com flechas).
+## - arrow: o que ele lança é flecha (rápida), não bola de gelo.
+## - interval: segundos entre um tiro e outro (sem isto, o do mago).
 ## - hides: espera atrás de uma pedra até o explorador chegar a metade da
 ##   sala (o raio de ameaça; HIDDEN_NOTICE fora de uma sala) ou o acertar.
 ## - invisible: fica invisível até começar o primeiro golpe (meio segundo
@@ -28,8 +30,10 @@ const KINDS := {
 	"rogue": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true},
 	"warrior": {"health": 5, "damage": 2.0, "speed": 2.3},
 	"mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true},
-	# Covil dos saqueadores: o ranger é o rogue de lá, e o bárbaro, o guerreiro.
-	"ranger": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true},
+	# Covil dos saqueadores: o ranger é o arqueiro de lá, com a vida e o dano do
+	# rogue (escondido atrás de uma pedra, mas visível e atirando de longe), e
+	# o bárbaro é o guerreiro.
+	"ranger": {"health": 2, "damage": 1.5, "speed": 3.5, "hides": true, "ranged": true, "arrow": true, "interval": 2.0},
 	"barbarian": {"health": 5, "damage": 2.0, "speed": 2.3},
 	# Ninho das aranhas: a aranha é rápida, e a aranha-mãe guarda o baú.
 	"spider": {"health": 3, "damage": 1.5, "speed": 4.0},

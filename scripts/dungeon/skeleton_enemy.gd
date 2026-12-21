@@ -58,6 +58,16 @@ const KEEP_AWAY := 4.0
 const CAST_INTERVAL := 2.5
 const CAST_TIME := 0.9
 const CAST_WINDUP := 0.45
+## O arqueiro (o ranger) atira mais de longe.
+const ARROW_RANGE := 9.0
+## A roupa do ranger inimigo, verde-musgo (o explorador usa a mesma camisa,
+## os braços e as botas do Ranger, sem tinta).
+const RANGER_TINT := Color(0.5, 0.66, 0.4)
+const RANGER_PARTS: Array[String] = ["Ranger_Body", "Ranger_ArmLeft", "Ranger_ArmRight", "Ranger_LegLeft", "Ranger_LegRight", "Ranger_Cape"]
+## Os olhos da aranha, no espaço do modelo (a cabeça fica para +Z).
+const SPIDER_EYES: Array[Vector3] = [Vector3(-0.38, 3.05, 2.3), Vector3(0.38, 3.05, 2.3), Vector3(-0.2, 3.25, 2.15), Vector3(0.2, 3.25, 2.15)]
+## O quanto a textura da aranha brilha sozinha, para ela não sumir no escuro.
+const SPIDER_SELF_LIGHT := 0.45
 ## Vê o explorador a esta distância quando parado; já perseguindo, só
 ## desiste além de LOSE_SIGHT.
 const SIGHT := 9.0
@@ -83,6 +93,8 @@ const ANIMATIONS := {
 	"hit": "Hit_B",
 	"death": "Death_A",
 	"cast": "Ranged_Magic_Shoot",
+	"draw": "Ranged_Bow_Draw",
+	"release": "Ranged_Bow_Release",
 	"hide": "Crouching",
 }
 const LOOPING: Array[String] = ["idle", "walk", "run", "hide"]
@@ -96,8 +108,12 @@ var speed := 2.7
 var damage := 1
 ## O dano pelas costas do explorador (o do rogue é maior).
 var backstab_damage := 1
-## Ataca de longe (o mago).
+## Ataca de longe (o mago e o ranger).
 var ranged := false
+## Atira flechas (o ranger) em vez de bolas de gelo.
+var arrow := false
+var shot_interval := CAST_INTERVAL
+var shot_range := CAST_RANGE
 ## Agachado atrás de uma pedra, esperando (o rogue).
 var hidden := false
 ## Até onde o escondido nota o explorador (metade da sala dele).
@@ -137,6 +153,9 @@ func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
 	health = max_health
 	speed = float(stats["speed"])
 	ranged = bool(stats.get("ranged", false))
+	arrow = bool(stats.get("arrow", false))
+	shot_interval = float(stats.get("interval", CAST_INTERVAL))
+	shot_range = ARROW_RANGE if arrow else CAST_RANGE
 	invisible = bool(stats.get("invisible", false))
 	set_difficulty(1.0)
 	target = p_target
@@ -182,6 +201,7 @@ func _ready() -> void:
 	if not creature.is_empty():
 		_model.scale = Vector3.ONE * float(creature["scale"])
 		_animation = _creature_animations(_model)
+		_dress_spider()
 	else:
 		_dress_rig()
 	_play("hide" if hidden else "idle")
@@ -201,14 +221,116 @@ func _dress_rig() -> void:
 	if rig != null:
 		rig.name = "Rig_Medium"
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
-	if not skeletons.is_empty() and not ranged:
+	if not skeletons.is_empty() and (not ranged or arrow):
 		var hand := BoneAttachment3D.new()
-		hand.bone_name = "handslot.r"
+		hand.bone_name = "handslot.l" if arrow else "handslot.r"
 		(skeletons[0] as Skeleton3D).add_child(hand)
-		var sword := Explorer.make_sword(Color("8d8577"))
-		sword.scale = Vector3.ONE / MODEL_SCALE * 0.85
-		hand.add_child(sword)
+		var held := make_bow() if arrow else Explorer.make_sword(Color("8d8577"))
+		held.scale = Vector3.ONE / MODEL_SCALE * 0.85
+		hand.add_child(held)
+	if kind == "ranger":
+		_tint_parts(RANGER_PARTS, RANGER_TINT)
 	_animation = RigAnimations.attach(_model, ANIMATIONS, LOOPING)
+
+
+## Tinge as malhas `parts` do modelo (a textura vezes `tint`).
+func _tint_parts(parts: Array[String], tint: Color) -> void:
+	for node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if not parts.has(String(mesh.name)) or mesh.mesh == null:
+			continue
+		for surface in range(mesh.mesh.get_surface_count()):
+			var source := mesh.get_active_material(surface) as StandardMaterial3D
+			if source == null:
+				continue
+			var material := source.duplicate() as StandardMaterial3D
+			material.albedo_color = source.albedo_color * tint
+			mesh.set_surface_override_material(surface, material)
+
+
+## Um arco de caixas: o corpo curvo em três pedaços de madeira e a corda.
+## Fica de pé, com o meio na origem (onde a mão segura).
+static func make_bow() -> Node3D:
+	var bow := Node3D.new()
+	bow.name = "Bow"
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("6b4423")
+	wood.roughness = 0.8
+	var string_material := StandardMaterial3D.new()
+	string_material.albedo_color = Color("e8dfc8")
+	# [tamanho, posição, inclinação em z]
+	var parts := [
+		[Vector3(0.045, 0.2, 0.045), Vector3(0.0, 0.0, 0.0), 0.0],
+		[Vector3(0.04, 0.28, 0.04), Vector3(-0.045, 0.22, 0.0), 0.35],
+		[Vector3(0.04, 0.28, 0.04), Vector3(-0.045, -0.22, 0.0), -0.35],
+	]
+	for part in parts:
+		var mesh := BoxMesh.new()
+		mesh.size = part[0]
+		var piece := MeshInstance3D.new()
+		piece.mesh = mesh
+		piece.position = part[1]
+		piece.rotation.z = part[2]
+		piece.material_override = wood
+		bow.add_child(piece)
+	var cord := BoxMesh.new()
+	cord.size = Vector3(0.01, 0.68, 0.01)
+	var string_piece := MeshInstance3D.new()
+	string_piece.mesh = cord
+	string_piece.position = Vector3(-0.1, 0.0, 0.0)
+	string_piece.material_override = string_material
+	bow.add_child(string_piece)
+	return bow
+
+
+## A aranha: a textura brilha um pouco sozinha (senão some no escuro das
+## salas) e ganha olhos vermelhos que brilham, presos no osso do tórax para
+## acompanhar as animações.
+func _dress_spider() -> void:
+	for node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		for surface in range(mesh.mesh.get_surface_count()):
+			var source := mesh.get_active_material(surface) as StandardMaterial3D
+			if source == null:
+				continue
+			var material := source.duplicate() as StandardMaterial3D
+			material.emission_enabled = true
+			material.emission = Color.WHITE
+			material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			material.emission_texture = source.albedo_texture
+			material.emission_energy_multiplier = SPIDER_SELF_LIGHT
+			mesh.set_surface_override_material(surface, material)
+	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return
+	var skeleton := skeletons[0] as Skeleton3D
+	var bone := skeleton.find_bone("thorax")
+	if bone < 0:
+		return
+	var holder := BoneAttachment3D.new()
+	holder.name = "Eyes"
+	holder.bone_name = "thorax"
+	skeleton.add_child(holder)
+	# De espaço do modelo para o do osso, na pose de descanso.
+	var model_to_skeleton := skeleton.global_transform.affine_inverse() * _model.global_transform
+	var to_bone := skeleton.get_bone_global_rest(bone).affine_inverse() * model_to_skeleton
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("ff2a1a")
+	glow.emission_enabled = true
+	glow.emission = Color("ff2a1a")
+	glow.emission_energy_multiplier = 4.0
+	for spot in SPIDER_EYES:
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.24 if spot.y < 3.1 else 0.16
+		mesh.height = mesh.radius * 2.0
+		var eye := MeshInstance3D.new()
+		eye.mesh = mesh
+		eye.material_override = glow
+		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# A esfera está em unidades do modelo; o osso já carrega a escala.
+		eye.transform = Transform3D(Basis.IDENTITY.scaled(model_to_skeleton.basis.get_scale()), to_bone * spot)
+		holder.add_child(eye)
 
 
 ## Um bicho (a aranha): usa o AnimationPlayer que vem no modelo, com os
@@ -297,7 +419,7 @@ func _chase(delta: float) -> Vector3:
 		_last_seen = target.global_position
 	var to_target := target.global_position - global_position
 	to_target.y = 0.0
-	if ranged and sees and to_target.length() <= CAST_RANGE:
+	if ranged and sees and to_target.length() <= shot_range:
 		return _keep_casting(to_target, delta)
 	var behind := _is_behind(to_target)
 	if invisible and sees:
@@ -379,8 +501,8 @@ func _keep_casting(to_target: Vector3, delta: float) -> Vector3:
 		state = State.ATTACK
 		_timer = CAST_TIME
 		_hit_pending = true
-		_cooldown = CAST_INTERVAL
-		_play("cast")
+		_cooldown = shot_interval
+		_play("draw" if arrow else "cast", 1.4 if arrow else 1.0)
 		return Vector3.ZERO
 	if to_target.length() < KEEP_AWAY:
 		var away := (-to_target.normalized() + _separation()).normalized()
@@ -394,6 +516,8 @@ func _cast_bolt() -> void:
 	var to_target := target.global_position - global_position
 	to_target.y = 0.0
 	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	if arrow:
+		_play("release")
 	cast.emit(self, global_position + forward * 0.5, to_target if to_target.length() > 0.01 else forward)
 
 

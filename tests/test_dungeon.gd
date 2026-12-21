@@ -431,7 +431,7 @@ func _test_bandits() -> void:
 	_check(DungeonLevels.is_unlocked(3) and not DungeonLevels.is_unlocked(4), "o pergaminho do peixe na brasa libera o Covil, e só ele")
 	var den := float(DungeonLevels.get_level(3)["difficulty"])
 	_check(is_equal_approx(den, float(DungeonLevels.get_level(1)["difficulty"]) * 1.5), "o Covil é 50% mais difícil que a Cripta")
-	_check(EnemyStats.health_at("ranger", den) == 6 and EnemyStats.damage_at("ranger", den) == 4 and EnemyStats.backstab_at("ranger", den) == 6, "no Covil, o ranger tem 6 de vida, 4 de dano e 6 pelas costas")
+	_check(EnemyStats.health_at("ranger", den) == 6 and EnemyStats.damage_at("ranger", den) == 4, "no Covil, o ranger tem 6 de vida e 4 de dano")
 	_check(EnemyStats.health_at("barbarian", den) == 15 and EnemyStats.damage_at("barbarian", den) == 6, "no Covil, o bárbaro tem 15 de vida e 6 de dano")
 
 	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
@@ -457,7 +457,15 @@ func _test_bandits() -> void:
 			treasure_rangers += 1
 	_check(treasure_rangers >= 2, "dois rangers ficam na sala do baú")
 	var ranger := run.spawn_enemy("ranger", run.explorer.global_position + Vector3(0.0, 0.0, 6.0))
-	_check(ranger.invisible and ranger.max_health == 6 and ranger.damage == 4, "o ranger é invisível como o rogue, com 6 de vida e 4 de dano")
+	_check(ranger.ranged and ranger.arrow and not ranger.invisible and ranger.max_health == 6 and ranger.damage == 4, "o ranger é um arqueiro visível, com 6 de vida e 4 de dano")
+	_check(ranger.find_child("Bow", true, false) != null and ranger.find_child("Sword", true, false) == null, "o ranger leva arco, não espada")
+	# A flecha voa rápido até o explorador e tira vida.
+	var health := run.explorer.health
+	run._on_enemy_cast(ranger, run.explorer.global_position + Vector3(3.0, 0.0, 0.0), Vector3.LEFT)
+	var shot := run.find_child("Arrow", false, false) as IceBolt
+	_check(shot != null and shot.speed > IceBolt.SPEED * 2.0, "a flecha é bem mais rápida que a bola de gelo")
+	await create_timer(0.4).timeout
+	_check(run.explorer.health < health, "a flecha tira vida do explorador")
 	run.open_chest()
 	var has_meat := false
 	var has_scroll := false
@@ -496,6 +504,7 @@ func _test_nest() -> void:
 	var mother := run.spawn_enemy("spider_mother", run.explorer.global_position + Vector3(4.0, 0.0, 8.0))
 	_check(mother.max_health == 32 and mother.damage == 10, "a aranha-mãe tem 32 de vida e 10 de dano")
 	await physics_frame
+	_check(spider.find_child("Eyes", true, false) != null, "a aranha tem olhos que brilham")
 	var player := spider.find_children("*", "AnimationPlayer", true, false)
 	_check(not player.is_empty() and (player[0] as AnimationPlayer).has_animation("attack"), "a aranha tem a animação de ataque")
 	_check(not run.dungeon_floor.webs.is_empty(), "o chão do Ninho tem teias")

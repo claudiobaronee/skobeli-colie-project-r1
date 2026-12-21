@@ -301,9 +301,10 @@ func level_id() -> int:
 	return int(level["id"])
 
 
-## O mago lançou: a bola de gelo sai dele em direção ao explorador.
+## O mago lançou (a bola de gelo) ou o ranger atirou (a flecha): o tiro sai
+## dele em direção ao explorador.
 func _on_enemy_cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3) -> void:
-	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout))
+	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout, enemy.arrow))
 
 
 func light_spare_torch() -> bool:

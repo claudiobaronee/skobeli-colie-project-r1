@@ -166,6 +166,10 @@ func _build_tiles() -> void:
 			model.position.y = 0.01
 
 
+## O tom da rocha do teto: o mesmo de RockMass.
+const CEILING_TINT := Color(0.82, 0.78, 0.74)
+
+
 ## O teto de pedra sobre o andar todo (face para baixo, calombudo).
 func _build_rock() -> void:
 	var rock_noise := CaveDressing.noise(layout.seed_value)
@@ -180,7 +184,8 @@ func _build_rock() -> void:
 	var ceiling := MeshInstance3D.new()
 	ceiling.name = "StoneCeiling"
 	ceiling.mesh = CaveDressing.tile_surface(tiles, tile, origin, func(_x: float, _z: float) -> float: return WALL_HEIGHT, rock_noise, true, 1)
-	ceiling.material_override = CaveDressing.rock_material(BaseMaterial3D.CULL_BACK)
+	# A mesma rocha (textura e tom) das paredes que se cavam (RockMass).
+	ceiling.material_override = VillageKit.rock_material(0.0, CEILING_TINT, BaseMaterial3D.CULL_BACK)
 	ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ceiling)
 
