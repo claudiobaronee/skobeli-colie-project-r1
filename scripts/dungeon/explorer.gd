@@ -12,8 +12,11 @@ extends CharacterBody3D
 
 signal hurt(health: float)
 signal died
-## Um golpe acertou um bloco de rocha.
-signal mined(tile: Vector2i)
+## Um golpe tirou rocha em `point`.
+signal mined(point: Vector3)
+## O golpe acertou algo (no meio do movimento): "rock", "enemy", "hard"
+## (rocha que não sai com isto) ou "" (o ar). Para o tranco da vista.
+signal struck(what: String)
 
 const CHARACTER := "res://assets/kaykit_customers/characters/Knight.glb"
 const MODEL_SCALE := 0.55
@@ -32,9 +35,9 @@ const ATTACK_HIT_DELAY := 0.2
 const ATTACK_RANGE := 2.1
 const ATTACK_ARC_COS := 0.42
 const ATTACK_DAMAGE := 1
-## Minerar: até que distância do meio dele o golpe chega no bloco de rocha
-## à frente.
-const MINE_REACH := 1.6
+## Minerar: até que distância dos olhos o golpe chega na rocha para onde
+## ele olha.
+const MINE_REACH := 2.3
 ## Animação do golpe mais rápida que a original, para o ataque ser ágil.
 const ATTACK_ANIMATION_SPEED := 2.0
 ## Depois de levar um golpe ele pisca e fica intocável por este tempo.
@@ -329,20 +332,29 @@ func swing_hits() -> int:
 			continue
 		enemy.take_hit(attack_damage(), to_enemy.normalized() if distance > 0.01 else facing())
 		hits += 1
-	var tile := rock_in_reach()
-	if tile != RockMass.NO_TILE:
-		var result := rock_mass.hit(tile, mining_power(), mining_tier(), global_position)
-		if result == "chipped" or result == "broken":
-			mined.emit(tile)
+	var what := "enemy" if hits > 0 else ""
+	var aim := rock_in_reach()
+	if hits == 0 and not aim.is_empty():
+		var point: Vector3 = aim["point"]
+		var result := rock_mass.dig(point, mining_power(), mining_tier())
+		if result == "dug":
+			mined.emit(point)
 			hits += 1
+			what = "rock"
+		elif result == "tier" or result == "bedrock":
+			what = "hard"
+	struck.emit(what)
 	return hits
 
 
-## O bloco de rocha logo à frente, ao alcance do golpe, ou RockMass.NO_TILE.
-func rock_in_reach() -> Vector2i:
+## Onde a mira encosta na rocha, ao alcance do golpe (RockMass.aim), ou
+## vazio. Mira com a câmera (para cima e para baixo também).
+func rock_in_reach() -> Dictionary:
 	if rock_mass == null:
-		return RockMass.NO_TILE
-	return rock_mass.target(global_position + Vector3(0.0, 1.0, 0.0), facing(), MINE_REACH)
+		return {}
+	if camera != null and camera.is_inside_tree():
+		return rock_mass.aim(camera.eye_position(), camera.look_direction(), MINE_REACH)
+	return rock_mass.aim(global_position + Vector3(0.0, FollowCamera.EYE_HEIGHT, 0.0), facing(), MINE_REACH)
 
 
 ## Quanto cada golpe tira da dureza da rocha (a picareta tira mais).

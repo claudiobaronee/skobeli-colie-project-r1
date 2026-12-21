@@ -61,6 +61,10 @@ const HALL_EDGE := 0.8
 const DUNGEON_SCENE := "res://dungeon.tscn"
 ## O manequim de armadura, na parede da frente, e onde o garçom fica para usá-lo.
 const MANNEQUIN_SPOT := Vector3(13.0, 0.0, 1.6)
+## A bancada de trabalho, do lado de fora, entre a porta e a caverna: onde o
+## garçom fica para usar (a bancada fica logo atrás, de frente para o caminho).
+const WORKBENCH_SPOT := Vector3(-4.6, 0.0, 6.4)
+const WORKBENCH_CENTER := Vector3(-4.6, 0.0, 7.4)
 ## Posicionar mesas: quanto espaço fica entre o garçom e a borda da mesa que
 ## ele carrega, de quanto em quanto ela anda e quanto espaço livre ela deixa
 ## em volta (contando as cadeiras) para o garçom passar (ele tem 0,6 m de largura).
@@ -152,6 +156,7 @@ var planning := true
 var menu_panel: MenuPanel
 var upgrade_panel: UpgradePanel
 var armor_panel: ArmorPanel
+var workbench_panel: WorkbenchPanel
 ## A tela de personagem e inventário (Tab).
 var inventory_panel: InventoryPanel
 ## A escolha do nível da masmorra, na boca da caverna.
@@ -405,6 +410,7 @@ func _build_tables() -> void:
 	_build_menu_board()
 	_build_upgrade_chest()
 	_build_mannequin()
+	_build_workbench()
 
 
 ## Uma mesa com as cadeiras dela, todas dentro de um nó na posição da mesa.
@@ -691,6 +697,9 @@ func _build_tavern_panels() -> void:
 	armor_panel.name = "ArmorPanel"
 	add_child(armor_panel)
 	armor_panel.changed.connect(_dress_waiter)
+	workbench_panel = WorkbenchPanel.new()
+	workbench_panel.name = "WorkbenchPanel"
+	add_child(workbench_panel)
 	inventory_panel = InventoryPanel.new()
 	inventory_panel.name = "InventoryPanel"
 	inventory_panel.can_open = func() -> bool: return not _panel_open() and placing.is_empty()
@@ -722,7 +731,7 @@ func _rebuild_room() -> void:
 func _panel_open() -> bool:
 	return (menu_panel != null and menu_panel.is_open()) or (upgrade_panel != null and upgrade_panel.is_open()) \
 			or (armor_panel != null and armor_panel.is_open()) or (inventory_panel != null and inventory_panel.is_open()) \
-			or (level_panel != null and level_panel.is_open())
+			or (level_panel != null and level_panel.is_open()) or (workbench_panel != null and workbench_panel.is_open())
 
 
 ## A lousa na parede esquerda: um quadro escuro com moldura de madeira e
@@ -806,6 +815,100 @@ func _build_mannequin() -> void:
 	stand.add_child(lamp)
 
 
+## A bancada de trabalho lá fora: tampo grosso de madeira em quatro pernas,
+## uma prateleira embaixo com pedras e carvão, um painel atrás com uma
+## picareta e uma espada penduradas, uma bigorna pequena e um lampião.
+func _build_workbench() -> void:
+	var bench := StaticBody3D.new()
+	bench.name = "Workbench"
+	bench.position = WORKBENCH_CENTER
+	add_child(bench)
+	_add_collision_box(bench, Vector3(0.0, 0.6, 0.05), Vector3(2.1, 1.2, 1.0))
+	var wood := VillageKit.surface_material("wood", Color("c49a6c"))
+	var dark := VillageKit.surface_material("wood", Color("7a5638"))
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color("4a4a50")
+	iron.metallic = 0.5
+	iron.roughness = 0.45
+	var parts := [
+		[Vector3(2.1, 0.12, 0.95), Vector3(0.0, 0.92, 0.0), wood],
+		[Vector3(1.85, 0.06, 0.75), Vector3(0.0, 0.3, 0.0), dark],
+		[Vector3(2.1, 1.05, 0.07), Vector3(0.0, 1.5, 0.44), dark],
+		[Vector3(2.2, 0.08, 0.16), Vector3(0.0, 2.06, 0.42), wood],
+	]
+	for x in [-0.95, 0.95]:
+		for z in [-0.38, 0.38]:
+			parts.append([Vector3(0.12, 0.86, 0.12), Vector3(x, 0.43, z), dark])
+		parts.append([Vector3(0.1, 1.2, 0.1), Vector3(x, 1.5, 0.44), wood])
+	for part in parts:
+		var mesh := BoxMesh.new()
+		mesh.size = part[0]
+		var piece := MeshInstance3D.new()
+		piece.mesh = mesh
+		piece.position = part[1]
+		piece.material_override = part[2]
+		bench.add_child(piece)
+	# A bigorna pequena no canto do tampo.
+	for anvil_part in [[Vector3(0.36, 0.12, 0.2), Vector3(-0.62, 1.04, -0.05)], [Vector3(0.18, 0.12, 0.14), Vector3(-0.62, 1.16, -0.05)], [Vector3(0.5, 0.1, 0.22), Vector3(-0.6, 1.27, -0.05)]]:
+		var block := BoxMesh.new()
+		block.size = anvil_part[0]
+		var anvil := MeshInstance3D.new()
+		anvil.mesh = block
+		anvil.position = anvil_part[1]
+		anvil.material_override = iron
+		bench.add_child(anvil)
+	# A picareta e a espada penduradas no painel, e uma picareta deitada no tampo.
+	var hung_pick := Explorer.make_pickaxe(Color("8f8a84"))
+	hung_pick.position = Vector3(-0.45, 1.12, 0.38)
+	hung_pick.rotation_degrees = Vector3(0.0, 0.0, -18.0)
+	bench.add_child(hung_pick)
+	var hung_sword := Explorer.make_sword(Color("c9ced6"))
+	hung_sword.position = Vector3(0.5, 1.12, 0.38)
+	hung_sword.rotation_degrees = Vector3(0.0, 0.0, 12.0)
+	bench.add_child(hung_sword)
+	var lying := Explorer.make_pickaxe(Color("a39380"))
+	lying.position = Vector3(0.1, 1.0, -0.1)
+	lying.rotation_degrees = Vector3(90.0, 0.0, 70.0)
+	lying.scale = Vector3.ONE * 0.8
+	bench.add_child(lying)
+	# Pedras e carvão na prateleira de baixo.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for i in range(9):
+		var lump := SphereMesh.new()
+		lump.radius = rng.randf_range(0.07, 0.11)
+		lump.height = lump.radius * 1.5
+		lump.radial_segments = 6
+		lump.rings = 3
+		var stone := MeshInstance3D.new()
+		stone.mesh = lump
+		stone.position = Vector3(rng.randf_range(-0.8, 0.8), 0.38, rng.randf_range(-0.25, 0.25))
+		stone.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, 0.0)
+		stone.material_override = _material(Color("2b2726") if i % 3 == 0 else Color("a39380"))
+		bench.add_child(stone)
+	var lantern := OmniLight3D.new()
+	lantern.position = Vector3(0.0, 2.3, -0.2)
+	lantern.light_color = DungeonTavern.CANDLE_COLOR
+	lantern.light_energy = 1.1
+	lantern.omni_range = 4.0
+	bench.add_child(lantern)
+	LightFlicker.add(lantern, 0.08)
+	var flame := MeshInstance3D.new()
+	var flame_mesh := SphereMesh.new()
+	flame_mesh.radius = 0.06
+	flame_mesh.height = 0.14
+	flame.mesh = flame_mesh
+	flame.position = Vector3(0.0, 2.16, 0.32)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("ffcf8a")
+	glow.emission_enabled = true
+	glow.emission = Color("ffa040")
+	glow.emission_energy_multiplier = 3.0
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.material_override = glow
+	bench.add_child(flame)
+
+
 ## Troca a roupa do garçom pela armadura vestida agora.
 func _dress_waiter() -> void:
 	if waiter_model != null:
@@ -886,6 +989,8 @@ func _hint_parts() -> Array:
 				parts.append([GameSettings.key_text("interact"), "descer à masmorra"])
 		if player != null and _distance_to(MANNEQUIN_SPOT) < INTERACTION_RANGE:
 			parts.append([GameSettings.key_text("interact"), "vestir a armadura"])
+		if player != null and _distance_to(WORKBENCH_SPOT) < INTERACTION_RANGE:
+			parts.append([GameSettings.key_text("interact"), "usar a bancada de trabalho"])
 		return parts
 	return []
 
@@ -1136,6 +1241,10 @@ func _get_available_action() -> Dictionary:
 		if mannequin_distance < best_distance:
 			best_distance = mannequin_distance
 			best_action = {"kind": "armor", "icon": UiIcons.MANNEQUIN}
+		var bench_distance := _distance_to(WORKBENCH_SPOT)
+		if bench_distance < best_distance:
+			best_distance = bench_distance
+			best_action = {"kind": "workbench", "icon": UiIcons.HAMMER}
 		var cave_distance := _distance_to(DUNGEON_CAVE_SPOT)
 		if cave_distance < best_distance:
 			best_distance = cave_distance
@@ -1315,6 +1424,8 @@ func _perform_interaction() -> void:
 			upgrade_panel.open()
 		"armor":
 			armor_panel.open()
+		"workbench":
+			workbench_panel.open()
 		"move_table":
 			_start_moving_table(action["mesa"])
 		"dungeon":

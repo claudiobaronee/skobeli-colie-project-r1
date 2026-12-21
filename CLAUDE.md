@@ -28,9 +28,9 @@ descreve as regras, os controles e o cardápio.
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.
   `DungeonLayout` gera a planta do andar a partir de uma semente (`GameState.dungeon_seed()`),
   com as salas soltas dentro da rocha maciça, sem corredor (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`),
-  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `RockMass` a rocha em blocos que o golpe cava (malha por pedaços,
+  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `RockMass` a rocha em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
   rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`),
-  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na aba Craft do `InventoryPanel`), `SkeletonEnemy` os inimigos
+  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão), `SkeletonEnemy` os inimigos
   (vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera), e
