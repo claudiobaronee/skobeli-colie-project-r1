@@ -442,6 +442,9 @@ func _test_bandits() -> void:
 	for i in range(3):
 		await physics_frame
 	_check(is_equal_approx(run.difficulty, 3.0), "o Covil começa na dificuldade 3")
+	_check(run.dungeon_floor.find_child("ExitHole", false, false) != null, "a escada sobe por um buraco escuro no teto")
+	var ceiling := run.dungeon_floor.find_child("StoneCeiling", false, false)
+	_check(ceiling != null and ceiling.get_child_count() > 1, "o teto é feito em pedaços, para pegar a luz das tochas")
 	var kinds := {}
 	var guards: Array[String] = []
 	for enemy in run.enemies:
