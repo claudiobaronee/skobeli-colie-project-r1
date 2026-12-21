@@ -451,14 +451,14 @@ func _test_bandits() -> void:
 		kinds[enemy.kind] = true
 		if enemy.global_position.distance_to(run.dungeon_floor.chest_spot) < 3.0 and enemy.kind != "ranger":
 			guards.append(enemy.kind)
-	_check(not kinds.has("rogue") and not kinds.has("warrior") and not kinds.has("mage"), "no Covil não há rogue, guerreiro nem mago")
+	_check(not kinds.has("rogue") and not kinds.has("warrior") and not kinds.has("mage") and not kinds.has("minion"), "no Covil não há esqueletos, só rangers e bárbaros")
 	_check(kinds.has("ranger"), "o Covil tem rangers")
-	_check(guards.has("barbarian"), "um bárbaro guarda o baú")
+	_check(guards.count("barbarian") == 2, "dois bárbaros guardam o baú")
 	var treasure_rangers := 0
 	for enemy in run.enemies:
 		if enemy.kind == "ranger" and layout_room(run, enemy.global_position) == run.layout.treasure:
 			treasure_rangers += 1
-	_check(treasure_rangers >= 2, "dois rangers ficam na sala do baú")
+	_check(treasure_rangers >= 3, "três rangers ficam na sala do baú")
 	var ranger := run.spawn_enemy("ranger", run.explorer.global_position + Vector3(0.0, 0.0, 6.0))
 	_check(ranger.ranged and ranger.arrow and not ranger.invisible and ranger.max_health == 6 and ranger.damage == 4, "o ranger é um arqueiro visível, com 6 de vida e 4 de dano")
 	_check(ranger.find_child("Bow", true, false) != null and ranger.find_child("Sword", true, false) == null, "o ranger leva arco, não espada")
