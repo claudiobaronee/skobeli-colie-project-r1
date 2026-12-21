@@ -172,8 +172,6 @@ func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
 	shot_range = ARROW_RANGE if arrow else CAST_RANGE
 	invisible = bool(stats.get("invisible", false))
 	dodge_chance = EnemyStats.dodge_chance(kind)
-	if EnemyStats.DODGE_ALWAYS and dodge_chance > 0.0:
-		dodge_chance = 1.0
 	set_difficulty(1.0)
 	target = p_target
 	return self
