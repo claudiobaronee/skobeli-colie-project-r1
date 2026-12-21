@@ -12,7 +12,7 @@ extends RefCounted
 ##   luminoso, e o pergaminho do Peixe cego na brasa.
 ## - 3, Covil dos saqueadores: minion, ranger (como o rogue) e bárbaro (como o
 ##   guerreiro); carne de caça e o pergaminho do Assado de caça.
-## - 4, Ninho das aranhas: só aranhas, e a aranha-mãe no baú; teias no chão que
+## - 4, Ninho das aranhas: só aranhas, e duas aranhas-mãe no baú; teias no chão que
 ##   deixam o explorador mais lento; ovo de aranha e o pergaminho da Omelete
 ##   do ninho.
 ##
@@ -40,7 +40,7 @@ const LEVELS: Array[Dictionary] = [
 		"rare": ["carne_de_caca"], "scroll": "assado_de_caca",
 		"chest": {"carne_de_caca": 3, "especiarias": 2}},
 	{"id": 4, "name": "Ninho das aranhas", "difficulty": 3.5, "unlock_recipe": "assado_de_caca", "floor": "webs",
-		"mobs": {"only": "spider"}, "guards": ["spider_mother", "spider", "spider"],
+		"mobs": {"only": "spider"}, "guards": ["spider_mother", "spider_mother", "spider", "spider"],
 		"rare": ["ovo_de_aranha"], "scroll": "omelete_do_ninho",
 		"chest": {"ovo_de_aranha": 3, "legumes": 2}},
 ]

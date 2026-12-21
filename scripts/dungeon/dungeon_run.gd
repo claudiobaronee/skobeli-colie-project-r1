@@ -50,7 +50,7 @@ const NEST_OMELETTE := "omelete_do_ninho"
 ## Quanto da velocidade as teias do Ninho tiram.
 const WEB_SLOW := 0.35
 ## Onde ficam os guardas do baú, em volta dele.
-const GUARD_OFFSETS: Array[Vector3] = [Vector3(-1.6, 0.0, 1.3), Vector3(1.6, 0.0, 1.3), Vector3(0.0, 0.0, 2.1)]
+const GUARD_OFFSETS: Array[Vector3] = [Vector3(-1.6, 0.0, 1.3), Vector3(1.6, 0.0, 1.3), Vector3(-0.8, 0.0, 2.6), Vector3(0.8, 0.0, 2.6)]
 ## Os mobs fortes, que deixam cair mais (e mais armadura).
 const HEAVY_KINDS: Array[String] = ["warrior", "barbarian", "spider_mother"]
 ## Ingredientes comuns que os esqueletos também deixam cair.

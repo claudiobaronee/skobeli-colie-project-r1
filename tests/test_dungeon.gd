@@ -497,7 +497,7 @@ func _test_nest() -> void:
 		only_spiders = only_spiders and (enemy.kind == "spider" or enemy.kind == "spider_mother")
 		if enemy.kind == "spider_mother":
 			mothers += 1
-	_check(only_spiders and mothers == 1, "o Ninho só tem aranhas, e uma aranha-mãe")
+	_check(only_spiders and mothers == 2, "o Ninho só tem aranhas, e duas aranhas-mãe guardam o baú")
 	var spider := run.spawn_enemy("spider", run.explorer.global_position + Vector3(0.0, 0.0, 8.0))
 	_check(spider.max_health == 11 and spider.damage == 5, "no Ninho, a aranha tem 11 de vida e 5 de dano")
 	_check(spider.speed > EnemyStats.of("minion")["speed"], "a aranha corre mais que o minion")
