@@ -24,19 +24,21 @@ extends RefCounted
 ## - invisible: fica invisível até começar o primeiro golpe (meio segundo
 ##   antes do dano) ou levar um golpe, e contorna o explorador para atacar
 ##   pelas costas.
+## - dodge: chance (0 a 1) de esquivar quando o explorador começa um golpe
+##   com ele no alcance. Sem isto, não esquiva.
 
 const KINDS := {
 	"minion": {"health": 3, "damage": 1.0, "speed": 2.7},
-	"rogue": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true},
+	"rogue": {"health": 2, "damage": 1.5, "backstab": 2.0, "speed": 3.5, "hides": true, "invisible": true, "dodge": 0.35},
 	"warrior": {"health": 5, "damage": 2.0, "speed": 2.3},
-	"mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true},
+	"mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true, "dodge": 0.15},
 	# Covil dos saqueadores: o ranger é o arqueiro de lá, com a vida e o dano do
 	# rogue (escondido atrás de uma pedra, mas visível e atirando de longe), e
 	# o bárbaro é o guerreiro.
-	"ranger": {"health": 2, "damage": 1.5, "speed": 3.5, "hides": true, "ranged": true, "arrow": true, "interval": 2.0},
-	"barbarian": {"health": 5, "damage": 2.0, "speed": 2.3},
+	"ranger": {"health": 2, "damage": 1.5, "speed": 3.5, "hides": true, "ranged": true, "arrow": true, "interval": 2.0, "dodge": 0.3},
+	"barbarian": {"health": 5, "damage": 2.0, "speed": 2.3, "dodge": 0.1},
 	# Ninho das aranhas: a aranha é rápida, e a aranha-mãe guarda o baú.
-	"spider": {"health": 3, "damage": 1.5, "speed": 4.0},
+	"spider": {"health": 3, "damage": 1.5, "speed": 4.0, "dodge": 0.25},
 	"spider_mother": {"health": 9, "damage": 3.0, "speed": 2.8},
 }
 
@@ -46,6 +48,8 @@ const HIDDEN_NOTICE := 3.0
 ## Invisível, desiste de chegar pelas costas depois deste tempo (segundos)
 ## e golpeia de onde estiver.
 const STALK_TIME := 4.0
+## Depois de esquivar, fica este tempo (segundos) sem poder esquivar de novo.
+const DODGE_COOLDOWN := 2.5
 
 
 static func of(kind: String) -> Dictionary:
@@ -64,6 +68,11 @@ static func scaled_damage(base: float, difficulty: float) -> int:
 
 static func damage_at(kind: String, difficulty: float) -> int:
 	return scaled_damage(float(of(kind)["damage"]), difficulty)
+
+
+## A chance de esquivar de um golpe (0 para quem não esquiva).
+static func dodge_chance(kind: String) -> float:
+	return float(of(kind).get("dodge", 0.0))
 
 
 ## O dano pelas costas; quem não tem usa o dano normal.

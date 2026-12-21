@@ -96,10 +96,18 @@ const ANIMATIONS := {
 	"draw": "Ranged_Bow_Draw",
 	"release": "Ranged_Bow_Release",
 	"hide": "Crouching",
+	"dodge_left": "Dodge_Left",
+	"dodge_right": "Dodge_Right",
+	"dodge_back": "Dodge_Backward",
 }
 const LOOPING: Array[String] = ["idle", "walk", "run", "hide"]
 
-enum State { IDLE, CHASE, ATTACK, HURT, DEAD }
+## A esquiva: um pulo de DODGE_DISTANCE metros em DODGE_TIME segundos, para
+## o lado ou para trás de quem golpeia. Só esquiva para onde não há parede.
+const DODGE_DISTANCE := 1.8
+const DODGE_TIME := 0.3
+
+enum State { IDLE, CHASE, ATTACK, HURT, DEAD, DODGE }
 
 var kind := "minion"
 var health := 3
@@ -140,6 +148,12 @@ var _last_seen := Vector3.ZERO
 var _knock := Vector3.ZERO
 var _flash := 0.0
 var _flash_material: StandardMaterial3D
+var _dodge_velocity := Vector3.ZERO
+var _dodge_cooldown := 0.0
+## Chance de esquivar (de EnemyStats) e o sorteio dela; os testes trocam a
+## semente ou a chance.
+var dodge_chance := 0.0
+var rng := RandomNumberGenerator.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -157,6 +171,7 @@ func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
 	shot_interval = float(stats.get("interval", CAST_INTERVAL))
 	shot_range = ARROW_RANGE if arrow else CAST_RANGE
 	invisible = bool(stats.get("invisible", false))
+	dodge_chance = EnemyStats.dodge_chance(kind)
 	set_difficulty(1.0)
 	target = p_target
 	return self
@@ -357,6 +372,7 @@ func is_alive() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	_dodge_cooldown = maxf(_dodge_cooldown - delta, 0.0)
 	_knock = _knock.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
 	_update_flash(delta)
 	var wanted := Vector3.ZERO
@@ -366,6 +382,11 @@ func _physics_process(delta: float) -> void:
 			velocity.z = _knock.z
 		State.HURT:
 			_timer -= delta
+			if _timer <= 0.0:
+				state = State.CHASE
+		State.DODGE:
+			_timer -= delta
+			wanted = _dodge_velocity
 			if _timer <= 0.0:
 				state = State.CHASE
 		State.ATTACK:
@@ -590,10 +611,72 @@ func strike_damage() -> int:
 	return damage
 
 
+## O explorador começou um golpe que pega este mob (`from` é onde ele está).
+## Só quem está correndo atrás dele (nem atacando, nem zonzo de um golpe,
+## nem escondido) e não esquivou há pouco tenta; aí a chance decide. Pula
+## para um lado (o outro se houver parede) ou, sem lugar dos lados, para
+## trás. Devolve se esquivou.
+func try_dodge(from: Vector3) -> bool:
+	if state != State.CHASE or _dodge_cooldown > 0.0 or dodge_chance <= 0.0:
+		return false
+	if rng.randf() >= dodge_chance:
+		return false
+	var away := global_position - from
+	away.y = 0.0
+	if away.length_squared() < 0.0001:
+		away = -Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	away = away.normalized()
+	var side := Vector3(away.z, 0.0, -away.x)
+	if rng.randf() < 0.5:
+		side = -side
+	for direction: Vector3 in [side, -side, away]:
+		if _clear_toward(direction * DODGE_DISTANCE):
+			_dodge(direction, from)
+			return true
+	return false
+
+
+## Nada de parede (nem pedra) entre o mob e `offset` mais adiante.
+func _clear_toward(offset: Vector3) -> bool:
+	if not is_inside_tree():
+		return false
+	var from := global_position + Vector3(0.0, 0.6, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, from + offset * 1.2, DungeonTavern.WALL_LAYER)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _dodge(direction: Vector3, attacker: Vector3) -> void:
+	state = State.DODGE
+	_timer = DODGE_TIME
+	_dodge_cooldown = EnemyStats.DODGE_COOLDOWN
+	_dodge_velocity = direction * (DODGE_DISTANCE / DODGE_TIME)
+	_knock = Vector3.ZERO
+	# Encara quem golpeia, para o pulo de lado sair de lado.
+	var to_attacker := attacker - global_position
+	if Vector2(to_attacker.x, to_attacker.z).length_squared() > 0.0001:
+		rotation.y = atan2(to_attacker.x, to_attacker.z)
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var left := Vector3(forward.z, 0.0, -forward.x)
+	if direction.dot(forward) < -0.5:
+		_play("dodge_back", 1.6)
+	else:
+		_play("dodge_left" if direction.dot(left) > 0.0 else "dodge_right", 1.6)
+	# Invisível, esquiva sem levantar poeira (não se entrega).
+	var parent := get_parent() as Node3D
+	if parent != null and not invisible:
+		DustCloud.spawn(parent, global_position + Vector3(0.0, 0.1, 0.0))
+
+
+## Está no meio de uma esquiva (o golpe passa por ele sem pegar).
+func is_dodging() -> bool:
+	return state == State.DODGE
+
+
 ## Levou um golpe de espada: perde vida, é empurrado e para o que fazia.
-func take_hit(amount: int, direction: Vector3) -> void:
-	if state == State.DEAD:
-		return
+func take_hit(amount: int, direction: Vector3) -> bool:
+	if state == State.DEAD or state == State.DODGE:
+		return false
 	health -= amount
 	reveal()
 	_knock = direction * KNOCKBACK
@@ -601,12 +684,13 @@ func take_hit(amount: int, direction: Vector3) -> void:
 	_hit_pending = false
 	if health <= 0:
 		_die()
-		return
+		return true
 	_alert()
 	state = State.HURT
 	_timer = HURT_TIME
 	_cooldown = maxf(_cooldown, 0.4)
 	_play("hit", 1.4)
+	return true
 
 
 ## O golpe final: o esqueleto some na hora numa nuvenzinha de poeira, como os
@@ -643,6 +727,6 @@ func _update_flash(delta: float) -> void:
 func _play(clip_name: String, play_speed := 1.0) -> void:
 	if _animation == null or not _animation.has_animation(clip_name):
 		return
-	if _animation.current_animation == clip_name and clip_name != "attack" and clip_name != "hit":
+	if _animation.current_animation == clip_name and clip_name != "attack" and clip_name != "hit" and not clip_name.begins_with("dodge"):
 		return
 	_animation.play(clip_name, 0.12, play_speed)
