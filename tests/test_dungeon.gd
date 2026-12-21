@@ -607,22 +607,28 @@ func _test_mining() -> void:
 	for mark in run.compass_marks():
 		chest_mark = chest_mark or mark["kind"] == "chest"
 	_check(chest_mark and run.compass_marks().size() == marks.size(), "achada a sala do baú, o ? vira ! até abrir o baú")
-	_check(run.explorer.rock_in_reach() == target, "o bloco à frente fica ao alcance do golpe")
+	var aim := run.explorer.rock_in_reach()
+	_check(not aim.is_empty() and aim["tile"] == target, "a mira encosta na rocha atrás da parede")
 	_check(run._nearby() == "rock", "perto da rocha, a dica é cavar")
-	var covered := rock_mass.covers.has(target)
-	var hardness := rock_mass.hardness_at(target)
-	_check(hardness == Catalog.mineral(run.layout.vein_at(target) if run.layout.vein_at(target) != "" else "pedra").hardness, "o bloco tem a dureza do mineral dele")
-	for i in range(hardness - 1):
-		run.explorer.swing_hits()
-	_check(run.layout.is_rock(target) and int(rock_mass.damage.get(target, 0)) == hardness - 1, "o bloco aguenta os primeiros golpes e vai rachando")
-	run.explorer.swing_hits()
-	_check(run.layout.is_open(target) and run.layout.is_tunnel(target), "no último golpe o bloco cai e vira túnel")
-	_check(covered and not rock_mass.covers.has(target), "a parede de tijolo da frente cai junto")
+	# Um golpe abre uma cratera só onde acertou: a rocha 1,6 m ao lado não muda.
+	var hit_point: Vector3 = aim["point"]
+	var beside := hit_point + Vector3(0.35, 0.0, 1.6)
+	var beside_before := rock_mass.density_at(beside)
+	var center_before := rock_mass.density_at(hit_point + Vector3(0.3, 0.0, 0.0))
+	var covers_before := rock_mass.covers.size()
+	_check(run.explorer.swing_hits() == 1, "o golpe acerta a rocha")
+	_check(rock_mass.density_at(hit_point + Vector3(0.3, 0.0, 0.0)) < center_before and is_equal_approx(rock_mass.density_at(beside), beside_before), "o golpe tira rocha só em volta de onde acertou")
+	_check(run.layout.is_rock(target), "um golpe de espada não abre o ladrilho todo")
+	_check(rock_mass.covers.size() < covers_before, "a parede de tijolo da frente cai quando a rocha de trás sai")
+	var sword_hits := 1 + _dig_through(run, target, 60)
+	print("  golpes de espada para abrir um ladrilho: %d" % sword_hits)
+	_check(run.layout.is_open(target) and run.layout.is_tunnel(target), "cavando, o ladrilho vira túnel")
+	_check(sword_hits >= 4 and sword_hits <= 30, "a espada abre um ladrilho em 4 a 30 golpes (%d)" % sword_hits)
 	var stones := 0
 	for pickup in run.loot:
 		if is_instance_valid(pickup) and Catalog.mineral(pickup.item) != null:
 			stones += pickup.amount
-	_check(stones >= 1, "o bloco solta o que tinha")
+	_check(stones >= 1, "a rocha cavada solta pedra")
 	await create_timer(LootPickup.POP_TIME + 0.2).timeout
 	for pickup in run.loot.duplicate():
 		if is_instance_valid(pickup) and pickup.landed:
@@ -648,7 +654,9 @@ func _test_mining() -> void:
 	_check(run.explorer.tool == pickaxe and run.explorer.mining_power() == 2, "a picareta na mão cava 2 por golpe")
 	var next := target + Vector2i.RIGHT
 	if run.layout.is_rock(next) and run.layout.vein_at(next) == "":
-		_check(rock_mass.hits_left(next, run.explorer.mining_power()) == 2, "com a picareta, a pedra cai em 2 golpes")
+		var pick_hits := _dig_through(run, next, 60)
+		print("  golpes de picareta de pedra para abrir um ladrilho: %d" % pick_hits)
+		_check(run.layout.is_open(next) and pick_hits < sword_hits, "a picareta cava mais rápido que a espada (%d)" % pick_hits)
 
 	# Ferro pede picareta.
 	var iron := RockMass.NO_TILE
@@ -658,10 +666,20 @@ func _test_mining() -> void:
 			break
 	_check(iron != RockMass.NO_TILE, "o andar tem ferro")
 	if iron != RockMass.NO_TILE:
-		_check(rock_mass.hit(iron, 99, 0) == "tier" and run.layout.is_rock(iron), "a espada não quebra o ferro")
-		_check(rock_mass.hit(iron, 99, 1) == "broken", "a picareta de pedra quebra o ferro")
-		_check(RockMass.yields("ferro", RandomNumberGenerator.new()).has("ferro"), "o bloco de ferro dá minério de ferro")
-	_check(rock_mass.hit(Vector2i(-1, 3), 99, 9) == "bedrock", "fora do andar a rocha não quebra")
+		var spot := DungeonLayout.tile_to_world(iron) + Vector3(0.0, 1.2, 0.0)
+		var before := rock_mass.density_at(spot)
+		_check(rock_mass.dig(spot, 1, 0) == "tier" and is_equal_approx(rock_mass.density_at(spot), before), "a espada não tira ferro")
+		var found := {"ferro": 0}
+		var on_loot := func(_point: Vector3, mineral: String, amount: int) -> void:
+			found[mineral] = int(found.get(mineral, 0)) + amount
+		rock_mass.loot.connect(on_loot)
+		var tries := 0
+		while int(found["ferro"]) == 0 and tries < 25:
+			rock_mass.dig(spot + Vector3((tries / 5 - 2) * 0.35, 0.0, (tries % 5 - 2) * 0.35), 2, 1)
+			tries += 1
+		rock_mass.loot.disconnect(on_loot)
+		_check(int(found["ferro"]) > 0, "a picareta tira o ferro e ele dá minério de ferro")
+	_check(rock_mass.dig(Vector3(-1.0, 1.2, 5.0), 99, 9) == "bedrock", "fora do andar a rocha não quebra")
 
 	# Tochas: 1 carvão dá 3, e cada uma se finca no chão.
 	var torch := Catalog.tool("tocha_de_carvao")
@@ -686,3 +704,17 @@ func _test_mining() -> void:
 	GameState.expedition_note = ""
 	run.queue_free()
 	await process_frame
+
+
+## Cava à frente do explorador, andando para dentro do buraco, até o
+## ladrilho virar túnel (ou acabar o limite). Devolve quantos golpes deu.
+func _dig_through(run: DungeonRun, tile: Vector2i, limit: int) -> int:
+	var hits := 0
+	while run.layout.is_rock(tile) and hits < limit:
+		var aim := run.explorer.rock_in_reach()
+		if aim.is_empty():
+			run.explorer.global_position += run.explorer.facing() * 0.4
+			continue
+		run.explorer.swing_hits()
+		hits += 1
+	return hits

@@ -1,9 +1,9 @@
 class_name ToolData
 extends Resource
 ## Uma coisa que vai na barra de 1 a 9 da masmorra: espada, picareta ou
-## tocha. As que têm receita (`recipe`) se fabricam na aba Craft do
-## inventário com os minerais da mochila e do baú de casa. Cada .tres fica em
-## data/tools/ e é listado no Catalog.
+## tocha. As que têm receita (`recipe`) se fabricam na bancada de trabalho,
+## do lado de fora da taverna (WorkbenchPanel), com os minerais do baú de
+## casa. Cada .tres fica em data/tools/ e é listado no Catalog.
 
 enum Kind { SWORD, PICKAXE, TORCH }
 
@@ -23,7 +23,7 @@ enum Kind { SWORD, PICKAXE, TORCH }
 @export var makes := 1
 ## A cor da lâmina, da cabeça da picareta (o boneco na mão).
 @export var color := Color("cfd6db")
-## Ordem na aba Craft.
+## Ordem na bancada de trabalho.
 @export var order := 0
 
 

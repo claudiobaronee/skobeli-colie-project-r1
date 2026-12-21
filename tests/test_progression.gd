@@ -229,6 +229,20 @@ func _test_tables_in_room() -> void:
 	await process_frame
 	_check(again.upgrade_panel._cards.get_child_count() == Catalog.upgrades().size(), "o baú mostra um cartão por melhoria")
 	again.upgrade_panel.close()
+	# A bancada de trabalho lá fora: perto dela, E abre o craft, que gasta o
+	# que está no baú de casa.
+	_check(again.find_child("Workbench", true, false) != null, "a bancada de trabalho fica do lado de fora")
+	again.player.global_position = again.WORKBENCH_SPOT
+	_check(again._get_available_action().get("kind") == "workbench", "perto da bancada, a ação é usar a bancada")
+	GameState.minerals["pedra"] = 5
+	again.workbench_panel.open()
+	await process_frame
+	var pickaxe := Catalog.tool("picareta_de_pedra")
+	_check(again.workbench_panel.find_child("Craft_picareta_de_pedra", true, false) != null, "a bancada mostra a picareta de pedra")
+	_check(again.workbench_panel.craft(pickaxe) and GameState.tool_count(pickaxe.id) == 1, "a bancada fabrica a picareta com as pedras de casa")
+	_check(GameState.mineral_stock("pedra") == 0 and GameState.hotbar.has(pickaxe.id), "gasta as pedras e a picareta vai para a barra")
+	_check(not again.workbench_panel.craft(Catalog.tool("tocha_de_carvao")), "sem carvão não sai tocha")
+	again.workbench_panel.close()
 	again.queue_free()
 	await process_frame
 
