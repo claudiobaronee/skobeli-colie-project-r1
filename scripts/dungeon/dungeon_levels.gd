@@ -10,10 +10,39 @@ extends RefCounted
 ## - 2, Catacumbas alagadas: só magos esqueletos, que lançam bolas de gelo;
 ##   o chão tem poças que deixam o explorador mais lento; peixe cego e musgo
 ##   luminoso, e o pergaminho do Peixe cego na brasa.
+## - 3, Covil dos saqueadores: minion, ranger (como o rogue) e bárbaro (como o
+##   guerreiro); carne de caça e o pergaminho do Assado de caça.
+## - 4, Ninho das aranhas: só aranhas, e duas aranhas-mãe no baú; teias no chão que
+##   deixam o explorador mais lento; ovo de aranha e o pergaminho da Omelete
+##   do ninho.
+##
+## O resto de cada nível:
+## - mobs: "only" (o único tipo das salas) ou "basic", "sneaky" e "heavy"
+##   (o comum, o que se esconde e o forte, que só aparece longe da entrada).
+## - guards: quem guarda o baú do fundo.
+## - rare: o ingrediente raro que os mobs deixam cair (o primeiro da lista
+##   é o principal; o segundo, se houver, cai às vezes no lugar dele).
+## - chest: o que o baú do fundo espalha (id -> quantidade), e scroll: o
+##   pergaminho de receita que ele tem enquanto a receita não é conhecida.
+## - floor: o chão especial ("water": poças; "webs": teias; "": nada).
 
 const LEVELS: Array[Dictionary] = [
-	{"id": 1, "name": "Cripta rasa", "difficulty": 2.0, "unlock_recipe": "", "flooded": false},
-	{"id": 2, "name": "Catacumbas alagadas", "difficulty": 2.5, "unlock_recipe": "ensopado_de_cogumelo", "flooded": true},
+	{"id": 1, "name": "Cripta rasa", "difficulty": 2.0, "unlock_recipe": "", "floor": "",
+		"mobs": {"basic": "minion", "sneaky": "rogue", "heavy": "warrior"}, "guards": ["warrior", "minion"],
+		"rare": ["cogumelo_das_cavernas"], "scroll": "ensopado_de_cogumelo",
+		"chest": {"cogumelo_das_cavernas": 3, "especiarias": 3}},
+	{"id": 2, "name": "Catacumbas alagadas", "difficulty": 2.5, "unlock_recipe": "ensopado_de_cogumelo", "floor": "water",
+		"mobs": {"only": "mage"}, "guards": ["mage", "mage"],
+		"rare": ["peixe_cego", "musgo_luminoso"], "scroll": "peixe_cego_na_brasa",
+		"chest": {"peixe_cego": 2, "musgo_luminoso": 2, "especiarias": 2}},
+	{"id": 3, "name": "Covil dos saqueadores", "difficulty": 3.0, "unlock_recipe": "peixe_cego_na_brasa", "floor": "",
+		"mobs": {"basic": "minion", "sneaky": "ranger", "heavy": "barbarian"}, "guards": ["ranger", "ranger", "barbarian"],
+		"rare": ["carne_de_caca"], "scroll": "assado_de_caca",
+		"chest": {"carne_de_caca": 3, "especiarias": 2}},
+	{"id": 4, "name": "Ninho das aranhas", "difficulty": 3.5, "unlock_recipe": "assado_de_caca", "floor": "webs",
+		"mobs": {"only": "spider"}, "guards": ["spider_mother", "spider_mother", "spider", "spider"],
+		"rare": ["ovo_de_aranha"], "scroll": "omelete_do_ninho",
+		"chest": {"ovo_de_aranha": 3, "legumes": 2}},
 ]
 
 ## O nível da próxima descida, escolhido na boca da caverna (não fica salvo).

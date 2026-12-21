@@ -30,10 +30,10 @@ descreve as regras, os controles e o cardápio.
   com as salas soltas dentro da rocha maciça, sem corredor (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`),
   `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `RockMass` a rocha em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
   rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`),
-  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão), `SkeletonEnemy` os inimigos
-  (vida, dano e velocidade de cada um ficam só em `EnemyStats`),
+  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
+  KayKit e a aranha de `assets/opengameart_spider/`; vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
-  com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera), e
+  com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.
 - `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e a boca de caverna;
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna

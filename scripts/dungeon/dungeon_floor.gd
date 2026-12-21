@@ -30,6 +30,15 @@ var chest_lid: Node3D
 var flooded := false
 ## As poças que atrasam: {"center": Vector3, "size": Vector2, "yaw": float}.
 var water: Array[Dictionary] = []
+## Ninho das aranhas: teias pelo chão, que deixam o explorador mais lento
+## (in_web), teias penduradas nos cantos e a luz fria, meio violeta.
+var webbed := false
+## As teias do chão: {"center": Vector3, "radius": float}.
+var webs: Array[Dictionary] = []
+const WEB_SHADER := preload("res://scripts/world/spider_web.gdshader")
+const WEB_LIGHT := Color("b9a6e8")
+## Altura da teia do chão (acima do ladrilho e da poça).
+const WEB_HEIGHT := 0.04
 const WATER_LIGHT := Color("7fd6c8")
 ## Altura da água acima do chão (o ladrilho tem 2,5 cm).
 const WATER_HEIGHT := 0.03
@@ -46,10 +55,12 @@ var rock_mass: RockMass
 var caches: Array[Dictionary] = []
 
 
-func _init(p_layout: DungeonLayout, p_flooded := false) -> void:
+## `floor_kind`: o chão especial do nível ("water", "webs" ou "").
+func _init(p_layout: DungeonLayout, floor_kind := "") -> void:
 	name = "DungeonFloor"
 	layout = p_layout
-	flooded = p_flooded
+	flooded = floor_kind == "water"
+	webbed = floor_kind == "webs"
 
 
 func _ready() -> void:
@@ -68,11 +79,16 @@ func _ready() -> void:
 	_build_details()
 	if flooded:
 		_build_water()
+	if webbed:
+		_build_webs()
 	Weathering.apply(self)
 	var grade := ScreenGrade.new()
 	if flooded:
 		grade.shadow_tint = Vector3(0.72, 1.0, 1.08)
 		grade.light_tint = Vector3(0.8, 1.04, 1.02)
+	elif webbed:
+		grade.shadow_tint = Vector3(0.92, 0.86, 1.08)
+		grade.light_tint = Vector3(0.98, 0.96, 1.04)
 	add_child(grade)
 
 
@@ -82,7 +98,7 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("0e0d1a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("3f9a94") if flooded else Color("4a5888")
+	environment.ambient_light_color = Color("3f9a94") if flooded else (Color("5a4a7a") if webbed else Color("4a5888"))
 	# Escuro entre as tochas, para a tocha do explorador pesar (nas
 	# Catacumbas, um pouco mais de luz ambiente, que é azul-esverdeada).
 	environment.ambient_light_energy = 0.45 if flooded else 0.2
@@ -90,7 +106,7 @@ func _build_environment() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	# O fundo some numa névoa azul-escura, não num preto chapado.
-	environment.fog_light_color = Color("0f2224") if flooded else Color("121022")
+	environment.fog_light_color = Color("0f2224") if flooded else (Color("1a1222") if webbed else Color("121022"))
 	environment.fog_depth_begin = 9.0
 	environment.fog_depth_end = 28.0
 	environment.glow_enabled = true
@@ -105,7 +121,7 @@ func _build_environment() -> void:
 	add_child(world)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-60.0, -35.0, 0.0)
-	moon.light_color = Color("6fc8c0") if flooded else Color("7f90c8")
+	moon.light_color = Color("6fc8c0") if flooded else (Color("9a86c8") if webbed else Color("7f90c8"))
 	moon.light_energy = 0.22
 	moon.shadow_enabled = true
 	add_child(moon)
@@ -150,23 +166,43 @@ func _build_tiles() -> void:
 			model.position.y = 0.01
 
 
+## O tom da rocha do teto: o mesmo de RockMass.
+const CEILING_TINT := Color(0.82, 0.78, 0.74)
+## O lado (em ladrilhos) de cada pedaço do teto.
+const CEILING_CHUNK := 6
+## O raio do buraco da saída, no teto em cima da escada.
+const EXIT_HOLE_RADIUS := 0.7
+
+
 ## O teto de pedra sobre o andar todo (face para baixo, calombudo).
 func _build_rock() -> void:
 	var rock_noise := CaveDressing.noise(layout.seed_value)
 	var tile := DungeonLayout.TILE
 	var origin := func(cell: Vector2i) -> Vector2:
 		return Vector2(cell.x * tile, cell.y * tile)
-	var tiles: Array = []
+	# Em pedaços de CEILING_CHUNK ladrilhos: no renderizador de compatibilidade
+	# cada malha só recebe as poucas luzes mais perto, e um teto inteiro numa
+	# malha só ficava sem luz nenhuma (preto).
+	var chunks := {}
 	var span := DungeonLayout.GRID * DungeonLayout.CELL
 	for x in range(-1, span.x + 1):
 		for y in range(-1, span.y + 1):
-			tiles.append(Vector2i(x, y))
-	var ceiling := MeshInstance3D.new()
+			var key := Vector2i(floori(float(x) / CEILING_CHUNK), floori(float(y) / CEILING_CHUNK))
+			if not chunks.has(key):
+				chunks[key] = []
+			chunks[key].append(Vector2i(x, y))
+	var ceiling := Node3D.new()
 	ceiling.name = "StoneCeiling"
-	ceiling.mesh = CaveDressing.tile_surface(tiles, tile, origin, func(_x: float, _z: float) -> float: return WALL_HEIGHT, rock_noise, true, 1)
-	ceiling.material_override = CaveDressing.rock_material(BaseMaterial3D.CULL_BACK)
-	ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ceiling)
+	# A mesma rocha (textura e tom) das paredes que se cavam (RockMass).
+	var material := VillageKit.rock_material(0.0, CEILING_TINT, BaseMaterial3D.CULL_BACK)
+	for key: Vector2i in chunks:
+		var piece := MeshInstance3D.new()
+		piece.name = "Ceiling_%d_%d" % [key.x, key.y]
+		piece.mesh = CaveDressing.tile_surface(chunks[key], tile, origin, func(_x: float, _z: float) -> float: return WALL_HEIGHT, rock_noise, true, 1)
+		piece.material_override = material
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ceiling.add_child(piece)
 
 
 ## Parede de tijolo em toda borda de sala que dá para a rocha, e um pilar em
@@ -228,7 +264,7 @@ func _dress_room(index: int) -> void:
 	var rect: Rect2i = room["rect"]
 	var center := layout.room_center(index)
 	var size := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE
-	var room_light := WATER_LIGHT if flooded else TORCH_COLOR
+	var room_light := WATER_LIGHT if flooded else (TORCH_COLOR.lerp(WEB_LIGHT, 0.5) if webbed else TORCH_COLOR)
 	_light(center + Vector3(0.0, 2.8, 0.0), room_light, 1.6 if room["kind"] == "entrance" else 1.3, size * 0.9)
 	# Tochas nas paredes de cima e de baixo, onde não há corredor.
 	for row in [rect.position.y, rect.end.y - 1]:
@@ -380,6 +416,77 @@ func _build_stairs() -> void:
 	add_child(spot)
 	_light(stairs_spot + Vector3(0.6, 1.0, 0.0), Color("ffc27a"), 0.8, 3.5)
 	_model("candle_triple", stairs_spot + Vector3(0.2, 0.0, 1.1), 0.0, Vector3.ONE * 0.5)
+	# Onde a escada entra no teto, um buraco escuro na pedra: a saída.
+	var ladder_top := tan(ladder.rotation.z) * WALL_HEIGHT
+	_build_exit_hole(Vector3(wall_x + 0.62 - ladder_top + 0.5, WALL_HEIGHT, stairs_spot.z))
+
+
+## O buraco da saída no teto, só de vista: uma boca irregular preta por dentro,
+## que escurece até a borda, e pedras quebradas em volta.
+func _build_exit_hole(center: Vector3) -> void:
+	var hole := Node3D.new()
+	hole.name = "ExitHole"
+	hole.position = center
+	add_child(hole)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout.seed_value * 31 + 7
+	var points := 18
+	var radii: Array[float] = []
+	for i in range(points):
+		radii.append(EXIT_HOLE_RADIUS * rng.randf_range(0.78, 1.12))
+	# O miolo preto e, em volta, um anel que vai do preto ao transparente.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var black := Color(0.0, 0.0, 0.0, 1.0)
+	var clear := Color(0.0, 0.0, 0.0, 0.0)
+	for i in range(points):
+		var a0 := TAU * i / points
+		var a1 := TAU * (i + 1) / points
+		var inner0 := Vector3(cos(a0), 0.0, sin(a0)) * radii[i]
+		var inner1 := Vector3(cos(a1), 0.0, sin(a1)) * radii[(i + 1) % points]
+		var outer0 := inner0 * 1.35
+		var outer1 := inner1 * 1.35
+		for vertex in [[Vector3.ZERO, black], [inner0, black], [inner1, black],
+				[inner0, black], [outer0, clear], [outer1, clear],
+				[inner0, black], [outer1, clear], [inner1, black]]:
+			surface.set_color(vertex[1])
+			surface.set_normal(Vector3.DOWN)
+			surface.add_vertex(vertex[0])
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mouth := MeshInstance3D.new()
+	mouth.name = "Mouth"
+	mouth.mesh = surface.commit()
+	mouth.material_override = material
+	# Um pouco abaixo do teto, que é calombudo.
+	mouth.position.y = -0.14
+	mouth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hole.add_child(mouth)
+	# Uma luz fraca logo abaixo, para o teto em volta aparecer e o buraco se
+	# destacar escuro nele.
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0.9, -0.9, 0.0)
+	glow.light_color = Color("ffc27a")
+	glow.light_energy = 0.9
+	glow.omni_range = 3.2
+	hole.add_child(glow)
+	# A borda de rocha quebrada.
+	var rock := VillageKit.rock_material(0.0, CEILING_TINT, BaseMaterial3D.CULL_BACK)
+	for i in range(points):
+		if rng.randf() < 0.35:
+			continue
+		var angle := TAU * i / points + rng.randf_range(-0.1, 0.1)
+		var chunk := MeshInstance3D.new()
+		chunk.mesh = CaveDressing.rock_blob(60 + i, Color("3d3530"), Color("8a7c6c"), 0.3)
+		chunk.material_override = rock
+		chunk.position = Vector3(cos(angle), 0.0, sin(angle)) * radii[i] * 1.12 + Vector3(0.0, -0.06, 0.0)
+		chunk.scale = Vector3(rng.randf_range(0.09, 0.15), rng.randf_range(0.05, 0.09), rng.randf_range(0.09, 0.15))
+		chunk.rotation.y = rng.randf() * TAU
+		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hole.add_child(chunk)
 
 
 ## O baú da sala mais funda, com uma luz dourada.
@@ -424,6 +531,69 @@ func _add_pool(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, variant
 		material.emission_enabled = true
 		material.emission = Color(0.06, 0.22, 0.24)
 	water.append({"center": spot, "size": size, "yaw": yaw})
+
+
+## As teias do Ninho: duas ou três no chão de cada sala (menos na de
+## entrada), cada uma entra em `webs`; e uma pendurada em cada canto da sala.
+func _build_webs() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout.seed_value * 17 + 9
+	var parent := Node3D.new()
+	parent.name = "Webs"
+	add_child(parent)
+	for index in range(layout.rooms.size()):
+		var room := layout.rooms[index]
+		var rect: Rect2i = room["rect"]
+		var low := Vector2(rect.position) * DungeonLayout.TILE
+		var high := Vector2(rect.end) * DungeonLayout.TILE
+		# Nos quatro cantos, uma teia atravessada no alto, de parede a parede.
+		for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+			var at := Vector2(lerpf(low.x, high.x, corner.x), lerpf(low.y, high.y, corner.y))
+			var inward := Vector2(1.0 - corner.x * 2.0, 1.0 - corner.y * 2.0)
+			var reach := rng.randf_range(1.0, 1.5)
+			# De frente para o meio da sala, a corda do canto: a teia vai de
+			# uma parede à outra, com o centro no alto.
+			var size := reach * 1.45
+			var quad := _web_quad(parent, size, rng, Vector2(0.5, 0.0))
+			quad.position = Vector3(at.x + inward.x * reach * 0.5, WALL_HEIGHT - size * 0.5 - 0.1, at.y + inward.y * reach * 0.5)
+			quad.rotation.y = atan2(inward.x, inward.y)
+		if room["kind"] == "entrance":
+			continue
+		var inner := Rect2(low + Vector2.ONE, high - low - Vector2.ONE * 2.0)
+		for i in range(rng.randi_range(2, 3)):
+			var center := Vector3(rng.randf_range(inner.position.x, inner.end.x), 0.0, rng.randf_range(inner.position.y, inner.end.y))
+			var radius := rng.randf_range(0.9, 1.4)
+			var web := _web_quad(parent, radius * 2.0, rng, Vector2(0.5, 0.5))
+			web.position = center + Vector3(0.0, WEB_HEIGHT, 0.0)
+			web.rotation = Vector3(-PI * 0.5, rng.randf() * TAU, 0.0)
+			webs.append({"center": center, "radius": radius})
+
+
+func _web_quad(parent: Node3D, size: float, rng: RandomNumberGenerator, web_center: Vector2) -> MeshInstance3D:
+	var material := ShaderMaterial.new()
+	material.shader = WEB_SHADER
+	material.set_shader_parameter("center", web_center)
+	material.set_shader_parameter("twist", rng.randf() * TAU)
+	material.set_shader_parameter("spokes", float(rng.randi_range(10, 14)))
+	material.set_shader_parameter("rings", float(rng.randi_range(6, 9)))
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2.ONE * size
+	var quad := MeshInstance3D.new()
+	quad.mesh = mesh
+	quad.material_override = material
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(quad)
+	return quad
+
+
+## Se o ponto está numa teia do chão do Ninho (conta um pouco menos que o
+## desenho, que some na borda).
+func in_web(point: Vector3) -> bool:
+	for web in webs:
+		var offset: Vector3 = point - web["center"]
+		if Vector2(offset.x, offset.z).length() <= float(web["radius"]) * 0.8:
+			return true
+	return false
 
 
 ## Se o ponto está numa poça das Catacumbas. A mancha da poça não enche o

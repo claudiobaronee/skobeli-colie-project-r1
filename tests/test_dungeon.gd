@@ -20,6 +20,8 @@ func _initialize() -> void:
 	await _test_rogue()
 	await _test_tavern_cave()
 	await _test_catacombs()
+	await _test_bandits()
+	await _test_nest()
 	await _test_mining()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
@@ -416,6 +418,126 @@ func _test_catacombs() -> void:
 	run.queue_free()
 	await process_frame
 	DungeonLevels.chosen = 1
+
+
+## Nível 3, Covil dos saqueadores: liberado pelo pergaminho do peixe na
+## brasa, dificuldade 3 (50% acima da Cripta), rangers com os números do
+## rogue, bárbaros, e o baú guardado por dois rangers e um bárbaro.
+func _test_bandits() -> void:
+	GameState.new_game()
+	GameState.known_recipes.append("ensopado_de_cogumelo")
+	_check(not DungeonLevels.is_unlocked(3), "o Covil começa fechado")
+	GameState.known_recipes.append("peixe_cego_na_brasa")
+	_check(DungeonLevels.is_unlocked(3) and not DungeonLevels.is_unlocked(4), "o pergaminho do peixe na brasa libera o Covil, e só ele")
+	var den := float(DungeonLevels.get_level(3)["difficulty"])
+	_check(is_equal_approx(den, float(DungeonLevels.get_level(1)["difficulty"]) * 1.5), "o Covil é 50% mais difícil que a Cripta")
+	_check(EnemyStats.health_at("ranger", den) == 6 and EnemyStats.damage_at("ranger", den) == 4, "no Covil, o ranger tem 6 de vida e 4 de dano")
+	_check(EnemyStats.health_at("barbarian", den) == 15 and EnemyStats.damage_at("barbarian", den) == 6, "no Covil, o bárbaro tem 15 de vida e 6 de dano")
+
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 11
+	run.level_override = 3
+	run.return_scene = ""
+	root.add_child(run)
+	for i in range(3):
+		await physics_frame
+	_check(is_equal_approx(run.difficulty, 3.0), "o Covil começa na dificuldade 3")
+	_check(run.dungeon_floor.find_child("ExitHole", false, false) != null, "a escada sobe por um buraco escuro no teto")
+	var ceiling := run.dungeon_floor.find_child("StoneCeiling", false, false)
+	_check(ceiling != null and ceiling.get_child_count() > 1, "o teto é feito em pedaços, para pegar a luz das tochas")
+	var kinds := {}
+	var guards: Array[String] = []
+	for enemy in run.enemies:
+		kinds[enemy.kind] = true
+		if enemy.global_position.distance_to(run.dungeon_floor.chest_spot) < 3.0 and enemy.kind != "ranger":
+			guards.append(enemy.kind)
+	_check(not kinds.has("rogue") and not kinds.has("warrior") and not kinds.has("mage"), "no Covil não há rogue, guerreiro nem mago")
+	_check(kinds.has("ranger"), "o Covil tem rangers")
+	_check(guards.has("barbarian"), "um bárbaro guarda o baú")
+	var treasure_rangers := 0
+	for enemy in run.enemies:
+		if enemy.kind == "ranger" and layout_room(run, enemy.global_position) == run.layout.treasure:
+			treasure_rangers += 1
+	_check(treasure_rangers >= 2, "dois rangers ficam na sala do baú")
+	var ranger := run.spawn_enemy("ranger", run.explorer.global_position + Vector3(0.0, 0.0, 6.0))
+	_check(ranger.ranged and ranger.arrow and not ranger.invisible and ranger.max_health == 6 and ranger.damage == 4, "o ranger é um arqueiro visível, com 6 de vida e 4 de dano")
+	_check(ranger.find_child("Bow", true, false) != null and ranger.find_child("Sword", true, false) == null, "o ranger leva arco, não espada")
+	# A flecha voa rápido até o explorador e tira vida.
+	var health := run.explorer.health
+	run._on_enemy_cast(ranger, run.explorer.global_position + Vector3(3.0, 0.0, 0.0), Vector3.LEFT)
+	var shot := run.find_child("Arrow", false, false) as IceBolt
+	_check(shot != null and shot.speed > IceBolt.SPEED * 2.0, "a flecha é bem mais rápida que a bola de gelo")
+	await create_timer(0.4).timeout
+	_check(run.explorer.health < health, "a flecha tira vida do explorador")
+	run.open_chest()
+	var has_meat := false
+	var has_scroll := false
+	for item in run.loot:
+		has_meat = has_meat or item.item == DungeonRun.GAME_MEAT
+		has_scroll = has_scroll or (item.is_recipe() and item.recipe_id() == DungeonRun.GAME_ROAST)
+	_check(has_meat and has_scroll, "o baú do Covil tem carne de caça e o pergaminho do assado")
+	run.queue_free()
+	await process_frame
+
+
+## Nível 4, Ninho das aranhas: liberado pelo pergaminho do assado, só
+## aranhas, a aranha-mãe no baú e teias que atrasam.
+func _test_nest() -> void:
+	GameState.new_game()
+	GameState.known_recipes.append_array(["ensopado_de_cogumelo", "peixe_cego_na_brasa", "assado_de_caca"])
+	_check(DungeonLevels.is_unlocked(4), "o pergaminho do assado libera o Ninho")
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 11
+	run.level_override = 4
+	run.return_scene = ""
+	root.add_child(run)
+	for i in range(3):
+		await physics_frame
+	_check(is_equal_approx(run.difficulty, 3.5), "o Ninho começa na dificuldade 3,5")
+	var only_spiders := not run.enemies.is_empty()
+	var mothers := 0
+	for enemy in run.enemies:
+		only_spiders = only_spiders and (enemy.kind == "spider" or enemy.kind == "spider_mother")
+		if enemy.kind == "spider_mother":
+			mothers += 1
+	_check(only_spiders and mothers == 2, "o Ninho só tem aranhas, e duas aranhas-mãe guardam o baú")
+	var spider := run.spawn_enemy("spider", run.explorer.global_position + Vector3(0.0, 0.0, 8.0))
+	_check(spider.max_health == 11 and spider.damage == 5, "no Ninho, a aranha tem 11 de vida e 5 de dano")
+	_check(spider.speed > EnemyStats.of("minion")["speed"], "a aranha corre mais que o minion")
+	var mother := run.spawn_enemy("spider_mother", run.explorer.global_position + Vector3(4.0, 0.0, 8.0))
+	_check(mother.max_health == 32 and mother.damage == 10, "a aranha-mãe tem 32 de vida e 10 de dano")
+	await physics_frame
+	_check(spider.find_child("Eyes", true, false) != null, "a aranha tem olhos que brilham")
+	var player := spider.find_children("*", "AnimationPlayer", true, false)
+	_check(not player.is_empty() and (player[0] as AnimationPlayer).has_animation("attack"), "a aranha tem a animação de ataque")
+	_check(not run.dungeon_floor.webs.is_empty(), "o chão do Ninho tem teias")
+	var web: Vector3 = run.dungeon_floor.webs[0]["center"]
+	_check(run.dungeon_floor.in_web(web), "o meio da teia conta como teia")
+	run.explorer.global_position = web + Vector3(0.0, 0.1, 0.0)
+	await physics_frame
+	await physics_frame
+	_check(is_equal_approx(run.explorer.slow, DungeonRun.WEB_SLOW), "a teia deixa o explorador mais lento")
+	run.open_chest()
+	var has_egg := false
+	var has_scroll := false
+	for item in run.loot:
+		has_egg = has_egg or item.item == DungeonRun.SPIDER_EGG
+		has_scroll = has_scroll or (item.is_recipe() and item.recipe_id() == DungeonRun.NEST_OMELETTE)
+	_check(has_egg and has_scroll, "o baú do Ninho tem ovo de aranha e o pergaminho da omelete")
+	_check(Catalog.recipe(DungeonRun.NEST_OMELETTE) != null and Catalog.ingredient(DungeonRun.SPIDER_EGG) != null, "a receita e o ovo estão no catálogo")
+	run.queue_free()
+	await process_frame
+	DungeonLevels.chosen = 1
+
+
+## A sala (índice em layout.rooms) onde fica um ponto, ou -1.
+func layout_room(run: DungeonRun, point: Vector3) -> int:
+	var tile := DungeonLayout.world_to_tile(point)
+	for index in range(run.layout.rooms.size()):
+		var rect: Rect2i = run.layout.rooms[index]["rect"]
+		if rect.has_point(tile):
+			return index
+	return -1
 
 
 ## A rocha maciça: todo ladrilho do bloco que não é sala nem bolsão é rocha;

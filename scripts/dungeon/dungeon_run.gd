@@ -41,6 +41,18 @@ const MOSS := "musgo_luminoso"
 const GRILLED_FISH := "peixe_cego_na_brasa"
 ## Quanto da velocidade as poças das Catacumbas tiram.
 const WATER_SLOW := 0.2
+## O Covil dos saqueadores (nível 3) e o Ninho das aranhas (nível 4): os
+## ingredientes deles e as receitas dos baús.
+const GAME_MEAT := "carne_de_caca"
+const GAME_ROAST := "assado_de_caca"
+const SPIDER_EGG := "ovo_de_aranha"
+const NEST_OMELETTE := "omelete_do_ninho"
+## Quanto da velocidade as teias do Ninho tiram.
+const WEB_SLOW := 0.35
+## Onde ficam os guardas do baú, em volta dele.
+const GUARD_OFFSETS: Array[Vector3] = [Vector3(-1.6, 0.0, 1.3), Vector3(1.6, 0.0, 1.3), Vector3(-0.8, 0.0, 2.6), Vector3(0.8, 0.0, 2.6)]
+## Os mobs fortes, que deixam cair mais (e mais armadura).
+const HEAVY_KINDS: Array[String] = ["warrior", "barbarian", "spider_mother"]
 ## Ingredientes comuns que os esqueletos também deixam cair.
 const COMMON_LOOT: Array[String] = ["carne", "legumes", "especiarias"]
 ## Chance de um esqueleto deixar cair uma peça de armadura.
@@ -116,7 +128,7 @@ func _ready() -> void:
 		floor_seed = absi(hash([floor_seed, level_id()]))
 	layout = DungeonLayout.generate(floor_seed, level_id())
 	_rng.seed = floor_seed + 1
-	dungeon_floor = DungeonFloor.new(layout, bool(level["flooded"]))
+	dungeon_floor = DungeonFloor.new(layout, String(level["floor"]))
 	add_child(dungeon_floor)
 	dungeon_floor.rock_mass.loot.connect(_on_rock_loot)
 	dungeon_floor.rock_mass.opened.connect(_on_rock_opened)
@@ -176,8 +188,9 @@ func _apply_camera_settings() -> void:
 
 
 ## Esqueletos em toda sala que não é a de entrada; mais nas salas fundas, e
-## os guerreiros só longe da entrada. A sala do baú tem dois guardas. Cada
-## rogue agacha atrás de uma pedra grande, longe da porta, invisível, à
+## os fortes (guerreiro, bárbaro) só longe da entrada. Os tipos vêm do nível
+## (DungeonLevels): o comum, o que se esconde e o forte, ou um tipo só. A sala
+## do baú tem os guardas do nível. Cada rogue (e ranger) agacha atrás de uma pedra grande, longe da porta, invisível, à
 ## espera de o explorador chegar a metade da sala.
 func _spawn_enemies() -> void:
 	for index in range(layout.rooms.size()):
@@ -187,30 +200,32 @@ func _spawn_enemies() -> void:
 		var depth := int(room["depth"])
 		var count := mini(1 + depth / 2 + _rng.randi_range(0, 1), 4)
 		var kinds: Array[String] = []
+		var mobs: Dictionary = level["mobs"]
 		if room["kind"] == "treasure":
-			kinds.append("mage" if level_id() >= 2 else "warrior")
-			kinds.append("mage" if level_id() >= 2 else "minion")
-		elif level_id() >= 2:
-			# As Catacumbas só têm magos.
+			for guard: String in level["guards"]:
+				kinds.append(guard)
+		elif mobs.has("only"):
+			# As Catacumbas só têm magos; o Ninho, só aranhas.
 			for i in range(count):
-				kinds.append("mage")
+				kinds.append(String(mobs["only"]))
 		else:
 			for i in range(count):
 				var roll := _rng.randf()
 				if depth >= 2 and roll < 0.2:
-					kinds.append("warrior")
+					kinds.append(String(mobs["heavy"]))
 				elif roll < 0.45:
-					kinds.append("rogue")
+					kinds.append(String(mobs["sneaky"]))
 				else:
-					kinds.append("minion")
+					kinds.append(String(mobs["basic"]))
 		var rect: Rect2i = room["rect"]
-		for kind in kinds:
+		for guard_index in range(kinds.size()):
+			var kind := kinds[guard_index]
 			var tile := Vector2i(
 				_rng.randi_range(rect.position.x + 1, rect.end.x - 2),
 				_rng.randi_range(rect.position.y + 1, rect.end.y - 2))
 			var spot := DungeonLayout.tile_to_world(tile) + Vector3(_rng.randf_range(-0.4, 0.4), 0.0, _rng.randf_range(-0.4, 0.4))
 			if room["kind"] == "treasure":
-				spot = dungeon_floor.chest_spot + Vector3(-1.6 if kind == "warrior" else 1.6, 0.0, 1.3)
+				spot = dungeon_floor.chest_spot + GUARD_OFFSETS[guard_index % GUARD_OFFSETS.size()]
 			var hiding := {}
 			if bool(EnemyStats.of(kind).get("hides", false)):
 				hiding = dungeon_floor.add_hiding_rock(index)
@@ -286,9 +301,10 @@ func level_id() -> int:
 	return int(level["id"])
 
 
-## O mago lançou: a bola de gelo sai dele em direção ao explorador.
+## O mago lançou (a bola de gelo) ou o ranger atirou (a flecha): o tiro sai
+## dele em direção ao explorador.
 func _on_enemy_cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3) -> void:
-	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout))
+	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout, enemy.arrow))
 
 
 func light_spare_torch() -> bool:
@@ -359,7 +375,11 @@ func _physics_process(delta: float) -> void:
 	if torch_left <= 0.0 and explorer.is_alive():
 		finish("torch")
 		return
-	explorer.slow = WATER_SLOW if dungeon_floor.in_water(explorer.global_position) else 0.0
+	explorer.slow = 0.0
+	if dungeon_floor.in_water(explorer.global_position):
+		explorer.slow = WATER_SLOW
+	elif dungeon_floor.in_web(explorer.global_position):
+		explorer.slow = WEB_SLOW
 	_collect_loot()
 
 
@@ -443,18 +463,25 @@ func _on_enemy_died(enemy: SkeletonEnemy) -> void:
 	if enemy == torch_carrier:
 		torch_carrier = null
 		drop(LootPickup.TORCH_ITEM, 1, spot)
-	# Nas Catacumbas cai peixe cego e musgo luminoso no lugar do cogumelo.
-	var rare := MUSHROOM
-	if level_id() >= 2:
-		rare = FISH if _rng.randf() < 0.6 else MOSS
+	# O raro do nível: cogumelo na Cripta, peixe cego e musgo nas Catacumbas.
 	if _rng.randf() < 0.65:
-		drop(rare, 1, spot)
+		drop(rare_item(0.6), 1, spot)
 	else:
 		drop(COMMON_LOOT[_rng.randi_range(0, COMMON_LOOT.size() - 1)], 2, spot)
-	if enemy.kind == "warrior" or _rng.randf() < 0.2:
-		drop(FISH if level_id() >= 2 else MUSHROOM, 1, spot)
-	if _rng.randf() < (ARMOR_DROP_WARRIOR if enemy.kind == "warrior" else ARMOR_DROP_OTHER):
+	var heavy := HEAVY_KINDS.has(enemy.kind)
+	if heavy or _rng.randf() < 0.2:
+		drop(rare_item(1.0), 1, spot)
+	if _rng.randf() < (ARMOR_DROP_WARRIOR if heavy else ARMOR_DROP_OTHER):
 		drop_armor(spot)
+
+
+## O ingrediente raro do nível: o principal com a chance `main_chance`, ou
+## o segundo, se o nível tiver dois.
+func rare_item(main_chance: float) -> String:
+	var rare: Array = level["rare"]
+	if rare.size() < 2 or _rng.randf() < main_chance:
+		return String(rare[0])
+	return String(rare[1])
 
 
 ## Uma peça de armadura que o jogador ainda não tem (nem achou nesta
@@ -477,8 +504,9 @@ func _armor_on_floor(armor_id: String) -> bool:
 	return false
 
 
-## O baú: abre a tampa e espalha cogumelos, especiarias, uma peça de armadura
-## e, se a receita do ensopado ainda não é conhecida, o pergaminho dela.
+## O baú: abre a tampa e espalha o que o nível põe nele (na Cripta,
+## cogumelos e especiarias), uma peça de armadura e, se a receita do nível
+## ainda não é conhecida, o pergaminho dela.
 func open_chest() -> void:
 	if chest_opened:
 		return
@@ -488,17 +516,16 @@ func open_chest() -> void:
 		var tween := create_tween()
 		tween.tween_property(dungeon_floor.chest_lid, "rotation:x", deg_to_rad(-75.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var spot := dungeon_floor.chest_spot
-	var scroll := STEW
-	if level_id() >= 2:
-		scroll = GRILLED_FISH
-		for i in range(2):
-			drop(FISH, 1, spot)
-		drop(MOSS, 2, spot)
-		drop("especiarias", 2, spot)
-	else:
-		for i in range(3):
-			drop(MUSHROOM, 1, spot)
-		drop("especiarias", 3, spot)
+	var scroll := String(level["scroll"])
+	# O raro principal salta um por um; o resto, de uma vez.
+	var main := String(level["rare"][0])
+	var chest: Dictionary = level["chest"]
+	for item: String in chest:
+		if item == main:
+			for i in range(int(chest[item])):
+				drop(item, 1, spot)
+		else:
+			drop(item, int(chest[item]), spot)
 	if not GameState.knows(scroll) and not found_recipes.has(scroll):
 		drop(LootPickup.RECIPE_PREFIX + scroll, 1, spot)
 	drop_armor(spot)
@@ -654,7 +681,7 @@ func open_cache(index: int) -> void:
 		tween.tween_property(lid, "rotation:x", deg_to_rad(-75.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var spot: Vector3 = cache["spot"]
 	for i in range(2):
-		drop((FISH if _rng.randf() < 0.5 else MOSS) if level_id() >= 2 else MUSHROOM, 1, spot)
+		drop(rare_item(0.5), 1, spot)
 	drop(COMMON_LOOT[_rng.randi_range(0, COMMON_LOOT.size() - 1)], 2, spot)
 	if _rng.randf() < CACHE_ARMOR_CHANCE:
 		drop_armor(spot)

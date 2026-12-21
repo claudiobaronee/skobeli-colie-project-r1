@@ -12,6 +12,8 @@ const INGREDIENT_PATHS: Array[String] = [
 	"res://data/ingredients/cogumelo_das_cavernas.tres",
 	"res://data/ingredients/peixe_cego.tres",
 	"res://data/ingredients/musgo_luminoso.tres",
+	"res://data/ingredients/carne_de_caca.tres",
+	"res://data/ingredients/ovo_de_aranha.tres",
 ]
 
 const RECIPE_PATHS: Array[String] = [
@@ -20,6 +22,8 @@ const RECIPE_PATHS: Array[String] = [
 	"res://data/recipes/jantar_especial.tres",
 	"res://data/recipes/ensopado_de_cogumelo.tres",
 	"res://data/recipes/peixe_cego_na_brasa.tres",
+	"res://data/recipes/assado_de_caca.tres",
+	"res://data/recipes/omelete_do_ninho.tres",
 ]
 
 const UPGRADE_PATHS: Array[String] = [
