@@ -341,7 +341,7 @@ func _test_order_uses_pantry() -> void:
 		table.order.update(table.order.prep_total + 0.1)
 		table.pick_up_order()
 		# Sem cerveja pedida: quem a espera fica 3 s a mais (tests/test_beer.gd).
-		table.wants_beer = false
+		table.wanted_drink = Drink.NONE
 		table.serve(meal)
 		table.update(Table.EATING_TIME + 0.1)
 		table.update(Table.LEAVING_TIME + 0.1)

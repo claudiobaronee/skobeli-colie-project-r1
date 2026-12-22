@@ -509,6 +509,8 @@ func show_result(title: String, line: String, kept: Dictionary, lost: Dictionary
 		var recipe := Catalog.recipe(recipe_id)
 		var learned := _label(28, UiIcons.INK)
 		learned.text = "Receita nova na lousa: %s" % (recipe.name if recipe != null else recipe_id)
+		if recipe != null and recipe.drink:
+			learned.text = "Bebida nova no salão: %s" % recipe.name
 		learned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(learned)
 	for armor_id in armor:

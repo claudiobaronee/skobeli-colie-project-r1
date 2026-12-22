@@ -24,6 +24,7 @@ extends RefCounted
 ## - invisible: fica invisível até começar o primeiro golpe (meio segundo
 ##   antes do dano) ou levar um golpe, e contorna o explorador para atacar
 ##   pelas costas.
+## - summons: invoca esqueletos (SUMMON_*).
 ## - dodge: chance (0 a 1) de esquivar quando o explorador começa um golpe
 ##   com ele no alcance. Sem isto, não esquiva.
 
@@ -40,6 +41,13 @@ const KINDS := {
 	# Ninho das aranhas: a aranha é rápida, e a aranha-mãe guarda o baú.
 	"spider": {"health": 3, "damage": 1.5, "speed": 4.0, "dodge": 0.25},
 	"spider_mother": {"health": 9, "damage": 3.0, "speed": 2.8},
+	# Biblioteca afundada: o cultista corre e golpeia, à vista; o cultista mago
+	# atira de longe; o invocador faz esqueletos surgirem do chão (o
+	# "summoned", fraco e sem saque).
+	"cultist": {"health": 3, "damage": 1.5, "speed": 3.5, "dodge": 0.35},
+	"cult_mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true, "dodge": 0.15},
+	"summoner": {"health": 4, "damage": 1.0, "speed": 2.2, "ranged": true, "summons": true},
+	"summoned": {"health": 1, "damage": 0.75, "speed": 2.7},
 }
 
 ## O escondido fora de uma sala só nota o explorador a menos desta distância
@@ -50,6 +58,12 @@ const HIDDEN_NOTICE := 3.0
 const STALK_TIME := 4.0
 ## Depois de esquivar, fica este tempo (segundos) sem poder esquivar de novo.
 const DODGE_COOLDOWN := 2.5
+
+## O invocador chama um esqueleto a cada tantos segundos, com este limite por
+## sala: vivos ao mesmo tempo e no total.
+const SUMMON_INTERVAL := 5.0
+const SUMMON_MAX_ALIVE := 3
+const SUMMON_MAX_TOTAL := 6
 
 
 static func of(kind: String) -> Dictionary:

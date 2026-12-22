@@ -473,7 +473,7 @@ func pop_icon(point: Vector2, texture: Texture2D) -> void:
 # --- Fim do turno -----------------------------------------------------------
 
 ## Cartão do fim do turno. stats: cash, tips, served, lost, sent_home,
-## cleaned, beers, messes, closing_time e scores (a nota de cada grupo).
+## cleaned, beers, teas, messes, closing_time e scores (a nota de cada grupo).
 func show_summary(stats: Dictionary) -> void:
 	if _summary != null:
 		return
@@ -556,6 +556,8 @@ func show_summary(stats: Dictionary) -> void:
 		[UiIcons.MOP, str(stats.get("messes", 0))],
 		[UiIcons.CLOCK, "+%ds" % roundi(float(stats["closing_time"]))],
 	]
+	if int(stats.get("teas", 0)) > 0:
+		rows.insert(6, [UiIcons.TEA, str(stats["teas"])])
 	if int(stats["sent_home"]) > 0:
 		rows.insert(4, [UiIcons.PERSON, "%d para casa" % int(stats["sent_home"])])
 	for item in rows:

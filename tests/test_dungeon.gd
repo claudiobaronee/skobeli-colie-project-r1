@@ -24,6 +24,7 @@ func _initialize() -> void:
 	await _test_catacombs()
 	await _test_bandits()
 	await _test_nest()
+	await _test_library()
 	await _test_mining()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
@@ -580,6 +581,100 @@ func _test_nest() -> void:
 	run.queue_free()
 	await process_frame
 	DungeonLevels.chosen = 1
+
+
+## Nível 5, Biblioteca afundada: liberado pela omelete, cultistas e o
+## invocador (com o limite por sala), estantes que seguram tiros e o baú com
+## os dois pergaminhos.
+func _test_library() -> void:
+	GameState.new_game()
+	_check(not DungeonLevels.is_unlocked(5), "a Biblioteca começa fechada")
+	GameState.known_recipes.append("omelete_do_ninho")
+	_check(DungeonLevels.is_unlocked(5), "o pergaminho da omelete libera a Biblioteca")
+	for expected: Array in [["cultist", 12, 6], ["cult_mage", 8, 4], ["summoner", 16, 4], ["summoned", 4, 3]]:
+		_check(EnemyStats.health_at(expected[0], 4.0) == expected[1] and EnemyStats.damage_at(expected[0], 4.0) == expected[2], "%s: %d de vida e %d de dano" % expected)
+	for seed_value in [11, 12, 13]:
+		var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+		run.seed_override = seed_value
+		run.level_override = 5
+		run.return_scene = ""
+		root.add_child(run)
+		await physics_frame
+		var rooms := {}
+		var guards: Array[String] = []
+		for enemy in run.enemies:
+			var room := layout_room(run, enemy.position)
+			_check(["cultist", "cult_mage", "summoner"].has(enemy.kind), "a Biblioteca só tem cultistas e invocadores")
+			_check(not run.dungeon_floor.on_shelf(enemy.position, 0.3), "ninguém nasce dentro de uma estante")
+			if enemy.kind == "summoner":
+				rooms[room] = int(rooms.get(room, 0)) + 1
+				_check(rooms[room] == 1, "no máximo um invocador por sala")
+			if room == run.layout.treasure:
+				guards.append(enemy.kind)
+		_check(guards.count("cultist") == 2 and guards.count("cult_mage") == 2 and guards.count("summoner") == 1, "o baú tem 2 cultistas, 2 magos e 1 invocador")
+		_check(not run.dungeon_floor.shelves.is_empty() and not run.dungeon_floor.water.is_empty(), "há estantes caídas e poças")
+		if seed_value == 11:
+			await _test_summoning(run)
+		run.queue_free()
+		await process_frame
+
+
+func _test_summoning(run: DungeonRun) -> void:
+	for enemy in run.enemies.duplicate():
+		run.enemies.erase(enemy)
+		enemy.free()
+	run.torch_carrier = null
+	run.explorer.invincible = true
+	var center := run.layout.room_center(run.layout.entrance)
+	run.explorer.global_position = center + Vector3(0.0, 0.1, 2.5)
+	var summoner := run.spawn_enemy("summoner", center + Vector3(0.0, 0.0, -2.5))
+	# Ele vê o explorador e faz o gesto até surgir um esqueleto.
+	var waited := 0.0
+	while run.enemies.size() < 2 and waited < 8.0:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(run.enemies.size() == 2 and run.enemies[1].state == SkeletonEnemy.State.RISE, "o invocador faz um esqueleto surgir do chão")
+	await create_timer(SkeletonEnemy.RISE_TIME + 0.2).timeout
+	_check(run.enemies[1].state != SkeletonEnemy.State.RISE, "o esqueleto acaba de sair e persegue")
+	summoner.set_physics_process(false)
+	for i in range(5):
+		run._on_summoned(summoner)
+	_check(run.enemies.size() == 1 + EnemyStats.SUMMON_MAX_ALIVE, "no máximo três invocados vivos na sala")
+	var loot := run.loot.size()
+	for i in range(10):
+		if run.enemies.size() > 1:
+			run.enemies[1].take_hit(99, Vector3.FORWARD)
+		run._on_summoned(summoner)
+	_check(run.summon_totals.values() == [EnemyStats.SUMMON_MAX_TOTAL], "no máximo seis invocados por sala")
+	_check(run.loot.size() == loot, "os invocados não deixam saque")
+	run.summon_totals.clear()
+	run._on_summoned(summoner)
+	summoner.take_hit(99, Vector3.FORWARD)
+	_check(run.enemies.is_empty(), "os invocados somem com o invocador")
+	# A estante caída segura o tiro.
+	var shelf: Dictionary = run.dungeon_floor.shelves[0]
+	var across := Vector3.BACK.rotated(Vector3.UP, float(shelf["yaw"]))
+	var mage := run.spawn_enemy("cult_mage", shelf["center"] + across * 1.5)
+	mage.set_physics_process(false)
+	run._on_enemy_cast(mage, shelf["center"] + across * 0.8, -across)
+	var bolt := run.get_child(-1) as IceBolt
+	_check(bolt != null and bolt.color == DungeonRun.CULT_BOLT, "a magia do cultista é vermelha")
+	await create_timer(0.4).timeout
+	_check(not is_instance_valid(bolt), "a estante segura o tiro")
+	# Do outro lado da estante, o cultista a contorna.
+	var cultist := run.spawn_enemy("cultist", shelf["center"] + across * 0.9)
+	run.explorer.global_position = shelf["center"] - across * 1.6 + Vector3(0.0, 0.1, 0.0)
+	cultist._alert()
+	waited = 0.0
+	while cultist.global_position.distance_to(run.explorer.global_position) > 1.6 and waited < 5.0:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(waited < 5.0, "o cultista contorna a estante")
+	run.open_chest()
+	var items: Array[String] = []
+	for pickup in run.loot:
+		items.append(pickup.item)
+	_check(items.count(DungeonRun.HERBS) >= 4 and items.has("receita:" + DungeonRun.HERB_PIE) and items.has("receita:" + DungeonRun.HERB_TEA), "o baú tem as ervas e os dois pergaminhos")
 
 
 ## A sala (índice em layout.rooms) onde fica um ponto, ou -1.

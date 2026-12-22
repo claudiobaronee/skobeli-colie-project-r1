@@ -21,6 +21,8 @@ extends CharacterBody3D
 signal died(enemy: SkeletonEnemy)
 ## O mago lança uma bola de gelo (DungeonRun cria a IceBolt).
 signal cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3)
+## O invocador terminou de chamar um esqueleto (DungeonRun o põe na sala).
+signal summoned(enemy: SkeletonEnemy)
 
 const GROUP := "dungeon_enemy"
 const DIR := "res://assets/kaykit_skeletons/"
@@ -36,6 +38,10 @@ const MODELS := {
 	"barbarian": ADVENTURERS + "Barbarian.glb",
 	"spider": SPIDER,
 	"spider_mother": SPIDER,
+	"cultist": ADVENTURERS + "Rogue_Hooded.glb",
+	"cult_mage": ADVENTURERS + "Mage.glb",
+	"summoner": DIR + "Skeleton_Mage.glb",
+	"summoned": DIR + "Skeleton_Minion.glb",
 }
 const ADVENTURERS := "res://assets/kaykit_customers/characters/"
 ## A aranha (br-n518, CC0), com as animações dela: Idle, Walk e Attack.
@@ -64,6 +70,21 @@ const ARROW_RANGE := 9.0
 ## os braços e as botas do Ranger, sem tinta).
 const RANGER_TINT := Color(0.5, 0.66, 0.4)
 const RANGER_PARTS: Array[String] = ["Ranger_Body", "Ranger_ArmLeft", "Ranger_ArmRight", "Ranger_LegLeft", "Ranger_LegRight", "Ranger_Cape"]
+## Os cultistas são modelos que também aparecem como clientes: a roupa deles
+## é vinho quase preta (o rosto fica na sombra) e os olhos brilham.
+const CULTISTS: Array[String] = ["cultist", "cult_mage"]
+const CULT_ROBE := Color("3a0f1c")
+const CULT_GLOW := Color("ff5a3c")
+## Os olhos deles, a partir do osso da cabeça (a frente é +Z).
+const CULT_EYES := {
+	"cultist": [Vector3(-0.17, 0.47, 0.5), Vector3(0.17, 0.47, 0.5)],
+	"cult_mage": [Vector3(-0.17, 0.47, 0.5), Vector3(0.17, 0.47, 0.5)],
+}
+## Invocar: o gesto dura SUMMON_TIME e o esqueleto surge em SUMMON_WINDUP; um
+## golpe antes disso interrompe. Ele leva RISE_TIME para sair do chão.
+const SUMMON_TIME := 1.8
+const SUMMON_WINDUP := 1.0
+const RISE_TIME := 1.5
 ## Os olhos da aranha, no espaço do modelo (a cabeça fica para +Z).
 const SPIDER_EYES: Array[Vector3] = [Vector3(-0.38, 3.05, 2.3), Vector3(0.38, 3.05, 2.3), Vector3(-0.2, 3.25, 2.15), Vector3(0.2, 3.25, 2.15)]
 ## O quanto a textura da aranha brilha sozinha, para ela não sumir no escuro.
@@ -99,7 +120,10 @@ const ANIMATIONS := {
 	"dodge_left": "Dodge_Left",
 	"dodge_right": "Dodge_Right",
 	"dodge_back": "Dodge_Backward",
+	"summon": "Ranged_Magic_Summon",
+	"rise": "Skeletons_Spawn_Ground",
 }
+const CULT_SHADER := preload("res://scripts/dungeon/cultist.gdshader")
 const LOOPING: Array[String] = ["idle", "walk", "run", "hide"]
 
 ## A esquiva: um pulo de DODGE_DISTANCE metros em DODGE_TIME segundos, para
@@ -107,7 +131,7 @@ const LOOPING: Array[String] = ["idle", "walk", "run", "hide"]
 const DODGE_DISTANCE := 1.8
 const DODGE_TIME := 0.3
 
-enum State { IDLE, CHASE, ATTACK, HURT, DEAD, DODGE }
+enum State { IDLE, CHASE, ATTACK, HURT, DEAD, DODGE, RISE }
 
 var kind := "minion"
 var health := 3
@@ -120,6 +144,14 @@ var backstab_damage := 1
 var ranged := false
 ## Atira flechas (o ranger) em vez de bolas de gelo.
 var arrow := false
+## Invoca esqueletos (o invocador); `can_summon` diz se a sala ainda deixa.
+var summons := false
+var can_summon: Callable
+## Quem invocou este esqueleto, ou null: os invocados não deixam saque e
+## somem com ele.
+var summoner: SkeletonEnemy
+var _summoning := false
+var _summon_wait := EnemyStats.SUMMON_INTERVAL * 0.4
 var shot_interval := CAST_INTERVAL
 var shot_range := CAST_RANGE
 ## Agachado atrás de uma pedra, esperando (o rogue).
@@ -171,6 +203,7 @@ func setup(p_kind: String, p_target: Explorer) -> SkeletonEnemy:
 	shot_interval = float(stats.get("interval", CAST_INTERVAL))
 	shot_range = ARROW_RANGE if arrow else CAST_RANGE
 	invisible = bool(stats.get("invisible", false))
+	summons = bool(stats.get("summons", false))
 	dodge_chance = EnemyStats.dodge_chance(kind)
 	set_difficulty(1.0)
 	target = p_target
@@ -245,6 +278,8 @@ func _dress_rig() -> void:
 		hand.add_child(held)
 	if kind == "ranger":
 		_tint_parts(RANGER_PARTS, RANGER_TINT)
+	elif CULTISTS.has(kind) and not skeletons.is_empty():
+		_dress_cultist(skeletons[0] as Skeleton3D)
 	_animation = RigAnimations.attach(_model, ANIMATIONS, LOOPING)
 
 
@@ -261,6 +296,44 @@ func _tint_parts(parts: Array[String], tint: Color) -> void:
 			var material := source.duplicate() as StandardMaterial3D
 			material.albedo_color = source.albedo_color * tint
 			mesh.set_surface_override_material(surface, material)
+
+
+## Tira a cor da roupa do cultista (fica só o claro e escuro da textura, em
+## tons de vinho) e põe dois olhos que brilham.
+func _dress_cultist(skeleton: Skeleton3D) -> void:
+	for node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh == null or mesh.skin == null:
+			continue
+		for surface in range(mesh.mesh.get_surface_count()):
+			var source := mesh.get_active_material(surface) as StandardMaterial3D
+			if source == null:
+				continue
+			var material := ShaderMaterial.new()
+			material.shader = CULT_SHADER
+			material.set_shader_parameter("albedo_texture", source.albedo_texture)
+			material.set_shader_parameter("robe", CULT_ROBE)
+			mesh.set_surface_override_material(surface, material)
+	var head := BoneAttachment3D.new()
+	head.name = "Eyes"
+	head.bone_name = "head"
+	skeleton.add_child(head)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = CULT_GLOW
+	glow.emission_enabled = true
+	glow.emission = CULT_GLOW
+	glow.emission_energy_multiplier = 3.0
+	for spot: Vector3 in CULT_EYES[kind]:
+		var ball := SphereMesh.new()
+		ball.radius = 0.055
+		ball.height = 0.11
+		var eye := MeshInstance3D.new()
+		eye.mesh = ball
+		eye.material_override = glow
+		eye.position = spot
+		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.add_child(eye)
 
 
 ## Um arco de caixas: o corpo curvo em três pedaços de madeira e a corda.
@@ -373,6 +446,8 @@ func is_alive() -> bool:
 func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_dodge_cooldown = maxf(_dodge_cooldown - delta, 0.0)
+	if state != State.IDLE:
+		_summon_wait = maxf(_summon_wait - delta, 0.0)
 	_knock = _knock.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
 	_update_flash(delta)
 	var wanted := Vector3.ZERO
@@ -384,6 +459,11 @@ func _physics_process(delta: float) -> void:
 			_timer -= delta
 			if _timer <= 0.0:
 				state = State.CHASE
+		State.RISE:
+			_timer -= delta
+			if _timer <= 0.0:
+				state = State.IDLE
+				_alert()
 		State.DODGE:
 			_timer -= delta
 			wanted = _dodge_velocity
@@ -392,7 +472,11 @@ func _physics_process(delta: float) -> void:
 		State.ATTACK:
 			_face(target.global_position, delta)
 			_timer -= delta
-			if _hit_pending and ranged and _timer <= CAST_TIME - CAST_WINDUP:
+			if _summoning:
+				if _hit_pending and _timer <= SUMMON_TIME - SUMMON_WINDUP:
+					_hit_pending = false
+					summoned.emit(self)
+			elif _hit_pending and ranged and _timer <= CAST_TIME - CAST_WINDUP:
 				_hit_pending = false
 				_cast_bolt()
 			elif _hit_pending and not ranged and _timer <= ATTACK_TIME - WINDUP:
@@ -469,8 +553,28 @@ func _chase(delta: float) -> Vector3:
 	direction.y = 0.0
 	direction = direction.normalized()
 	_face(global_position + direction, delta)
+	direction = _around_shelf(direction)
 	var pace := speed if to_goal.length() > 3.0 else speed * 0.7
 	return direction * pace
+
+
+## Encostado numa estante caída no caminho: anda ao longo dela até a ponta
+## mais perto, em vez de empurrar.
+func _around_shelf(direction: Vector3) -> Vector3:
+	for index in range(get_slide_collision_count()):
+		var collision := get_slide_collision(index)
+		var body := collision.get_collider() as Node3D
+		if body == null or not body.is_in_group(LibraryDressing.SHELF_GROUP):
+			continue
+		var normal := collision.get_normal()
+		normal.y = 0.0
+		if normal.length() < 0.1 or direction.dot(normal.normalized()) > -0.1:
+			continue
+		var along := body.global_transform.basis.x.normalized()
+		var side := (global_position - body.global_position).dot(along)
+		# Um pouco para fora, para não ficar raspando nela.
+		return (along * (1.0 if side >= 0.0 else -1.0) + normal.normalized() * 0.15).normalized()
+	return direction
 
 
 ## Empurra para longe dos outros esqueletos muito perto.
@@ -518,8 +622,17 @@ func _notices_from_hiding() -> bool:
 ## ele chega perto demais e lança quando o tempo deixa.
 func _keep_casting(to_target: Vector3, delta: float) -> Vector3:
 	_face(target.global_position, delta)
+	if summons and _summon_wait <= 0.0 and can_summon.is_valid() and can_summon.call():
+		state = State.ATTACK
+		_summoning = true
+		_timer = SUMMON_TIME
+		_hit_pending = true
+		_summon_wait = EnemyStats.SUMMON_INTERVAL
+		_play("summon", 2.3)
+		return Vector3.ZERO
 	if _cooldown <= 0.0:
 		state = State.ATTACK
+		_summoning = false
 		_timer = CAST_TIME
 		_hit_pending = true
 		_cooldown = shot_interval
@@ -529,6 +642,19 @@ func _keep_casting(to_target: Vector3, delta: float) -> Vector3:
 		var away := (-to_target.normalized() + _separation()).normalized()
 		return away * speed * 0.6
 	return Vector3.ZERO
+
+
+## Surge do chão (o invocado): fica parado até acabar de sair.
+func rise() -> void:
+	state = State.RISE
+	_timer = RISE_TIME
+	_play("rise", 2.4)
+
+
+## Vira poeira sem levar golpe (o invocado, quando o invocador morre).
+func crumble() -> void:
+	if state != State.DEAD:
+		_die()
 
 
 func _cast_bolt() -> void:

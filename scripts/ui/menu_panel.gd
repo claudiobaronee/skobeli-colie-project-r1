@@ -75,6 +75,8 @@ func _refresh() -> void:
 	_clear(_recipe_list)
 	var board_full := GameState.menu_board.size() >= GameState.BOARD_SLOTS
 	for recipe in Catalog.recipes():
+		if recipe.drink:
+			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		_recipe_list.add_child(row)
@@ -99,6 +101,10 @@ func _refresh() -> void:
 			check.disabled = true
 			icon.modulate = Color(1, 1, 1, 0.3)
 		row.add_child(check)
+	if GameState.knows(Drink.TEA_RECIPE):
+		var tea := _label(24, Color(_text_color(), 0.75))
+		tea.text = "%s: $%d por pessoa, %d rodadas. Sai da chaleira, perto do barril." % [Drink.tea().name, Drink.tea().price, GameState.portions_available(Drink.tea())]
+		_recipe_list.add_child(tea)
 
 	_clear(_pantry_list)
 	for ingredient in Catalog.ingredients():
