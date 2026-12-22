@@ -500,10 +500,11 @@ static func armor_stats() -> Dictionary:
 
 
 ## Peças que ainda não foram achadas, para os baús e os esqueletos sortearem.
-static func missing_armor() -> Array[ArmorData]:
+## As dos sets "boss" só saem com `from_boss`: o rei as deixa cair.
+static func missing_armor(from_boss := false) -> Array[ArmorData]:
 	var list: Array[ArmorData] = []
 	for piece in Catalog.armors():
-		if not armor_owned.has(piece.id):
+		if not armor_owned.has(piece.id) and bool(Catalog.ARMOR_SETS[piece.set_id].get("boss", false)) == from_boss:
 			list.append(piece)
 	return list
 

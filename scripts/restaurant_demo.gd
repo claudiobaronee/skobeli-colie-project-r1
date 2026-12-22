@@ -2166,6 +2166,8 @@ func _add_model(
 	var model: Node3D
 	if asset_name == HerbPie.MODEL:
 		model = HerbPie.create()
+	elif asset_name == KingBanquet.MODEL:
+		model = KingBanquet.create()
 	else:
 		var path := ASSET_DIR + asset_name + ".gltf"
 		var packed_scene := load(path) as PackedScene

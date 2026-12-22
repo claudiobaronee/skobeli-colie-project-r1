@@ -42,6 +42,9 @@ const MODELS := {
 	"cult_mage": ADVENTURERS + "Mage.glb",
 	"summoner": DIR + "Skeleton_Mage.glb",
 	"summoned": DIR + "Skeleton_Minion.glb",
+	"royal_guard": DIR + "Skeleton_Warrior.glb",
+	"royal_mage": DIR + "Skeleton_Mage.glb",
+	"skeleton_king": DIR + "Skeleton_Warrior.glb",
 }
 const ADVENTURERS := "res://assets/kaykit_customers/characters/"
 ## A aranha (br-n518, CC0), com as animações dela: Idle, Walk e Attack.
@@ -70,6 +73,8 @@ const ARROW_RANGE := 9.0
 ## os braços e as botas do Ranger, sem tinta).
 const RANGER_TINT := Color(0.5, 0.66, 0.4)
 const RANGER_PARTS: Array[String] = ["Ranger_Body", "Ranger_ArmLeft", "Ranger_ArmRight", "Ranger_LegLeft", "Ranger_LegRight", "Ranger_Cape"]
+## A capa e o elmo (ou chapéu) dos guardas do rei, avermelhados.
+const ROYAL_TINT := Color(1.0, 0.42, 0.4)
 ## Os cultistas são modelos que também aparecem como clientes: a roupa deles
 ## é vinho quase preta (o rosto fica na sombra) e os olhos brilham.
 const CULTISTS: Array[String] = ["cultist", "cult_mage"]
@@ -171,6 +176,11 @@ var base_backstab := 1.0
 var state := State.IDLE
 var target: Explorer
 
+## O tamanho do modelo e do corpo (o rei é maior).
+var model_scale := MODEL_SCALE
+var body_radius := 0.32
+var body_height := 1.5
+
 var _model: Node3D
 var _animation: AnimationPlayer
 var _timer := 0.0
@@ -236,8 +246,8 @@ func _ready() -> void:
 	add_to_group(GROUP)
 	var creature: Dictionary = CREATURES.get(kind, {})
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = float(creature.get("radius", 0.32))
-	capsule.height = maxf(1.5, capsule.radius * 2.0)
+	capsule.radius = float(creature.get("radius", body_radius))
+	capsule.height = maxf(body_height, capsule.radius * 2.0)
 	var collider := CollisionShape3D.new()
 	collider.shape = capsule
 	collider.position.y = capsule.height * 0.5
@@ -262,7 +272,7 @@ func _ready() -> void:
 ## Esqueletos e aventureiros: o rig médio do KayKit, a espada na mão (menos
 ## no mago) e as animações compartilhadas.
 func _dress_rig() -> void:
-	_model.scale = Vector3.ONE * MODEL_SCALE
+	_model.scale = Vector3.ONE * model_scale
 	# Os esqueletos chamam o rig de "Rig"; as animações procuram "Rig_Medium"
 	# (os ossos são os mesmos dos aventureiros).
 	var rig := _model.get_node_or_null("Rig")
@@ -274,13 +284,26 @@ func _dress_rig() -> void:
 		hand.bone_name = "handslot.l" if arrow else "handslot.r"
 		(skeletons[0] as Skeleton3D).add_child(hand)
 		var held := make_bow() if arrow else Explorer.make_sword(Color("8d8577"))
-		held.scale = Vector3.ONE / MODEL_SCALE * 0.85
+		held.scale = Vector3.ONE / model_scale * (SkeletonKing.SWORD_SIZE if kind == SkeletonKing.KIND else 0.85)
 		hand.add_child(held)
 	if kind == "ranger":
 		_tint_parts(RANGER_PARTS, RANGER_TINT)
 	elif CULTISTS.has(kind) and not skeletons.is_empty():
 		_dress_cultist(skeletons[0] as Skeleton3D)
-	_animation = RigAnimations.attach(_model, ANIMATIONS, LOOPING)
+	elif kind == "royal_guard":
+		_tint_parts(["Skeleton_Warrior_Cloak", "Skeleton_Warrior_Helmet"], ROYAL_TINT)
+	elif kind == "royal_mage":
+		_tint_parts(["Skeleton_Mage_Body", "Skeleton_Mage_Hat"], ROYAL_TINT)
+	_animation = RigAnimations.attach(_model, _clips(), _looping())
+
+
+## Os clipes de animação e os que repetem (o rei tem os dele).
+func _clips() -> Dictionary:
+	return ANIMATIONS
+
+
+func _looping() -> Array[String]:
+	return LOOPING
 
 
 ## Tinge as malhas `parts` do modelo (a textura vezes `tint`).

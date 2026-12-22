@@ -52,6 +52,9 @@ const NEST_OMELETTE := "omelete_do_ninho"
 const HERBS := "ervas_raras"
 const HERB_PIE := "torta_de_ervas"
 const HERB_TEA := "cha_de_ervas"
+## O Salão do Rei Esqueleto (nível 6): a trufa e a receita do baú.
+const TRUFFLE := "trufa_negra"
+const KING_BANQUET := "banquete_do_rei"
 ## A cor da magia dos cultistas.
 const CULT_BOLT := Color("ff4a5e")
 ## Quanto da velocidade as teias do Ninho tiram.
@@ -113,6 +116,8 @@ var finished := false
 var end_reason := ""
 ## O que entrou na despensa no fim.
 var kept: Dictionary = {}
+## O Rei Esqueleto (só no Salão): enquanto ele vive, o baú fica trancado.
+var king: SkeletonKing
 var _rng := RandomNumberGenerator.new()
 var _end_wait := 0.0
 ## O que está na mão em primeira pessoa.
@@ -241,7 +246,8 @@ func _spawn_enemies() -> void:
 				tile = Vector2i(_rng.randi_range(rect.position.x + 1, rect.end.x - 2), _rng.randi_range(rect.position.y + 1, rect.end.y - 2))
 				spot = DungeonLayout.tile_to_world(tile)
 			if room["kind"] == "treasure":
-				spot = dungeon_floor.chest_spot + GUARD_OFFSETS[guard_index % GUARD_OFFSETS.size()]
+				spot = dungeon_floor.throne_spot + dungeon_floor.throne_forward * SkeletonKing.SEAT_BACK if kind == SkeletonKing.KIND \
+						else dungeon_floor.chest_spot + GUARD_OFFSETS[guard_index % GUARD_OFFSETS.size()]
 			var hiding := {}
 			if bool(EnemyStats.of(kind).get("hides", false)):
 				hiding = dungeon_floor.add_hiding_rock(index)
@@ -253,12 +259,15 @@ func _spawn_enemies() -> void:
 				var notice := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE * 0.5
 				enemy.hide_behind(hiding.get("rock"), hiding.get("watch", layout.room_center(index)), notice)
 	# Uma tocha por dia: um dos esqueletos do andar a carrega.
-	if not enemies.is_empty():
-		torch_carrier = enemies[_rng.randi_range(0, enemies.size() - 1)]
+	# (o rei não: no fim da luta ela já não serve).
+	var carriers := enemies.filter(func(enemy: SkeletonEnemy) -> bool: return enemy != king)
+	if not carriers.is_empty():
+		torch_carrier = carriers[_rng.randi_range(0, carriers.size() - 1)]
 
 
 func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
-	var enemy := SkeletonEnemy.new().setup(kind, explorer)
+	var body: SkeletonEnemy = SkeletonKing.new() if kind == SkeletonKing.KIND else SkeletonEnemy.new()
+	var enemy := body.setup(kind, explorer)
 	enemy.set_difficulty(difficulty)
 	enemy.position = spot
 	enemy.rotation.y = _rng.randf() * TAU
@@ -269,7 +278,33 @@ func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
 		enemy.can_summon = _can_summon.bind(enemy)
 		enemy.summoned.connect(_on_summoned)
 	enemies.append(enemy)
+	if enemy is SkeletonKing:
+		_crown_king(enemy as SkeletonKing)
 	return enemy
+
+
+## Põe o rei no trono e liga a luta dele ao HUD, à câmera e aos braseiros.
+func _crown_king(new_king: SkeletonKing) -> void:
+	king = new_king
+	var rect: Rect2i = layout.rooms[layout.treasure]["rect"]
+	king.arena = Rect2(Vector2(rect.position) * DungeonLayout.TILE, Vector2(rect.size) * DungeonLayout.TILE)
+	king.rotation.y = atan2(dungeon_floor.throne_forward.x, dungeon_floor.throne_forward.z)
+	king.awoke.connect(func() -> void: hud.flash("O Rei Esqueleto se levanta do trono!"))
+	king.slammed.connect(func() -> void: follow_camera.kick(0.35))
+	king.phase_changed.connect(func() -> void:
+		hud.flash("O rei está furioso!")
+		follow_camera.kick(0.5)
+		dungeon_floor.flare_throne())
+
+
+func king_alive() -> bool:
+	return is_instance_valid(king) and king.is_alive()
+
+
+## A luta com o rei: ele de pé e o explorador na sala do trono (ou na boca do
+## túnel). Enquanto dura, a tocha não gasta.
+func in_king_fight() -> bool:
+	return king_alive() and king.awake() and king.target_in_arena(SkeletonKing.SWING_REACH)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -444,7 +479,7 @@ func _physics_process(delta: float) -> void:
 	if finished:
 		_end_wait = maxf(_end_wait - delta, 0.0)
 		return
-	if not GameState.debug_mode:
+	if not GameState.debug_mode and not in_king_fight():
 		torch_left = maxf(torch_left - delta, 0.0)
 	# A chama enfraquece no fim.
 	var fraction := torch_left / torch_time
@@ -463,6 +498,10 @@ func _physics_process(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if hud == null:
 		return
+	if in_king_fight():
+		hud.set_boss(SkeletonKing.NAME, float(king.health) / float(king.max_health))
+	else:
+		hud.set_boss("", 0.0)
 	hud.set_torch(torch_left, torch_left / torch_time, GameState.debug_mode)
 	hud.set_difficulty(difficulty_text(), spare_torch)
 	hud.set_backpack(backpack, found_recipes, found_armor)
@@ -474,7 +513,10 @@ func _process(_delta: float) -> void:
 		"stairs":
 			hud.set_hint([[GameSettings.key_text("interact"), "subir para a taverna"]])
 		"chest":
-			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
+			if king_alive():
+				hud.set_hint([[GameSettings.key_text("interact"), "baú trancado: derrote o Rei Esqueleto"]])
+			else:
+				hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
 		"cache":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
 		"rock":
@@ -543,6 +585,12 @@ func _on_enemy_died(enemy: SkeletonEnemy) -> void:
 		if other.summoner == enemy:
 			other.crumble()
 	var spot := enemy.global_position
+	if enemy == king:
+		# Cada vitória sobre o rei dá uma das Relíquias que ainda faltam.
+		drop(rare_item(1.0), 1, spot)
+		drop_armor(spot, true)
+		hud.flash("O Rei Esqueleto caiu! O baú do trono destrancou.")
+		return
 	if enemy == torch_carrier:
 		torch_carrier = null
 		drop(LootPickup.TORCH_ITEM, 1, spot)
@@ -568,10 +616,11 @@ func rare_item(main_chance: float) -> String:
 
 
 ## Uma peça de armadura que o jogador ainda não tem (nem achou nesta
-## expedição). Devolve null se ele já tem todas.
-func drop_armor(spot: Vector3) -> LootPickup:
+## expedição). Devolve null se ele já tem todas. As Relíquias do Rei só caem
+## do rei (`from_boss`).
+func drop_armor(spot: Vector3, from_boss := false) -> LootPickup:
 	var options: Array[ArmorData] = []
-	for piece in GameState.missing_armor():
+	for piece in GameState.missing_armor(from_boss):
 		if not found_armor.has(piece.id) and not _armor_on_floor(piece.id):
 			options.append(piece)
 	if options.is_empty():
@@ -592,6 +641,9 @@ func _armor_on_floor(armor_id: String) -> bool:
 ## ainda não é conhecida, o pergaminho dela.
 func open_chest() -> void:
 	if chest_opened:
+		return
+	if king_alive():
+		hud.flash("Trancado! O baú só abre depois que o rei cair.")
 		return
 	chest_opened = true
 	explorer.play_interact()
@@ -654,6 +706,9 @@ func _on_rock_opened(tile: Vector2i) -> void:
 		var room := layout.room_at(next)
 		if room >= 0 and not _found_places.has("room_%d" % room):
 			_found_places["room_%d" % room] = true
+			if room == layout.treasure and king_alive():
+				hud.flash("A sala do trono!")
+				return
 			hud.flash("O baú do fundo está nesta sala!" if room == layout.treasure else "Você abriu uma sala!")
 			return
 		if layout.in_pocket(next) and not _found_places.has("pocket_%s" % next):
@@ -688,7 +743,7 @@ func compass_marks() -> Array:
 		elif index == layout.treasure and not chest_opened:
 			kind = "chest"
 		if kind != "":
-			marks.append(_mark(from, layout.room_center(index), kind))
+			marks.append(_mark(from, dungeon_floor.chest_spot if kind == "chest" else layout.room_center(index), kind))
 	marks.append(_mark(from, dungeon_floor.stairs_spot, "stairs"))
 	return marks
 

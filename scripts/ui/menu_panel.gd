@@ -112,14 +112,17 @@ func _refresh() -> void:
 		amount.text = "%s: %d" % [ingredient.name, GameState.stock(ingredient.id)]
 		amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_pantry_list.add_child(amount)
+		if not ingredient.sold_by_supplier():
+			# Só um texto, mais baixo que o botão: são muitos, e a lousa tem de caber na tela.
+			var source := _label(FONT_SIZE, Color(_text_color(), 0.55))
+			source.text = "só na masmorra"
+			source.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_pantry_list.add_child(source)
+			continue
 		var buy := Button.new()
-		if ingredient.sold_by_supplier():
-			buy.text = "+%d por $%d" % [GameState.SUPPLIER_PACK, GameState.pack_price(ingredient)]
-			buy.disabled = not GameState.can_afford(GameState.pack_price(ingredient))
-			buy.pressed.connect(func() -> void:
-				GameState.buy_pack(ingredient)
-				_refresh_all.call_deferred())
-		else:
-			buy.text = "só na masmorra"
-			buy.disabled = true
+		buy.text = "+%d por $%d" % [GameState.SUPPLIER_PACK, GameState.pack_price(ingredient)]
+		buy.disabled = not GameState.can_afford(GameState.pack_price(ingredient))
+		buy.pressed.connect(func() -> void:
+			GameState.buy_pack(ingredient)
+			_refresh_all.call_deferred())
 		_pantry_list.add_child(buy)

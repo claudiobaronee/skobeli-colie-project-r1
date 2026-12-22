@@ -25,6 +25,7 @@ extends RefCounted
 ##   antes do dano) ou levar um golpe, e contorna o explorador para atacar
 ##   pelas costas.
 ## - summons: invoca esqueletos (SUMMON_*).
+## - slam: dano do golpe em área (só o rei).
 ## - dodge: chance (0 a 1) de esquivar quando o explorador começa um golpe
 ##   com ele no alcance. Sem isto, não esquiva.
 
@@ -48,6 +49,11 @@ const KINDS := {
 	"cult_mage": {"health": 2, "damage": 1.0, "speed": 2.4, "ranged": true, "dodge": 0.15},
 	"summoner": {"health": 4, "damage": 1.0, "speed": 2.2, "ranged": true, "summons": true},
 	"summoned": {"health": 1, "damage": 0.75, "speed": 2.7},
+	# Salão do Rei Esqueleto: os guardas e o rei (SkeletonKing), que também
+	# bate no chão ("slam", o golpe em área).
+	"royal_guard": {"health": 4, "damage": 1.4, "speed": 2.5},
+	"royal_mage": {"health": 3, "damage": 1.0, "speed": 2.4, "ranged": true, "dodge": 0.15},
+	"skeleton_king": {"health": 20, "damage": 1.6, "slam": 2.0, "speed": 2.4},
 }
 
 ## O escondido fora de uma sala só nota o explorador a menos desta distância
