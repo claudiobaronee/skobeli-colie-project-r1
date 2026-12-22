@@ -21,7 +21,8 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Tab`: abrir e fechar a tela de personagem e inventário (pausa o jogo), na taverna e na masmorra.
 - `Enter`: abrir o salão e começar o turno.
 - `X`: desistir de posicionar uma mesa.
-- `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação, e a caverna da masmorra abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita (não fica salvo).
+- `F1`: modo debug, só para testar: dinheiro, ingredientes, minérios e ferramentas sem limite, todas as receitas, armaduras e níveis da masmorra, melhorias sem pedir reputação nem ordem, e a caverna abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita. Não fica salvo: ao desligar, volta o que você tinha (as melhorias compradas ficam).
+- `F2`: com o `F1` ligado, dentro da masmorra, liga e desliga o dano dos mobs (começa desligado).
 - `J` ou clique do mouse: golpe com o que está na mão (espada, picareta) ou fincar uma tocha, só na masmorra.
 - `1` a `9` ou rodinha do mouse: escolher o espaço da barra (o que vai na mão), só na masmorra.
 - `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
@@ -29,7 +30,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 
 ## Dias, cardápio, despensa e melhorias
 
-O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
+O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Rodando pelo editor do Godot (`F5` ou `F6`), cada execução começa um jogo novo em `user://save_editor.json`, sem tocar nesse save. Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
 
 - **Lousa do cardápio**, na parede esquerda: chegue perto e aperte `E`. Escolha até três pratos para o turno (cada um mostra quantas porções a despensa dá) e compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas, o peixe cego e o musgo luminoso não se compram: eles e as receitas do ensopado e do peixe na brasa vêm da masmorra.
 - **Baú de melhorias**, encostado na parede da frente: `E` abre os cartões, cada um com a imagem do que se compra, o preço e as estrelas que pede. Mesas de 2 lugares ($60) e de 4 lugares ($110, a partir de 5 estrelas) podem ser compradas várias vezes, até 10 mesas no salão; o **Fogão a lenha** ($120, a partir de 8 estrelas) deixa todos os pratos 25% mais rápidos. **Ampliar o salão** ($180, 7 estrelas) e depois **Salão grande** ($350, 17 estrelas) levam a parede da direita 4 metros mais longe cada um, com lugar para mais 3 mesas.

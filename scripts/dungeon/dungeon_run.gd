@@ -25,8 +25,9 @@ extends Node3D
 ## Peças de armadura (que ainda não foram achadas) caem às vezes dos
 ## esqueletos, mais dos guerreiros, e sempre do baú do fundo.
 ##
-## No modo debug (F1) o explorador não leva dano, a tocha não apaga e dá para
-## descer mais de uma vez no mesmo dia.
+## No modo debug (F1) o explorador não leva dano (F2 liga e desliga o dano), tem
+## todas as ferramentas, a tocha não apaga e dá para descer mais de uma vez no
+## mesmo dia.
 
 const TORCH_TIME := 150.0
 const STAIRS_RANGE := 1.8
@@ -139,7 +140,7 @@ func _ready() -> void:
 	explorer.position = dungeon_floor.arrival_spot
 	explorer.rotation.y = PI * 0.5
 	add_child(explorer)
-	explorer.invincible = GameState.debug_mode
+	explorer.invincible = GameState.is_invincible()
 	explorer.rock_mass = dungeon_floor.rock_mass
 	explorer.hurt.connect(_on_explorer_hurt)
 	explorer.struck.connect(_on_explorer_struck)
@@ -292,8 +293,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		light_spare_torch()
 	elif key.is_action_pressed("debug_mode"):
 		var on := GameState.toggle_debug()
-		explorer.invincible = on
-		hud.flash("Modo debug: sem dano e tocha sem fim." if on else "Modo debug desligado.")
+		explorer.invincible = GameState.is_invincible()
+		# A barra e a armadura podem ter mudado.
+		_on_armor_changed()
+		_on_crafted(null)
+		if explorer.tool == null:
+			select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
+		hud.flash("Modo debug: tudo liberado, sem dano (%s liga o dano)." % GameSettings.key_text("debug_damage") if on else "Modo debug desligado.")
+	elif key.is_action_pressed("debug_damage"):
+		if not GameState.debug_mode:
+			hud.flash("Ligue o modo debug (%s) para mudar o dano." % GameSettings.key_text("debug_mode"))
+			return
+		var hurts := GameState.toggle_debug_damage()
+		explorer.invincible = GameState.is_invincible()
+		hud.flash("Dano ligado: os mobs tiram vida." if hurts else "Dano desligado.")
 
 
 ## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
@@ -527,7 +540,7 @@ func open_chest() -> void:
 				drop(item, 1, spot)
 		else:
 			drop(item, int(chest[item]), spot)
-	if not GameState.knows(scroll) and not found_recipes.has(scroll):
+	if not GameState.known_recipes.has(scroll) and not found_recipes.has(scroll):
 		drop(LootPickup.RECIPE_PREFIX + scroll, 1, spot)
 	drop_armor(spot)
 	hud.flash("O baú estava cheio!")

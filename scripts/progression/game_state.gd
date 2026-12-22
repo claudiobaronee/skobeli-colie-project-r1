@@ -4,12 +4,16 @@ extends RefCounted
 ## despensa, as receitas conhecidas, o quadro do cardápio e as melhorias. Tudo é estático
 ## (GameState.coins, GameState.buy_pack(...)), então qualquer cena lê e muda
 ## o mesmo estado sem precisar de autoload, e nenhuma cena guarda progresso
-## sozinha. O save é lido no primeiro uso da classe.
+## sozinha. O save é lido no primeiro uso da classe. Rodando pelo editor (F5 ou
+## F6) é sempre um jogo novo, num arquivo à parte (EDITOR_SAVE_PATH).
 ##
 ## Fica salvo em user://save_1.json. SAVE_VERSION sobe quando o formato muda,
 ## e _migrate() leva saves antigos para o formato novo.
 
 const SAVE_PATH := "user://save_1.json"
+## O save de quem testa pelo editor: recomeça do zero a cada execução e não
+## toca no save do jogo.
+const EDITOR_SAVE_PATH := "user://save_editor.json"
 ## Onde o jogo salva. Os testes trocam por outro arquivo para não mexer no
 ## save de quem joga.
 static var save_path := SAVE_PATH
@@ -85,13 +89,25 @@ const HOTBAR_SIZE := 9
 ## O que a última expedição trouxe, para a taverna avisar ao voltar. Não
 ## vai para o save.
 static var expedition_note := ""
-## Modo debug (F1), só para testar: dinheiro infinito e melhorias sem pedir
-## reputação. Não vai para o save e desliga ao fechar o jogo.
+## Modo debug (F1), só para testar: dinheiro, ingredientes, minerais e
+## ferramentas sem limite, todas as receitas e armaduras, e melhorias sem pedir
+## reputação nem ordem. Não vai para o save e desliga ao fechar o jogo; ao
+## desligar, volta o que o jogador tinha.
 static var debug_mode := false
+## No modo debug, se os mobs da masmorra tiram vida (F2). Volta a false sempre
+## que o F1 liga ou desliga.
+static var debug_damage := false
+## Quanto o modo debug mostra de cada ingrediente, mineral e tocha.
+const DEBUG_STOCK := 99
+## A barra de antes do modo debug, para devolver ao desligar.
+static var _hotbar_before_debug: Array[String] = []
 
 
 static func _static_init() -> void:
-	if not load_game():
+	if OS.has_feature("editor"):
+		save_path = EDITOR_SAVE_PATH
+		new_game()
+	elif not load_game():
 		new_game()
 
 
@@ -120,16 +136,27 @@ static func new_game() -> void:
 # --- Despensa e cardápio ------------------------------------------------------
 
 static func stock(ingredient_id: String) -> int:
-	return int(pantry.get(ingredient_id, 0))
+	return DEBUG_STOCK if debug_mode else int(pantry.get(ingredient_id, 0))
+
+
+## A despensa que vale agora: a de verdade ou, no modo debug, a cheia.
+static func usable_pantry() -> Dictionary:
+	if not debug_mode:
+		return pantry
+	var full := {}
+	for ingredient in Catalog.ingredients():
+		full[ingredient.id] = DEBUG_STOCK
+	return full
 
 
 ## Quanto do mineral (pedra, minérios) está guardado.
 static func mineral_stock(mineral_id: String) -> int:
-	return int(minerals.get(mineral_id, 0))
+	return DEBUG_STOCK if debug_mode else int(minerals.get(mineral_id, 0))
 
 
+## No modo debug toda receita conta como conhecida.
 static func knows(recipe_id: String) -> bool:
-	return known_recipes.has(recipe_id)
+	return known_recipes.has(recipe_id) or (debug_mode and Catalog.recipe(recipe_id) != null)
 
 
 ## As receitas do quadro, prontas para o Menu.
@@ -160,12 +187,14 @@ static func toggle_on_board(recipe_id: String) -> bool:
 
 
 static func portions_available(recipe: RecipeData) -> int:
-	return recipe.portions_in(pantry)
+	return DEBUG_STOCK if debug_mode else recipe.portions_in(pantry)
 
 
 ## Gasta da despensa os ingredientes de `portions` porções. Devolve false
-## (sem gastar nada) se não há o bastante.
+## (sem gastar nada) se não há o bastante. No modo debug nada sai.
 static func consume(recipe: RecipeData, portions: int) -> bool:
+	if debug_mode:
+		return true
 	if portions_available(recipe) < portions:
 		return false
 	for ingredient_id in recipe.ingredients:
@@ -177,10 +206,13 @@ static func pack_price(ingredient: IngredientData) -> int:
 	return ingredient.supplier_price * SUPPLIER_PACK
 
 
-## Compra um pacote do fornecedor com as moedas do cofre.
+## Compra um pacote do fornecedor com as moedas do cofre. No modo debug a
+## despensa já é sem limite, e a de verdade não muda.
 static func buy_pack(ingredient: IngredientData) -> bool:
 	if not ingredient.sold_by_supplier() or not can_afford(pack_price(ingredient)):
 		return false
+	if debug_mode:
+		return true
 	_spend(pack_price(ingredient))
 	pantry[ingredient.id] = stock(ingredient.id) + SUPPLIER_PACK
 	save_game()
@@ -199,9 +231,37 @@ static func _spend(amount: int) -> void:
 		coins -= amount
 
 
+## Liga ou desliga o modo debug. Ligado, a barra recebe todas as ferramentas;
+## ao desligar, a barra volta, e o que só o debug liberava sai do quadro do
+## cardápio e do corpo.
 static func toggle_debug() -> bool:
 	debug_mode = not debug_mode
-	return debug_mode
+	debug_damage = false
+	if debug_mode:
+		_hotbar_before_debug = hotbar.duplicate()
+		for item in Catalog.tools():
+			_put_on_hotbar(item.id)
+		return true
+	hotbar = _hotbar_before_debug.duplicate()
+	for recipe_id in menu_board.duplicate():
+		if not knows(recipe_id):
+			menu_board.erase(recipe_id)
+	for slot_key in armor_equipped.keys():
+		if not owns_armor(String(armor_equipped[slot_key])):
+			armor_equipped.erase(slot_key)
+	save_game()
+	return false
+
+
+## Liga ou desliga o dano dos mobs no modo debug. Devolve se eles tiram vida.
+static func toggle_debug_damage() -> bool:
+	debug_damage = not debug_damage
+	return debug_damage
+
+
+## O explorador está imune: modo debug com o dano desligado.
+static func is_invincible() -> bool:
+	return debug_mode and not debug_damage
 
 
 ## O cofre como texto para os painéis.
@@ -221,7 +281,7 @@ static func why_not_buy(upgrade: UpgradeData) -> String:
 		return "Comprada"
 	if upgrade.kind == UpgradeData.Kind.TABLE and table_layout.size() >= max_tables():
 		return "Salão cheio"
-	if upgrade.requires != "" and not owns(upgrade.requires):
+	if upgrade.requires != "" and not owns(upgrade.requires) and not debug_mode:
 		var before := Catalog.upgrade(upgrade.requires)
 		return "Antes: %s" % (before.name if before != null else upgrade.requires)
 	if reputation < upgrade.min_reputation and not debug_mode:
@@ -343,9 +403,9 @@ static func bring_home(backpack: Dictionary, fainted: bool, recipes: Array[Strin
 			continue
 		kept[item_id] = amount
 		if Catalog.mineral(item_id) != null:
-			minerals[item_id] = mineral_stock(item_id) + amount
+			minerals[item_id] = int(minerals.get(item_id, 0)) + amount
 		else:
-			pantry[item_id] = stock(item_id) + amount
+			pantry[item_id] = int(pantry.get(item_id, 0)) + amount
 	for recipe_id in recipes:
 		if Catalog.recipe(recipe_id) != null and not known_recipes.has(recipe_id):
 			known_recipes.append(recipe_id)
@@ -458,7 +518,12 @@ static func _ensure_tools() -> void:
 		_put_on_hotbar(Catalog.STARTER_TOOL)
 
 
+## No modo debug ele tem todas, e as tochas não acabam.
 static func tool_count(tool_id: String) -> int:
+	if debug_mode:
+		var item := Catalog.tool(tool_id)
+		if item != null:
+			return DEBUG_STOCK if item.stacks() else 1
 	return int(tools.get(tool_id, 0))
 
 
@@ -488,7 +553,7 @@ static func craft_stock(mineral_id: String, backpack: Dictionary = {}) -> int:
 static func why_not_craft(item: ToolData, backpack: Dictionary = {}) -> String:
 	if item == null or not item.is_craftable():
 		return "Não se fabrica."
-	if not item.stacks() and tool_count(item.id) > 0:
+	if debug_mode or (not item.stacks() and tool_count(item.id) > 0):
 		return "Você já tem."
 	var missing: PackedStringArray = []
 	for mineral_id in item.recipe:
@@ -520,10 +585,13 @@ static func craft(item: ToolData, backpack: Dictionary = {}) -> bool:
 	return true
 
 
-## Gasta uma unidade (uma tocha fincada). A que acaba sai da barra.
+## Gasta uma unidade (uma tocha fincada). A que acaba sai da barra. No modo
+## debug nada se gasta.
 static func use_tool(tool_id: String) -> bool:
 	if tool_count(tool_id) <= 0:
 		return false
+	if debug_mode:
+		return true
 	tools[tool_id] = tool_count(tool_id) - 1
 	if int(tools[tool_id]) <= 0:
 		tools.erase(tool_id)
@@ -553,7 +621,7 @@ static func to_dict() -> Dictionary:
 		"armor_owned": armor_owned,
 		"armor_equipped": armor_equipped,
 		"tools": tools,
-		"hotbar": hotbar,
+		"hotbar": _hotbar_before_debug if debug_mode else hotbar,
 	}
 
 
@@ -616,7 +684,7 @@ static func from_dict(data: Dictionary) -> void:
 			})
 	menu_board.clear()
 	for recipe_id in data.get("menu_board", []):
-		if knows(String(recipe_id)) and menu_board.size() < BOARD_SLOTS:
+		if known_recipes.has(String(recipe_id)) and menu_board.size() < BOARD_SLOTS:
 			menu_board.append(String(recipe_id))
 
 

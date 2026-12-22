@@ -42,7 +42,8 @@ const ACTION_LABELS := {
 	"hotbar_7": "Barra: espaço 7 (na masmorra)",
 	"hotbar_8": "Barra: espaço 8 (na masmorra)",
 	"hotbar_9": "Barra: espaço 9 (na masmorra)",
-	"debug_mode": "Modo debug (dinheiro infinito; na masmorra, sem dano)",
+	"debug_mode": "Modo debug (tudo liberado; na masmorra, sem dano)",
+	"debug_damage": "Modo debug: ligar e desligar o dano (na masmorra)",
 }
 
 ## Nomes das teclas em português, quando o do Godot fica estranho.
@@ -223,6 +224,7 @@ const DEFAULT_KEYS := {
 	"start_day": [KEY_ENTER],
 	"build_cancel": [KEY_X],
 	"debug_mode": [KEY_F1],
+	"debug_damage": [KEY_F2],
 	"select_next_group": [KEY_Q],
 	"inventario": [KEY_TAB],
 	"select_group_1": [KEY_1],

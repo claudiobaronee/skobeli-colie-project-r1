@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_bring_home()
 	_test_enemy_stats()
 	await _test_run()
+	await _test_debug_keys()
 	await _test_dodge()
 	await _test_rogue()
 	await _test_tavern_cave()
@@ -781,3 +782,40 @@ func _dig_through(run: DungeonRun, tile: Vector2i, limit: int) -> int:
 		run.explorer.swing_hits()
 		hits += 1
 	return hits
+
+
+## Dentro da masmorra: F1 deixa imune e com todas as ferramentas, F2 liga e
+## desliga o dano.
+func _test_debug_keys() -> void:
+	GameState.new_game()
+	var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+	run.seed_override = 42
+	run.return_scene = ""
+	root.add_child(run)
+	await physics_frame
+	var hero := run.explorer
+	_press(run, KEY_F2)
+	_check(not hero.invincible and not GameState.debug_damage, "o F2 não faz nada sem o F1")
+	_press(run, KEY_F1)
+	_check(hero.invincible and not hero.take_hit(1.0, Vector3.RIGHT), "o F1 liga sem dano")
+	run.select_slot(GameState.hotbar.find("espada_de_ferro"))
+	_check(hero.tool != null and hero.tool.id == "espada_de_ferro", "o F1 põe todas as ferramentas na barra")
+	hero._invulnerable = 0.0
+	_press(run, KEY_F2)
+	var before := hero.health
+	_check(hero.take_hit(1.0, Vector3.RIGHT) and hero.health < before, "o F2 liga o dano")
+	hero._invulnerable = 0.0
+	_press(run, KEY_F2)
+	_check(not hero.take_hit(1.0, Vector3.RIGHT), "o F2 de novo desliga o dano")
+	_press(run, KEY_F1)
+	_check(not hero.invincible and hero.tool != null and hero.tool.id == Catalog.STARTER_TOOL, "sem o F1 a barra e o dano voltam ao normal")
+	run.queue_free()
+	await process_frame
+
+
+func _press(run: DungeonRun, keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	event.keycode = keycode
+	event.pressed = true
+	run._unhandled_input(event)

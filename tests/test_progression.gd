@@ -157,6 +157,7 @@ func _test_upgrades() -> void:
 	_check(GameState.buy_table(big, Vector2(1.0, 1.0)) and GameState.coins == 0, "no modo debug compra sem gastar")
 	GameState.toggle_debug()
 	_check(not GameState.buy_table(big, Vector2(1.0, 1.0)), "sem o modo debug volta a pedir moedas")
+	_test_debug_mode()
 	# Um save da versão 2: as estrelas eram de 0 a 3 e passam a valer de 0 a 5.
 	GameState.from_dict({"version": 2, "reputation": 6})
 	_check(GameState.reputation == 10 and GameState.star_history.is_empty(), "reputação antiga vai para a escala de 5 estrelas")
@@ -346,3 +347,38 @@ func _test_order_uses_pantry() -> void:
 		_check(scene.shift_scores[0] >= Reputation.HAPPY_SCORE if scene.shift_scores.size() > 0 else false, "atendimento rápido deixa o grupo feliz")
 	scene.queue_free()
 	await process_frame
+
+
+## O F1 libera tudo sem limite, e ao desligar volta o que o jogador tinha.
+func _test_debug_mode() -> void:
+	GameState.new_game()
+	var before := JSON.stringify(GameState.to_dict())
+	var stew := Catalog.recipe("ensopado_de_cogumelo")
+	GameState.toggle_debug()
+	for recipe in Catalog.recipes():
+		_check(GameState.knows(recipe.id) and GameState.portions_available(recipe) > 0, "no modo debug dá para servir " + recipe.id)
+	for mineral in Catalog.minerals():
+		_check(GameState.mineral_stock(mineral.id) > 0, "no modo debug há " + mineral.id)
+	for item in Catalog.tools():
+		_check(GameState.tool_count(item.id) > 0 and GameState.hotbar.has(item.id), "no modo debug a barra tem " + item.id)
+	_check(Menu.from_board([stew] as Array[RecipeData]).choose_for(GuestGroup.PROFILE_HURRIED, 2, GameState.usable_pantry()) != null, "no modo debug o cliente pode pedir qualquer prato")
+	_check(GameState.why_not_buy(Catalog.upgrade("ampliacao_2")) == "", "no modo debug a segunda ampliação não pede a primeira")
+	_check(GameState.consume(stew, 4), "no modo debug servir não gasta")
+	_check(GameState.use_tool("tocha_de_carvao"), "no modo debug a tocha não gasta")
+	_check(GameState.buy_pack(Catalog.ingredient("carne")), "no modo debug o fornecedor não muda a despensa")
+	_check(GameState.toggle_on_board(stew.id), "no modo debug a receita vai para a lousa")
+	_check(GameState.equip_armor("ferro_elmo"), "no modo debug veste qualquer peça")
+	_check(GameState.is_invincible(), "o modo debug começa sem dano")
+	GameState.toggle_debug_damage()
+	_check(not GameState.is_invincible(), "o F2 liga o dano")
+	GameState.toggle_debug()
+	_check(JSON.stringify(GameState.to_dict()) == before, "sem o modo debug volta o que ele tinha")
+	GameState.load_game()
+	_check(JSON.stringify(GameState.to_dict()) == before, "e o save também")
+	# O que a masmorra traz com o debug ligado soma no que ele tem de verdade.
+	GameState.toggle_debug()
+	GameState.bring_home({"carne": 2, "pedra": 3}, false)
+	GameState.toggle_debug()
+	_check(GameState.stock("carne") == int(GameState.START_PANTRY["carne"]) + 2 and GameState.mineral_stock("pedra") == 3, "o saque não soma no estoque sem limite")
+	GameState.new_game()
+	GameState.coins = 0

@@ -312,7 +312,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key_event.is_action_pressed("debug_mode"):
 		var on := GameState.toggle_debug()
 		if hud != null:
-			hud.flash("Modo debug ligado: dinheiro infinito e melhorias liberadas." if on else "Modo debug desligado.")
+			hud.flash("Modo debug ligado: tudo liberado e sem limite." if on else "Modo debug desligado.")
 		return
 	if key_event.is_action_pressed("start_day") and planning:
 		_try_open_restaurant()
@@ -1508,7 +1508,7 @@ func _interact_with_table(table: Table) -> void:
 	match table.state:
 		Table.State.WAITING_TO_ORDER:
 			var portions := table.group.size
-			var chosen := menu.choose_for(table.group.profile, portions, GameState.pantry)
+			var chosen := menu.choose_for(table.group.profile, portions, GameState.usable_pantry())
 			if chosen == null or not GameState.consume(chosen, portions):
 				# Tudo que o grupo poderia pedir esgotou.
 				table.turn_away()
