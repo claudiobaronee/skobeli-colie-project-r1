@@ -289,6 +289,24 @@ func _test_order_uses_pantry() -> void:
 	if table == null:
 		return
 	var before: Dictionary = GameState.pantry.duplicate()
+	# Sem ingredientes para todos, o grupo sai sem a poeira de quem perde a paciência.
+	var unserved_table: Table = null
+	for candidate in scene.tables:
+		if candidate.is_free():
+			unserved_table = candidate
+	var unserved := GuestGroup.new(91, GuestGroup.PROFILE_RELAXED, 2, GuestGroup.models_for(GuestGroup.PROFILE_RELAXED), {})
+	unserved.enter_queue(scene)
+	unserved.sit_at(scene, unserved_table.position_3d())
+	unserved_table.seat(unserved)
+	var children_before: int = scene.get_child_count()
+	GameState.pantry = {}
+	scene._interact_with_table(unserved_table)
+	GameState.pantry = before.duplicate()
+	_check(unserved_table.is_free() and scene.lost_groups == 1, "sem ingredientes, o grupo sai e conta como perdido")
+	_check(scene.get_child_count() == children_before, "quem sai por falta de ingredientes não vira poeira")
+	_check(scene.hud._notice.visible and scene.hud._notice.text.contains("ingredientes"), "a falta de ingredientes aparece num aviso")
+	scene.lost_groups = 0
+	scene.shift_scores.clear()
 	scene._interact_with_table(table)
 	_check(table.order != null, "o pedido é anotado")
 	if table.order != null:

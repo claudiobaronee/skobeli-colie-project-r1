@@ -177,8 +177,8 @@ func reset() -> void:
 
 ## O grupo cansou de esperar e sai sem pagar. O pedido, se houver, é
 ## descartado; quem ouve group_gave_up ainda consegue lê-lo em table.order.
-func _give_up() -> void:
-	_dismiss_group(true)
+func _give_up(with_dust := true) -> void:
+	_dismiss_group(with_dust)
 	_change_state(State.FREE)
 	group_gave_up.emit(self)
 	order = null
@@ -229,8 +229,8 @@ func _reset_beer() -> void:
 	beer_served = false
 
 
-## Nada no cardápio dá para o grupo inteiro: ele vai embora sem pedir, como
-## quem perde a paciência.
+## Nada no cardápio dá para o grupo inteiro: ele vai embora sem pedir e conta
+## como perdido, mas sem a poeira, que é de quem perde a paciência.
 func turn_away() -> void:
 	if state == State.WAITING_TO_ORDER:
-		_give_up()
+		_give_up(false)

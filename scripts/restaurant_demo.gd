@@ -1512,6 +1512,8 @@ func _interact_with_table(table: Table) -> void:
 			if chosen == null or not GameState.consume(chosen, portions):
 				# Tudo que o grupo poderia pedir esgotou.
 				table.turn_away()
+				if hud != null:
+					hud.flash("Faltam ingredientes para este grupo.")
 				return
 			table.take_order(chosen, randf() < Table.BEER_CHANCE)
 		Table.State.WAITING_FOR_FOOD:
