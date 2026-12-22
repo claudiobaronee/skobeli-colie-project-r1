@@ -20,6 +20,7 @@ const ACTION_LABELS := {
 	"run": "Correr (segurar)",
 	"dash": "Dash",
 	"interact": "Interagir",
+	"drop_beer": "Devolver a cerveja ao balcão",
 	"inventario": "Inventário e equipamento (abrir e fechar)",
 	"select_next_group": "Próximo grupo da fila",
 	"select_group_1": "Escolher grupo 1",
@@ -221,6 +222,8 @@ const DEFAULT_KEYS := {
 	"block": [KEY_K],
 	"use_torch": [KEY_T],
 	"restart_shift": [KEY_R],
+	# Também R: só vale durante o turno, e restart_shift só no resumo.
+	"drop_beer": [KEY_R],
 	"start_day": [KEY_ENTER],
 	"build_cancel": [KEY_X],
 	"debug_mode": [KEY_F1],

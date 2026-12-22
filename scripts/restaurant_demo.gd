@@ -109,6 +109,8 @@ const MUG_RACK_SPOT := Vector3(4.9, 0.0, 12.6)
 const MUG_RACK_START := Vector3(4.15, COUNTER_TOP, 14.15)
 const MUG_RACK_SPACING := 0.45
 const MAX_READY_MUGS := 4
+## A ponta direita do balcão; do barril até ela, R devolve a cerveja da mão.
+const COUNTER_RIGHT_X := ROOM_SIZE * 0.5 + 4.0
 const FILL_TIME := 1.5
 ## As canecas aparecem maiores que o natural, como os pratos.
 const MUG_DISPLAY_SCALE := 1.6
@@ -286,13 +288,14 @@ func _start_closing() -> void:
 	guest_queue.clear()
 
 
-## The service is over when every table is free and the waiter's hands are empty.
+## The service is over when every table is free, the floor is clean and the
+## waiter has no order or dishes left. A leftover beer does not hold the day.
 func _service_done() -> bool:
 	for table in tables:
 		if table.state != Table.State.FREE:
 			return false
 	for hand in hands:
-		if hand["order"] != null or hand["dishes"] or hand["beer"]:
+		if hand["order"] != null or hand["dishes"]:
 			return false
 	return messes.is_empty()
 
@@ -324,6 +327,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
 		_restart_shift()
+	elif key_event.is_action_pressed("drop_beer") and _can_return_beer():
+		_return_beer()
 	else:
 		for slot in range(1, MAX_QUEUE_SIZE + 1):
 			if key_event.is_action_pressed("select_group_%d" % slot) and not shift_finished:
@@ -1052,7 +1057,10 @@ func _update_hud() -> void:
 		washing.place_at(head)
 	else:
 		hud.hide_bubble("washing")
-		hud.show_action(head, action.get("icon"), action.get("kind") == "blocked")
+		if action.is_empty() and _can_return_beer():
+			hud.show_action(head, UiIcons.BEER, false, "drop_beer")
+		else:
+			hud.show_action(head, action.get("icon"), action.get("kind") == "blocked")
 
 
 ## O ícone do que cada mão carrega (o prato ou a louça suja), ou null se ela está livre.
@@ -1294,15 +1302,11 @@ func _get_available_action() -> Dictionary:
 			else:
 				best_action = {"kind": "blocked", "icon": UiIcons.KEG}
 
-	# As canecas prontas: pega uma, ou devolve a que ninguém quer mais.
+	# As canecas prontas: E pega uma (R devolve, ver _can_return_beer).
 	var rack_distance := _distance_to(MUG_RACK_SPOT)
-	if rack_distance < best_distance:
-		if not ready_mugs.is_empty() and _free_hand() >= 0:
-			best_distance = rack_distance
-			best_action = {"kind": "take_beer", "icon": UiIcons.BEER}
-		elif _hand_with_beer() >= 0 and _find_beer_table() == null:
-			best_distance = rack_distance
-			best_action = {"kind": "return_beer", "icon": UiIcons.BEER}
+	if rack_distance < best_distance and not ready_mugs.is_empty() and _free_hand() >= 0:
+		best_distance = rack_distance
+		best_action = {"kind": "take_beer", "icon": UiIcons.BEER}
 
 	if _hands_with_dishes() > 0:
 		var sink_distance := _distance_to(SINK_SPOT)
@@ -1411,8 +1415,6 @@ func _perform_interaction() -> void:
 			_start_task("fill", FILL_TIME, KEG_SPOT + Vector3(0.0, 0.0, 1.2))
 		"take_beer":
 			_take_beer()
-		"return_beer":
-			_return_beer()
 		"scrub":
 			scrub_target = action["mess"]
 			_start_task("scrub", FloorMess.SCRUB_TIME, scrub_target.global_position)
@@ -1691,7 +1693,17 @@ func _take_beer() -> void:
 	_put_in_hand(hand, mug, MUG_IN_HAND_SCALE)
 
 
-## Devolve ao balcão a caneca que ninguém está esperando.
+## Se R devolve agora uma cerveja da mão: perto do balcão, com vaga nele.
+func _can_return_beer() -> bool:
+	if shift_finished or player == null or task_time_left > 0.0 or _hand_with_beer() < 0:
+		return false
+	if ready_mugs.size() >= MAX_READY_MUGS:
+		return false
+	var counter_x := clampf(player.global_position.x, KEG_SPOT.x, COUNTER_RIGHT_X)
+	return _distance_to(Vector3(counter_x, 0.0, MUG_RACK_SPOT.z)) < INTERACTION_RANGE
+
+
+## Devolve uma caneca da mão a uma vaga do balcão.
 func _return_beer() -> void:
 	var hand := _hand_with_beer()
 	if hand < 0:
@@ -1709,14 +1721,6 @@ func _return_beer() -> void:
 	tween.tween_property(mug, "global_position", _mug_slot(ready_mugs.size() - 1), 0.3)
 	tween.tween_property(mug, "global_rotation", Vector3.ZERO, 0.3)
 	tween.tween_property(mug, "scale", Vector3.ONE * MUG_DISPLAY_SCALE, 0.3)
-
-
-## Uma mesa que espera a cerveja, se houver.
-func _find_beer_table() -> Table:
-	for table in tables:
-		if table.waiting_for_beer():
-			return table
-	return null
 
 
 ## Leva a caneca da mão para a mesa e cobra a rodada.

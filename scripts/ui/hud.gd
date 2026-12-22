@@ -34,6 +34,8 @@ var _prompt: PanelContainer
 var _prompt_icon: TextureRect
 var _prompt_badge: TextureRect
 var _prompt_key: PanelContainer
+## A ação cuja tecla o balão mostra.
+var _prompt_action: StringName = &"interact"
 var _summary: Control
 var _top_bar: HBoxContainer
 ## A dica do momento no alto da tela (como abrir o salão) e um aviso curto.
@@ -339,13 +341,13 @@ func _build_menu_hint() -> void:
 	add_child(menu_hint)
 
 
-## Atualiza a tecla do balão de ação com a tecla atual de interagir (o
-## jogador pode trocá-la no menu).
+## Atualiza a tecla do balão de ação com a tecla atual da ação que ele
+## mostra (o jogador pode trocá-la no menu).
 func refresh_controls() -> void:
 	if _prompt_key == null:
 		return
 	var label := _prompt_key.get_child(0) as Label
-	label.text = GameSettings.key_text("interact").get_slice(" / ", 0)
+	label.text = GameSettings.key_text(_prompt_action).get_slice(" / ", 0)
 
 
 # --- Ação sobre o atendente -------------------------------------------------
@@ -379,12 +381,15 @@ func _build_prompt() -> void:
 	add_child(_prompt)
 
 
-## Mostra sobre a cabeça do atendente a tecla E e o ícone do que ela faz.
-## Sem ação (icon null) o balão some. blocked marca a ação como impossível.
-func show_action(head: Vector2, icon: Texture2D, blocked := false) -> void:
+## Mostra sobre a cabeça do atendente a tecla da ação (E, se nenhuma outra
+## for dada) e o ícone do que ela faz. Sem ação (icon null) o balão some. blocked marca a ação como impossível.
+func show_action(head: Vector2, icon: Texture2D, blocked := false, input_action: StringName = &"interact") -> void:
 	if icon == null:
 		_prompt.visible = false
 		return
+	if _prompt_action != input_action:
+		_prompt_action = input_action
+		refresh_controls()
 	var changed := not _prompt.visible or _prompt_icon.texture != icon
 	_prompt_icon.texture = icon
 	_prompt_badge.texture = UiIcons.LOST if blocked else null

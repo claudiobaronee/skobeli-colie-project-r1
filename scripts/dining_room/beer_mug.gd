@@ -71,3 +71,27 @@ static func create(parent: Node3D, position: Vector3) -> Node3D:
 	foam.position.y = HEIGHT
 	mug.add_child(foam)
 	return mug
+
+
+## O grupo bebeu: some a espuma e aparece o fundo escuro da caneca vazia.
+static func empty(mug: Node3D) -> void:
+	if mug == null or not is_instance_valid(mug):
+		return
+	var foam := mug.get_node_or_null("Foam")
+	if foam == null:
+		return
+	foam.free()
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("2b1a10")
+	dark.roughness = 1.0
+	var inside_mesh := CylinderMesh.new()
+	inside_mesh.top_radius = RADIUS * 0.82
+	inside_mesh.bottom_radius = RADIUS * 0.82
+	inside_mesh.height = 0.004
+	inside_mesh.radial_segments = 10
+	inside_mesh.material = dark
+	var inside := MeshInstance3D.new()
+	inside.name = "Inside"
+	inside.mesh = inside_mesh
+	inside.position.y = HEIGHT
+	mug.add_child(inside)
