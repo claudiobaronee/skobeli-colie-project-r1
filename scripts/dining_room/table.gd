@@ -23,6 +23,8 @@ enum State { FREE, WAITING_TO_ORDER, WAITING_FOR_FOOD, EATING, LEAVING, DIRTY }
 const TOP := 0.75
 const EATING_TIME := 8.0
 const LEAVING_TIME := 0.8
+## Quanto o grupo fica depois de comer se a cerveja pedida ainda não chegou.
+const BEER_WAIT_TIME := 3.0
 ## Chance de o grupo pedir uma rodada de cerveja junto com o prato.
 const BEER_CHANCE := 0.55
 ## Preço da cerveja por pessoa.
@@ -54,6 +56,8 @@ var beer_visual: Node3D
 var patience_rate := 1.0
 
 var _time_left := 0.0
+## Já terminou de comer e está nos segundos a mais, esperando a cerveja.
+var _staying_for_beer := false
 
 
 func _init(p_index: int, p_position: Vector2, p_capacity: int) -> void:
@@ -126,6 +130,7 @@ func serve(meal: Node3D, tip_factor := 1.0) -> int:
 	order.deliver()
 	meal_visual = meal
 	_time_left = EATING_TIME
+	_staying_for_beer = false
 	_change_state(State.EATING)
 	return tip
 
@@ -151,9 +156,14 @@ func update(delta: float) -> void:
 				return
 		State.EATING:
 			_time_left -= delta
-			group.animate_meal(delta)
-			Leftovers.eat(meal_visual, _time_left / EATING_TIME)
+			if not _staying_for_beer:
+				group.animate_meal(delta)
+				Leftovers.eat(meal_visual, _time_left / EATING_TIME)
 			if _time_left <= 0.0:
+				if waiting_for_beer() and not _staying_for_beer:
+					_staying_for_beer = true
+					_time_left = BEER_WAIT_TIME
+					return
 				_time_left = LEAVING_TIME
 				_change_state(State.LEAVING)
 		State.LEAVING:
@@ -207,6 +217,7 @@ func _on_enter_state(new_state: State) -> void:
 			group.play_animation("Sit_Chair_StandUp")
 			# Terminaram de comer: no prato fica só a sujeira.
 			Leftovers.dirty(meal_visual)
+			BeerMug.empty(beer_visual)
 
 
 func _dismiss_group(with_dust := false) -> void:

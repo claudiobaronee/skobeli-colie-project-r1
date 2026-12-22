@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_recipe_portions()
 	_test_menu_choice()
 	_test_game_state()
+	_test_old_menu_save()
 	_test_upgrades()
 	_test_reputation()
 	await _test_order_uses_pantry()
@@ -61,35 +62,35 @@ func _test_reputation() -> void:
 
 
 func _test_recipe_portions() -> void:
-	var burger := Catalog.recipe("hamburguer")
-	_check(burger != null, "o hambúrguer existe no catálogo")
-	_check(burger.portions_in({"pao": 3, "carne": 5}) == 3, "porções limitadas pelo ingrediente que falta")
-	_check(burger.portions_in({}) == 0, "despensa vazia não dá porção")
+	var executive := Catalog.recipe("prato_executivo")
+	_check(executive != null, "o executivo existe no catálogo")
+	_check(executive.portions_in({"arroz": 3, "feijoada": 4, "carne": 5}) == 3, "porções limitadas pelo ingrediente que falta")
+	_check(executive.portions_in({}) == 0, "despensa vazia não dá porção")
 	_check(Catalog.recipes().size() == Catalog.RECIPE_PATHS.size(), "todas as receitas carregam")
 	_check(Catalog.ingredients().size() == Catalog.INGREDIENT_PATHS.size(), "todos os ingredientes carregam")
 
 
 func _test_menu_choice() -> void:
-	var menu := Menu.from_board([Catalog.recipe("jantar_especial"), Catalog.recipe("hamburguer")])
-	_check(menu.dishes[0].id == "hamburguer", "o cardápio fica do mais rápido ao mais demorado")
-	var only_burger := {"pao": 4, "carne": 4}
+	var menu := Menu.from_board([Catalog.recipe("ensopado_de_cogumelo"), Catalog.recipe("prato_executivo")])
+	_check(menu.dishes[0].id == "prato_executivo", "o cardápio fica do mais rápido ao mais demorado")
+	var only_executive := {"arroz": 4, "feijoada": 4, "carne": 4}
 	for i in range(20):
-		var dish := menu.choose_for(GuestGroup.PROFILE_RELAXED, 2, only_burger)
-		_check(dish != null and dish.id == "hamburguer", "prato esgotado não é escolhido")
-	_check(menu.choose_for(GuestGroup.PROFILE_HURRIED, 5, only_burger) == null, "sem porções para o grupo todo, nada é escolhido")
+		var dish := menu.choose_for(GuestGroup.PROFILE_RELAXED, 2, only_executive)
+		_check(dish != null and dish.id == "prato_executivo", "prato esgotado não é escolhido")
+	_check(menu.choose_for(GuestGroup.PROFILE_HURRIED, 5, only_executive) == null, "sem porções para o grupo todo, nada é escolhido")
 
 
 func _test_game_state() -> void:
 	GameState.new_game()
 	var start_coins: int = GameState.coins
-	var bread := Catalog.ingredient("pao")
-	_check(GameState.buy_pack(bread), "compra no fornecedor")
-	_check(GameState.coins == start_coins - GameState.pack_price(bread), "a compra sai do cofre")
-	_check(GameState.stock("pao") == GameState.START_PANTRY["pao"] + GameState.SUPPLIER_PACK, "a compra entra na despensa")
+	var rice := Catalog.ingredient("arroz")
+	_check(GameState.buy_pack(rice), "compra no fornecedor")
+	_check(GameState.coins == start_coins - GameState.pack_price(rice), "a compra sai do cofre")
+	_check(GameState.stock("arroz") == GameState.START_PANTRY["arroz"] + GameState.SUPPLIER_PACK, "a compra entra na despensa")
 	_check(not GameState.buy_pack(Catalog.ingredient("cogumelo_das_cavernas")), "ingrediente da masmorra não se compra")
 	_check(not GameState.toggle_on_board("ensopado_de_cogumelo"), "receita desconhecida não entra no quadro")
-	_check(GameState.toggle_on_board("hamburguer") and not GameState.is_on_board("hamburguer"), "tira um prato do quadro")
-	_check(GameState.toggle_on_board("hamburguer") and GameState.is_on_board("hamburguer"), "põe o prato de volta")
+	_check(GameState.toggle_on_board("prato_executivo") and not GameState.is_on_board("prato_executivo"), "tira um prato do quadro")
+	_check(GameState.toggle_on_board("prato_executivo") and GameState.is_on_board("prato_executivo"), "põe o prato de volta")
 	GameState.finish_day(55, 2)
 	_check(GameState.day == 2 and GameState.reputation == 2, "o dia avança e as estrelas viram reputação")
 	_check(GameState.star_history == [2] and is_equal_approx(GameState.rating(), 2.0), "as estrelas do dia entram na avaliação")
@@ -100,6 +101,21 @@ func _test_game_state() -> void:
 	GameState.menu_board.clear()
 	_check(GameState.load_game(), "o save carrega")
 	_check(JSON.stringify(GameState.to_dict()) == saved, "o save devolve o mesmo estado")
+
+
+## Um save da versão 3, com o cardápio e a despensa antigos.
+func _test_old_menu_save() -> void:
+	GameState.from_dict({
+		"version": 3,
+		"pantry": {"pao": 7, "carne": 2, "legumes": 4},
+		"known_recipes": ["hamburguer", "prato_executivo", "jantar_especial", "ensopado_de_cogumelo"],
+		"menu_board": ["hamburguer", "jantar_especial", "ensopado_de_cogumelo"],
+	})
+	_check(GameState.stock("arroz") == 7 and not GameState.pantry.has("pao"), "o pão do save antigo vira arroz")
+	_check(GameState.stock("feijoada") == GameState.START_PANTRY["feijoada"], "o save antigo ganha feijoada")
+	_check(GameState.stock("carne") == 2 and GameState.stock("legumes") == 4, "o resto da despensa não muda")
+	_check(GameState.known_recipes == (["prato_executivo", "ensopado_de_cogumelo"] as Array[String]), "os pratos removidos somem das receitas")
+	_check(GameState.menu_board == (["prato_executivo", "ensopado_de_cogumelo"] as Array[String]), "o executivo entra na lousa do save antigo")
 
 
 func _test_upgrades() -> void:
@@ -121,8 +137,8 @@ func _test_upgrades() -> void:
 	_check(GameState.buy_upgrade(stove), "compra o fogão com reputação")
 	_check(not GameState.buy_upgrade(stove), "o fogão só se compra uma vez")
 	_check(is_equal_approx(GameState.prep_multiplier(), stove.prep_multiplier), "o fogão acelera o preparo")
-	var order := Order.new(1, Catalog.recipe("hamburguer"), 2)
-	_check(is_equal_approx(order.prep_total, 4.0 * stove.prep_multiplier), "o pedido usa o tempo com o fogão")
+	var order := Order.new(1, Catalog.recipe("prato_executivo"), 2)
+	_check(is_equal_approx(order.prep_total, order.dish.prep_time * stove.prep_multiplier), "o pedido usa o tempo com o fogão")
 	GameState.move_table(0, Vector2(5.0, 4.0))
 	var saved := JSON.stringify(GameState.to_dict())
 	GameState.upgrades.clear()
@@ -141,6 +157,7 @@ func _test_upgrades() -> void:
 	_check(GameState.buy_table(big, Vector2(1.0, 1.0)) and GameState.coins == 0, "no modo debug compra sem gastar")
 	GameState.toggle_debug()
 	_check(not GameState.buy_table(big, Vector2(1.0, 1.0)), "sem o modo debug volta a pedir moedas")
+	_test_debug_mode()
 	# Um save da versão 2: as estrelas eram de 0 a 3 e passam a valer de 0 a 5.
 	GameState.from_dict({"version": 2, "reputation": 6})
 	_check(GameState.reputation == 10 and GameState.star_history.is_empty(), "reputação antiga vai para a escala de 5 estrelas")
@@ -254,7 +271,7 @@ func _test_order_uses_pantry() -> void:
 	await process_frame
 	_check(scene.planning, "o turno começa antes de abrir o salão")
 	scene._try_open_restaurant()
-	_check(not scene.planning and scene.menu.dishes.size() == 3, "abrir o salão monta o cardápio do quadro")
+	_check(not scene.planning and scene.menu.dishes.size() == GameState.START_RECIPES.size(), "abrir o salão monta o cardápio do quadro")
 	scene._spawn_waiting_group()
 	var group: GuestGroup = scene.guest_queue.groups()[0]
 	# E na fila: o grupo sai da fila e segue o garçom; E na porta o devolve.
@@ -323,6 +340,8 @@ func _test_order_uses_pantry() -> void:
 		scene.add_child(meal)
 		table.order.update(table.order.prep_total + 0.1)
 		table.pick_up_order()
+		# Sem cerveja pedida: quem a espera fica 3 s a mais (tests/test_beer.gd).
+		table.wants_beer = false
 		table.serve(meal)
 		table.update(Table.EATING_TIME + 0.1)
 		table.update(Table.LEAVING_TIME + 0.1)
@@ -330,3 +349,38 @@ func _test_order_uses_pantry() -> void:
 		_check(scene.shift_scores[0] >= Reputation.HAPPY_SCORE if scene.shift_scores.size() > 0 else false, "atendimento rápido deixa o grupo feliz")
 	scene.queue_free()
 	await process_frame
+
+
+## O F1 libera tudo sem limite, e ao desligar volta o que o jogador tinha.
+func _test_debug_mode() -> void:
+	GameState.new_game()
+	var before := JSON.stringify(GameState.to_dict())
+	var stew := Catalog.recipe("ensopado_de_cogumelo")
+	GameState.toggle_debug()
+	for recipe in Catalog.recipes():
+		_check(GameState.knows(recipe.id) and GameState.portions_available(recipe) > 0, "no modo debug dá para servir " + recipe.id)
+	for mineral in Catalog.minerals():
+		_check(GameState.mineral_stock(mineral.id) > 0, "no modo debug há " + mineral.id)
+	for item in Catalog.tools():
+		_check(GameState.tool_count(item.id) > 0 and GameState.hotbar.has(item.id), "no modo debug a barra tem " + item.id)
+	_check(Menu.from_board([stew] as Array[RecipeData]).choose_for(GuestGroup.PROFILE_HURRIED, 2, GameState.usable_pantry()) != null, "no modo debug o cliente pode pedir qualquer prato")
+	_check(GameState.why_not_buy(Catalog.upgrade("ampliacao_2")) == "", "no modo debug a segunda ampliação não pede a primeira")
+	_check(GameState.consume(stew, 4), "no modo debug servir não gasta")
+	_check(GameState.use_tool("tocha_de_carvao"), "no modo debug a tocha não gasta")
+	_check(GameState.buy_pack(Catalog.ingredient("carne")), "no modo debug o fornecedor não muda a despensa")
+	_check(GameState.toggle_on_board(stew.id), "no modo debug a receita vai para a lousa")
+	_check(GameState.equip_armor("ferro_elmo"), "no modo debug veste qualquer peça")
+	_check(GameState.is_invincible(), "o modo debug começa sem dano")
+	GameState.toggle_debug_damage()
+	_check(not GameState.is_invincible(), "o F2 liga o dano")
+	GameState.toggle_debug()
+	_check(JSON.stringify(GameState.to_dict()) == before, "sem o modo debug volta o que ele tinha")
+	GameState.load_game()
+	_check(JSON.stringify(GameState.to_dict()) == before, "e o save também")
+	# O que a masmorra traz com o debug ligado soma no que ele tem de verdade.
+	GameState.toggle_debug()
+	GameState.bring_home({"carne": 2, "pedra": 3}, false)
+	GameState.toggle_debug()
+	_check(GameState.stock("carne") == int(GameState.START_PANTRY["carne"]) + 2 and GameState.mineral_stock("pedra") == 3, "o saque não soma no estoque sem limite")
+	GameState.new_game()
+	GameState.coins = 0

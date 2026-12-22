@@ -12,8 +12,9 @@ const SCRUB_TIME := 1.0
 const TABLE_REACH := 2.2
 ## Até onde o garçom anda devagar em cima da poça.
 const SLIP_RADIUS := 0.55
-const SPILL_COLOR := Color(0.6, 0.38, 0.1, 0.7)
-const CRUMB_COLOR := Color("6b4a2b")
+## Cores claras, para a sujeira se destacar do piso escuro.
+const SPILL_COLOR := Color(1.0, 0.72, 0.1, 0.92)
+const CRUMB_COLOR := Color("f3d9a0")
 
 var kind: Kind
 var _material: StandardMaterial3D

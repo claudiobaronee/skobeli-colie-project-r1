@@ -20,6 +20,7 @@ const ACTION_LABELS := {
 	"run": "Correr (segurar)",
 	"dash": "Dash",
 	"interact": "Interagir",
+	"drop_beer": "Devolver a cerveja ao balcão",
 	"inventario": "Inventário e equipamento (abrir e fechar)",
 	"select_next_group": "Próximo grupo da fila",
 	"select_group_1": "Escolher grupo 1",
@@ -42,7 +43,8 @@ const ACTION_LABELS := {
 	"hotbar_7": "Barra: espaço 7 (na masmorra)",
 	"hotbar_8": "Barra: espaço 8 (na masmorra)",
 	"hotbar_9": "Barra: espaço 9 (na masmorra)",
-	"debug_mode": "Modo debug (dinheiro infinito; na masmorra, sem dano)",
+	"debug_mode": "Modo debug (tudo liberado; na masmorra, sem dano)",
+	"debug_damage": "Modo debug: ligar e desligar o dano (na masmorra)",
 }
 
 ## Nomes das teclas em português, quando o do Godot fica estranho.
@@ -220,9 +222,12 @@ const DEFAULT_KEYS := {
 	"block": [KEY_K],
 	"use_torch": [KEY_T],
 	"restart_shift": [KEY_R],
+	# Também R: só vale durante o turno, e restart_shift só no resumo.
+	"drop_beer": [KEY_R],
 	"start_day": [KEY_ENTER],
 	"build_cancel": [KEY_X],
 	"debug_mode": [KEY_F1],
+	"debug_damage": [KEY_F2],
 	"select_next_group": [KEY_Q],
 	"inventario": [KEY_TAB],
 	"select_group_1": [KEY_1],

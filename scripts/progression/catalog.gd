@@ -5,7 +5,8 @@ extends RefCounted
 ## caminho aqui.
 
 const INGREDIENT_PATHS: Array[String] = [
-	"res://data/ingredients/pao.tres",
+	"res://data/ingredients/arroz.tres",
+	"res://data/ingredients/feijoada.tres",
 	"res://data/ingredients/carne.tres",
 	"res://data/ingredients/legumes.tres",
 	"res://data/ingredients/especiarias.tres",
@@ -17,9 +18,7 @@ const INGREDIENT_PATHS: Array[String] = [
 ]
 
 const RECIPE_PATHS: Array[String] = [
-	"res://data/recipes/hamburguer.tres",
 	"res://data/recipes/prato_executivo.tres",
-	"res://data/recipes/jantar_especial.tres",
 	"res://data/recipes/ensopado_de_cogumelo.tres",
 	"res://data/recipes/peixe_cego_na_brasa.tres",
 	"res://data/recipes/assado_de_caca.tres",

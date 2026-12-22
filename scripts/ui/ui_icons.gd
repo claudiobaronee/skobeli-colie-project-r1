@@ -2,7 +2,8 @@ class_name UiIcons
 extends RefCounted
 ## Os ícones da interface, desenhados para este projeto (assets/ui_icons).
 
-const BURGER := preload("res://assets/ui_icons/burger.svg")
+const RICE := preload("res://assets/ui_icons/rice.svg")
+const FEIJOADA := preload("res://assets/ui_icons/feijoada.svg")
 const PLATE := preload("res://assets/ui_icons/plate.svg")
 const SPECIAL := preload("res://assets/ui_icons/special.svg")
 const CHECK := preload("res://assets/ui_icons/check.svg")
@@ -73,8 +74,10 @@ static func ingredient(ingredient_id: String) -> Texture2D:
 			return VEGGIE
 		"especiarias":
 			return SPICE
-		"pao":
-			return BURGER
+		"arroz":
+			return RICE
+		"feijoada":
+			return FEIJOADA
 		"peixe_cego":
 			return FISH
 		"musgo_luminoso":

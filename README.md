@@ -21,15 +21,16 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Tab`: abrir e fechar a tela de personagem e inventário (pausa o jogo), na taverna e na masmorra.
 - `Enter`: abrir o salão e começar o turno.
 - `X`: desistir de posicionar uma mesa.
-- `F1`: modo debug, só para testar: dinheiro infinito e melhorias sem pedir reputação, e a caverna da masmorra abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita (não fica salvo).
+- `F1`: modo debug, só para testar: dinheiro, ingredientes, minérios e ferramentas sem limite, todas as receitas, armaduras e níveis da masmorra, melhorias sem pedir reputação nem ordem, e a caverna abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita. Não fica salvo: ao desligar, volta o que você tinha (as melhorias compradas ficam).
+- `F2`: com o `F1` ligado, dentro da masmorra, liga e desliga o dano dos mobs (começa desligado).
 - `J` ou clique do mouse: golpe com o que está na mão (espada, picareta) ou fincar uma tocha, só na masmorra.
 - `1` a `9` ou rodinha do mouse: escolher o espaço da barra (o que vai na mão), só na masmorra.
 - `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
-- `R`: passar para o próximo dia depois do resumo final.
+- `R`: durante o turno, perto do balcão, devolver a ele uma cerveja da mão; depois do resumo final, passar para o próximo dia.
 
 ## Dias, cardápio, despensa e melhorias
 
-O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
+O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (para recomeçar do zero, apague esse arquivo). Rodando pelo editor do Godot (`F5` ou `F6`), cada execução começa um jogo novo em `user://save_editor.json`, sem tocar nesse save. Cada dia começa com o salão fechado: o garçom anda pela taverna, e o relógio só corre quando você aperta `Enter` (a dica fica no alto da tela). Até lá ninguém chega, e dá para encher canecas no barril.
 
 - **Lousa do cardápio**, na parede esquerda: chegue perto e aperte `E`. Escolha até três pratos para o turno (cada um mostra quantas porções a despensa dá) e compre ingredientes do fornecedor em pacotes de cinco, com as moedas do cofre. O cogumelo das cavernas, o peixe cego e o musgo luminoso não se compram: eles e as receitas do ensopado e do peixe na brasa vêm da masmorra.
 - **Baú de melhorias**, encostado na parede da frente: `E` abre os cartões, cada um com a imagem do que se compra, o preço e as estrelas que pede. Mesas de 2 lugares ($60) e de 4 lugares ($110, a partir de 5 estrelas) podem ser compradas várias vezes, até 10 mesas no salão; o **Fogão a lenha** ($120, a partir de 8 estrelas) deixa todos os pratos 25% mais rápidos. **Ampliar o salão** ($180, 7 estrelas) e depois **Salão grande** ($350, 17 estrelas) levam a parede da direita 4 metros mais longe cada um, com lugar para mais 3 mesas.
@@ -107,9 +108,9 @@ As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, ed
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
 5. Leve à mesa e interaja para usar a animação de serviço; o prato vai da mão para a mesa.
 6. Os clientes sentam, fazem gestos de interação durante a refeição, saem e deixam a mesa suja. Recolher a louça libera a mesa, mas ocupa uma mão até você lavá-la na pia, a tina de água na ponta da cozinha: com `E` o garçom fica lavando por 2 segundos para cada mão com louça (um anel sobre ele mostra quanto falta) e não pode andar enquanto lava. Com as duas mãos cheias, não dá para recolher louça nem retirar pedido.
-7. Cerveja: no barril, à direita do balcão, `E` enche uma caneca (1,5 s parado, com uma mão livre). As canecas cheias ficam na ponta do balcão perto do barril, até quatro contando as que estão na mão, então dá para deixar o chope pronto nos momentos calmos. Ao anotar o pedido, mais ou menos metade dos grupos pede também uma rodada de cerveja: um balão com a caneca aparece ao lado do balão da mesa. Pegue uma caneca na ponta do balcão (ocupa uma mão) e leve à mesa, antes ou depois da comida: a rodada paga $3 por pessoa e, se o grupo ainda espera a comida, devolve 40% da paciência. Uma caneca que ninguém quer volta para o balcão com `E`. Dar dash com cerveja na mão derrama: a caneca se perde e fica uma poça no chão. A caneca vazia volta junto com a louça.
+7. Cerveja: no barril, à direita do balcão, `E` enche uma caneca (1,5 s parado, com uma mão livre). As canecas cheias ficam na ponta do balcão perto do barril, até quatro contando as que estão na mão, então dá para deixar o chope pronto nos momentos calmos. Ao anotar o pedido, mais ou menos metade dos grupos pede também uma rodada de cerveja: um balão com a caneca aparece ao lado do balão da mesa. Pegue uma caneca na ponta do balcão (ocupa uma mão) e leve à mesa, antes ou depois da comida: a rodada paga $3 por pessoa e, se o grupo ainda espera a comida, devolve 40% da paciência. Se o grupo termina de comer e a cerveja ainda não chegou, ele espera mais 3 segundos antes de ir embora. Perto do balcão, `R` devolve uma caneca da mão a uma das quatro vagas. Dar dash com cerveja na mão derrama: a caneca se perde e fica uma poça no chão. A caneca vazia, sem espuma, volta junto com a louça.
 8. Sujeira: ao sair, metade dos grupos deixa migalhas no chão perto da mesa, e a cerveja derramada deixa uma poça. Cada mancha perto de uma mesa faz o grupo perder paciência 50% mais rápido e corta 30% da gorjeta; andar na poça deixa o garçom mais lento. Para limpar, pare em cima da mancha e aperte `E`: ele esfrega por 1 segundo (precisa de uma mão livre).
-9. Depois de dois minutos o salão fecha: não entra mais ninguém e quem está na fila vai para casa (sem contar como perdido). O garçom termina as mesas ocupadas, serve os pratos, recolhe a louça, leva tudo à pia e limpa o chão. Quando todas as mesas estão livres, as mãos vazias e o chão limpo, o turno termina num cartão com até cinco estrelas (a média das notas dos grupos), quantos grupos saíram felizes, neutros e bravos, caixa, gorjetas, grupos atendidos, clientes perdidos, grupos mandados para casa, mesas limpas, rodadas de cerveja servidas, manchas limpas do chão e quanto tempo levou para fechar o salão.
+9. Depois de dois minutos o salão fecha: não entra mais ninguém e quem está na fila vai para casa (sem contar como perdido). O garçom termina as mesas ocupadas, serve os pratos, recolhe a louça, leva tudo à pia e limpa o chão. Quando todas as mesas estão livres, as mãos sem pedido nem louça (uma cerveja que sobrou não impede) e o chão limpo, o turno termina num cartão com até cinco estrelas (a média das notas dos grupos), quantos grupos saíram felizes, neutros e bravos, caixa, gorjetas, grupos atendidos, clientes perdidos, grupos mandados para casa, mesas limpas, rodadas de cerveja servidas, manchas limpas do chão e quanto tempo levou para fechar o salão.
 
 ### Interface
 
@@ -119,19 +120,17 @@ A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto 
 
 | Prato | Preparo | Preço por pessoa | Ingredientes por porção |
 | --- | --- | --- | --- |
-| Hambúrguer | 4 s | $10 | pão, carne |
-| Prato executivo | 7 s | $16 | carne, 2 legumes |
-| Jantar especial | 11 s | $24 | 2 carnes, legumes, especiarias |
+| Prato executivo | 7 s | $16 | arroz, feijoada, carne |
 | Ensopado de cogumelo das cavernas (receita da masmorra, ainda trancada) | 8 s | $30 | 2 cogumelos das cavernas, legumes |
 | Peixe cego na brasa (receita das Catacumbas alagadas, trancada) | 9 s | $40 | 2 peixes cegos, musgo luminoso |
 | Assado de caça (receita do Covil dos saqueadores, trancada) | 10 s | $50 | 2 carnes de caça, especiarias |
 | Omelete do ninho (receita do Ninho das aranhas, trancada) | 10 s | $60 | 2 ovos de aranha, legumes |
 
-No fornecedor: pão $1, carne $3, legumes $2 e especiarias $4 a unidade.
+No fornecedor: arroz $1, feijoada $3, carne $3, legumes $2 e especiarias $4 a unidade.
 
 | Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
 
-A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
+A conta é o preço vezes o número de pessoas do grupo. O restaurante só tem o prato executivo e os pratos que vêm da masmorra. Com mais de um prato na lousa, grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
 
 ### Paciência e gorjeta
 
