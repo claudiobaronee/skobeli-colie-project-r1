@@ -23,6 +23,8 @@ const FOLLOW_DISTANCE := 1.3
 const FOLLOW_SPEED := 4.5
 const HURRIED_PATIENCE := 22.0
 const RELAXED_PATIENCE := 34.0
+## Quanto de paciência o grupo gasta por segundo de espera, na fila e na mesa.
+const PATIENCE_DRAIN := 0.5
 const CHARACTER_SCALE := Vector3(0.55, 0.55, 0.55)
 ## Fração da conta que vira gorjeta quando o grupo não perdeu paciência nenhuma.
 const MAX_TIP := 0.3
@@ -113,7 +115,7 @@ func place_at(position: Vector3) -> void:
 
 ## Gasta paciência. Devolve true quando ela acaba.
 func consume_patience(delta: float) -> bool:
-	patience -= delta
+	patience -= delta * PATIENCE_DRAIN
 	return patience <= 0.0
 
 
