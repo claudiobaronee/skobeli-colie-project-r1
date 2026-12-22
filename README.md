@@ -119,19 +119,17 @@ A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto 
 
 | Prato | Preparo | Preço por pessoa | Ingredientes por porção |
 | --- | --- | --- | --- |
-| Hambúrguer | 4 s | $10 | pão, carne |
-| Prato executivo | 7 s | $16 | carne, 2 legumes |
-| Jantar especial | 11 s | $24 | 2 carnes, legumes, especiarias |
+| Prato executivo | 7 s | $16 | arroz, feijoada, carne |
 | Ensopado de cogumelo das cavernas (receita da masmorra, ainda trancada) | 8 s | $30 | 2 cogumelos das cavernas, legumes |
 | Peixe cego na brasa (receita das Catacumbas alagadas, trancada) | 9 s | $40 | 2 peixes cegos, musgo luminoso |
 | Assado de caça (receita do Covil dos saqueadores, trancada) | 10 s | $50 | 2 carnes de caça, especiarias |
 | Omelete do ninho (receita do Ninho das aranhas, trancada) | 10 s | $60 | 2 ovos de aranha, legumes |
 
-No fornecedor: pão $1, carne $3, legumes $2 e especiarias $4 a unidade.
+No fornecedor: arroz $1, feijoada $3, carne $3, legumes $2 e especiarias $4 a unidade.
 
 | Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
 
-A conta é o preço vezes o número de pessoas do grupo. Grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
+A conta é o preço vezes o número de pessoas do grupo. O restaurante só tem o prato executivo e os pratos que vêm da masmorra. Com mais de um prato na lousa, grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
 
 ### Paciência e gorjeta
 

@@ -12,5 +12,5 @@ price = 16
 model = "food_dinner"
 model_scale = 0.2
 icon = ExtResource("2_icon")
-ingredients = Dictionary[String, int]({"carne": 1, "legumes": 2})
+ingredients = Dictionary[String, int]({"arroz": 1, "feijoada": 1, "carne": 1})
 tier = 1

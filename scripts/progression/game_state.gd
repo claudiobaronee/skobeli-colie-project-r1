@@ -13,7 +13,7 @@ const SAVE_PATH := "user://save_1.json"
 ## Onde o jogo salva. Os testes trocam por outro arquivo para não mexer no
 ## save de quem joga.
 static var save_path := SAVE_PATH
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 ## Quantos pratos cabem no quadro do cardápio de um turno.
 const BOARD_SLOTS := 3
 ## O fornecedor vende em pacotes.
@@ -21,12 +21,13 @@ const SUPPLIER_PACK := 5
 
 const START_COINS := 40
 const START_PANTRY := {
-	"pao": 8,
+	"arroz": 12,
+	"feijoada": 12,
 	"carne": 12,
 	"legumes": 8,
 	"especiarias": 3,
 }
-const START_RECIPES: Array[String] = ["hamburguer", "prato_executivo", "jantar_especial"]
+const START_RECIPES: Array[String] = ["prato_executivo"]
 ## As mesas do salão no primeiro dia: (x, z) e lugares. A fileira da frente
 ## tem mesas de dois lugares e a do fundo, de quatro.
 const START_TABLES: Array[Dictionary] = [
@@ -664,4 +665,19 @@ static func _migrate(data: Dictionary) -> Dictionary:
 	if version < 3:
 		# Até a versão 2 cada dia dava de 0 a 3 estrelas; agora dá de 0 a 5.
 		data["reputation"] = roundi(float(data.get("reputation", 0)) * 5.0 / 3.0)
+	if version < 4:
+		# Até a versão 3 havia hambúrguer e jantar especial, e pão no lugar do
+		# arroz. O executivo passou a gastar feijoada, que ninguém tinha.
+		var old_pantry: Dictionary = data.get("pantry", {}).duplicate()
+		old_pantry["arroz"] = int(old_pantry.get("arroz", 0)) + int(old_pantry.get("pao", 0))
+		old_pantry.erase("pao")
+		old_pantry["feijoada"] = int(old_pantry.get("feijoada", 0)) + int(START_PANTRY["feijoada"])
+		data["pantry"] = old_pantry
+		for key in ["known_recipes", "menu_board"]:
+			var kept: Array = data.get(key, []).duplicate()
+			kept.erase("hamburguer")
+			kept.erase("jantar_especial")
+			if not kept.has("prato_executivo") and (key == "known_recipes" or kept.size() < BOARD_SLOTS):
+				kept.push_front("prato_executivo")
+			data[key] = kept
 	return data
