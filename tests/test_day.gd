@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_hot_dish()
 	_test_events()
 	_test_traffic()
+	_test_odds()
 	_test_save()
 	GameState.new_game()
 	GameState.pantry["cogumelo_das_cavernas"] = 40
@@ -91,20 +92,56 @@ func _test_events() -> void:
 
 func _test_traffic() -> void:
 	var plan := _plan("prato_executivo")
-	_check(plan.groups(3.0, 0, 6) == 10, "a taverna nova tem 10 grupos")
-	_check(plan.groups(5.0, 0, 10) > plan.groups(3.0, 0, 10), "a avaliação traz gente")
-	_check(plan.groups(5.0, 100, 14) > plan.groups(5.0, 0, 14), "as estrelas somadas também")
-	_check(plan.groups(5.0, 100, 10) > plan.groups(5.0, 100, 6), "mais mesas, mais gente")
-	_check(plan.groups(0.0, 0, 6) == DayPlan.MIN_GROUPS, "mesmo mal avaliada, vem alguém")
-	_check(_plan("", "feira").groups(3.0, 0, 6) == 13, "a feira traz mais gente")
+	_check(_groups(plan, 3.0, 0, 6) == 10, "a taverna nova tem 10 grupos")
+	_check(_groups(plan, 5.0, 0, 10) > _groups(plan, 3.0, 0, 10), "a avaliação traz gente")
+	_check(_groups(plan, 5.0, 100, 14) > _groups(plan, 5.0, 0, 14), "a reputação também")
+	_check(_groups(plan, 5.0, 100, 10) > _groups(plan, 5.0, 100, 6), "mais mesas, mais gente")
+	_check(Traffic.new(plan, 5.0, 100, 6).needs_tables() and not Traffic.new(plan, 3.0, 0, 6).needs_tables(), "avisa quando faltam mesas")
+	_check(_groups(plan, 0.0, 0, 6) == Traffic.MIN_GROUPS, "mesmo mal avaliada, vem alguém")
+	_check(_groups(_plan("", "feira"), 3.0, 0, 6) == 13, "a feira traz mais gente")
 	for strength in [1.4, 1.8]:
 		plan.rush_strength = strength
-		var times := plan.arrival_times(20, 120.0)
-		var rush := times.filter(func(time: float) -> bool: return plan.is_rush((time - 2.0) / 118.0)).size()
+		var times := Traffic.arrival_times(plan, 20, 120.0)
+		var rush := times.filter(func(time: float) -> bool: return Traffic.is_rush(plan, (time - 2.0) / 118.0)).size()
 		_check(times.size() == 20 and is_equal_approx(times[0], 2.0) and times[19] < 120.0, "todos chegam dentro do turno")
 		for index in range(1, times.size()):
 			_check(times[index] > times[index - 1], "um depois do outro")
 		_check(absi(rush - roundi(20.0 * 0.3 * strength)) <= 1, "o rush aperta (%d de 20)" % rush)
+
+
+func _groups(plan: DayPlan, rating: float, reputation: int, tables: int) -> int:
+	return Traffic.new(plan, rating, reputation, tables).groups_today()
+
+
+func _test_odds() -> void:
+	var board: Array[RecipeData] = [Catalog.recipe("prato_executivo"), Catalog.recipe("ensopado_de_cogumelo"), Catalog.recipe("peixe_cego_na_brasa")]
+	var menu := Menu.from_board(board)
+	var pantry := {}
+	for dish in board:
+		for ingredient_id in dish.ingredients:
+			pantry[ingredient_id] = 50
+	var normal := OrderOdds.new(menu)
+	for dish in board:
+		var hot := OrderOdds.new(menu, _plan(dish.id))
+		var place := menu.dishes.find(dish)
+		for profile in [GuestGroup.PROFILE_HURRIED, GuestGroup.PROFILE_RELAXED]:
+			var before := normal.chances(profile, 2, pantry)
+			var after := hot.chances(profile, 2, pantry)
+			_check(after[place] > before[place] and after[place] < 1.0, "%s em alta é mais pedido, mas não só ele" % dish.id)
+			_check(is_equal_approx(after[0] + after[1] + after[2], 1.0), "as chances somam 100%")
+		_check(hot.chance_today(dish.id, pantry) > normal.chance_today(dish.id, pantry), "a lousa mostra a chance maior")
+	pantry["peixe_cego"] = 2
+	var short := OrderOdds.new(menu, _plan("peixe_cego_na_brasa")).chances(GuestGroup.PROFILE_RELAXED, 2, pantry)
+	_check(short[menu.dishes.find(board[2])] == 0.0, "sem ingrediente, nem em alta é pedido")
+	_check(OrderOdds.new(menu, _plan("", "barbaros")).beer_chance() > normal.beer_chance(), "os bárbaros pedem mais cerveja")
+	# O sorteio segue as chances.
+	seed(5)
+	var picked := 0
+	for _index in range(2000):
+		if menu.choose_for(GuestGroup.PROFILE_HURRIED, 1, pantry, _plan("prato_executivo")).id == "prato_executivo":
+			picked += 1
+	var expected := OrderOdds.new(menu, _plan("prato_executivo")).chances(GuestGroup.PROFILE_HURRIED, 1, pantry)[menu.dishes.find(board[0])]
+	_check(absf(float(picked) / 2000.0 - expected) < 0.05, "o sorteio segue a chance")
 
 
 func _test_save() -> void:

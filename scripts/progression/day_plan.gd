@@ -1,7 +1,8 @@
 class_name DayPlan
 extends RefCounted
 ## O que o dia de hoje traz: o prato em alta (muita gente o pede, e ele vale
-## mais o dia todo), o evento especial e o ritmo do movimento.
+## mais o dia todo), o evento especial e a hora do rush. A chance de cada pedido
+## fica em OrderOdds e o movimento, em Traffic; os dois consultam este plano.
 ##
 ## Só fica em alta uma receita que o jogador já conhece e com ingredientes que
 ## dá para conseguir: do fornecedor ou de um nível da masmorra já liberado. O
@@ -12,8 +13,6 @@ extends RefCounted
 ## buscar na masmorra, menos se o fornecedor vende tudo.
 const DUNGEON_PREMIUM := 2.0
 const SUPPLIER_PREMIUM := 1.5
-## Chance de um grupo querer logo o prato em alta (os outros escolhem como sempre).
-const WANT_CHANCE := 0.6
 ## Sabendo alguma receita da masmorra, a chance de a que está em alta ser uma delas.
 const DUNGEON_DISH_CHANCE := 0.85
 const EVENT_CHANCE := 0.6
@@ -41,18 +40,7 @@ const EVENTS := {
 ## Quantas notas vale a do crítico.
 const CRITIC_WEIGHT := 3
 
-## Grupos num turno de uma taverna nova, com avaliação neutra.
-const BASE_GROUPS := 10.0
-## Quanto o movimento muda por estrela de avaliação acima ou abaixo da neutra.
-const GROUPS_PER_RATING := 0.15
-## A cada tantas estrelas somadas vem mais um grupo por turno.
-const STARS_PER_GROUP := 12.0
-const MIN_GROUPS := 6
-## Não vem mais gente do que isto por mesa: para crescer, é preciso ter mesas.
-const GROUPS_PER_TABLE := 2.0
-## A hora do rush: a parte do turno que ela dura e quanto o movimento cresce
-## nela (nos primeiros dias, menos).
-const RUSH_LENGTH := 0.3
+## Quanto o movimento cresce na hora do rush (nos primeiros dias, menos).
 const RUSH_FIRST_DAY := 1.4
 const RUSH_PER_DAY := 0.1
 const RUSH_MAX := 1.8
@@ -182,45 +170,6 @@ func has_critic() -> bool:
 	return event_id == "critico"
 
 
-# --- O movimento ----------------------------------------------------------------
-
-## Quantos grupos vêm no turno.
-func groups(rating: float, reputation: int, table_count: int) -> int:
-	var wanted := wanted_groups(rating, reputation)
-	var room := GROUPS_PER_TABLE * float(table_count)
-	return maxi(roundi(minf(wanted, room) * float(event().get("traffic", 1.0))), MIN_GROUPS)
-
-
-## Quantos viriam se houvesse mesa para todos (sem contar o evento).
-static func wanted_groups(rating: float, reputation: int) -> float:
-	return BASE_GROUPS * (1.0 + GROUPS_PER_RATING * (rating - Reputation.NEUTRAL_RATING)) + float(reputation) / STARS_PER_GROUP
-
-
-## Os segundos do turno em que cada grupo chega: espaçados na calmaria e
-## apertados no rush.
-func arrival_times(count: int, duration: float) -> Array[float]:
-	var times: Array[float] = []
-	var in_rush := RUSH_LENGTH * rush_strength
-	var calm_rate := (1.0 - in_rush) / (1.0 - RUSH_LENGTH)
-	var before := rush_start * calm_rate
-	for index in range(count):
-		var share := float(index) / float(maxi(count, 1))
-		var spot := 0.0
-		if share < before:
-			spot = share / calm_rate
-		elif share < before + in_rush:
-			spot = rush_start + (share - before) / rush_strength
-		else:
-			spot = rush_start + RUSH_LENGTH + (share - before - in_rush) / calm_rate
-		times.append(2.0 + spot * (duration - 2.0))
-	return times
-
-
-## Se esta parte do turno (0 a 1) é a hora do rush.
-func is_rush(fraction: float) -> bool:
-	return fraction >= rush_start and fraction < rush_start + RUSH_LENGTH
-
-
 # --- Save -----------------------------------------------------------------------
 
 func to_dict() -> Dictionary:
@@ -240,6 +189,6 @@ static func from_dict(data: Dictionary) -> DayPlan:
 	plan.event_id = String(data.get("event", ""))
 	if not EVENTS.has(plan.event_id):
 		plan.event_id = ""
-	plan.rush_start = clampf(float(data.get("rush_start", 0.4)), 0.0, 1.0 - RUSH_LENGTH)
+	plan.rush_start = clampf(float(data.get("rush_start", 0.4)), 0.0, 1.0 - Traffic.RUSH_LENGTH)
 	plan.rush_strength = clampf(float(data.get("rush_strength", RUSH_FIRST_DAY)), 1.0, RUSH_MAX)
 	return plan

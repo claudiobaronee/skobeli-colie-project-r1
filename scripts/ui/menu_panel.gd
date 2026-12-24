@@ -74,6 +74,8 @@ func _build_content() -> void:
 func _refresh() -> void:
 	_clear(_recipe_list)
 	var board_full := GameState.menu_board.size() >= GameState.BOARD_SLOTS
+	var board := GameState.board_recipes()
+	var odds := OrderOdds.new(Menu.from_board(board), GameState.day_plan)
 	for recipe in Catalog.recipes():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
@@ -88,8 +90,14 @@ func _refresh() -> void:
 		check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if GameState.knows(recipe.id):
 			check.text = "%s   $%d   %d porções" % [recipe.name, recipe.price, GameState.portions_available(recipe)]
+			var details: PackedStringArray = []
 			if recipe.id == GameState.day_plan.recipe_id:
-				check.text += "\nEm alta: hoje vale $%d" % GameState.day_plan.price_of(recipe)
+				details.append("Em alta: hoje vale $%d" % GameState.day_plan.price_of(recipe))
+			if GameState.is_on_board(recipe.id):
+				details.append("chance de pedirem: %d%%" % roundi(odds.chance_today(recipe.id, GameState.usable_pantry()) * 100.0))
+			if not details.is_empty():
+				var line := ", ".join(details)
+				check.text += "\n" + line.left(1).to_upper() + line.substr(1)
 			check.button_pressed = GameState.is_on_board(recipe.id)
 			check.disabled = board_full and not check.button_pressed
 			var recipe_id := recipe.id

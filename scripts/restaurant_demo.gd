@@ -295,7 +295,7 @@ func _process(delta: float) -> void:
 ## pouco por uma vaga antes de ir embora.
 func _update_arrivals() -> void:
 	var now := SHIFT_DURATION - shift_time_left
-	var rush := plan.is_rush(now / SHIFT_DURATION)
+	var rush := Traffic.is_rush(plan, now / SHIFT_DURATION)
 	if rush and not in_rush:
 		Sfx.play("fechando", -6.0, 1.3)
 		if hud != null:
@@ -309,8 +309,8 @@ func _update_arrivals() -> void:
 	_spawn_waiting_group()
 
 
-func _groups_today() -> int:
-	return plan.groups(GameState.rating(), GameState.reputation, tables.size())
+func _traffic() -> Traffic:
+	return Traffic.new(plan, GameState.rating(), GameState.reputation, tables.size())
 
 
 ## O crítico saiu sem comer: a nota ruim dele também vale por várias.
@@ -1067,14 +1067,14 @@ func _try_open_restaurant() -> void:
 func _open_restaurant() -> void:
 	menu = Menu.from_board(GameState.board_recipes())
 	planning = false
-	arrivals = plan.arrival_times(_groups_today(), SHIFT_DURATION)
+	arrivals = Traffic.arrival_times(plan, _traffic().groups_today(), SHIFT_DURATION)
 	in_rush = false
 	hot_served = 0
 	critic = null
 	critic_in = -1
 	if plan.has_critic():
 		# No meio do rush.
-		var peak := (plan.rush_start + DayPlan.RUSH_LENGTH * 0.5) * SHIFT_DURATION
+		var peak := (plan.rush_start + Traffic.RUSH_LENGTH * 0.5) * SHIFT_DURATION
 		critic_in = arrivals.filter(func(time: float) -> bool: return time < peak).size()
 	streak.reset()
 	Sfx.play("abrir_salao", -2.0)
@@ -1111,17 +1111,6 @@ func _menu_stock() -> Array:
 	for dish in menu.dishes:
 		items.append([dish.icon, GameState.portions_available(dish), dish.id == plan.recipe_id])
 	return items
-
-
-## O que o grupo pede: muitas vezes o prato em alta, se ele está no
-## cardápio e dá para todos; senão, o de sempre.
-func _choose_dish(group: GuestGroup) -> RecipeData:
-	var pantry := GameState.usable_pantry()
-	if randf() < DayPlan.WANT_CHANCE:
-		for dish in menu.dishes:
-			if dish.id == plan.recipe_id and dish.portions_in(pantry) >= group.size:
-				return dish
-	return menu.choose_for(group.profile, group.size, pantry)
 
 
 func _apply_camera_settings() -> void:
@@ -1162,7 +1151,8 @@ func _update_hud() -> void:
 	hud.update_menu_stock(_menu_stock())
 	hud.set_hint(_hint_parts())
 	var noted := planning and not _panel_open() and placing.is_empty()
-	hud.show_day_note(plan if noted else null, _groups_today(), DayPlan.wanted_groups(GameState.rating(), GameState.reputation) > DayPlan.GROUPS_PER_TABLE * float(tables.size()))
+	var traffic := _traffic()
+	hud.show_day_note(plan if noted else null, traffic.groups_today(), traffic.needs_tables())
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or player == null:
 		return
@@ -1644,14 +1634,14 @@ func _interact_with_table(table: Table) -> void:
 	match table.state:
 		Table.State.WAITING_TO_ORDER:
 			var portions := table.group.size
-			var chosen := _choose_dish(table.group)
+			var chosen := menu.choose_for(table.group.profile, portions, GameState.usable_pantry(), plan)
 			if chosen == null or not GameState.consume(chosen, portions):
 				# Tudo que o grupo poderia pedir esgotou.
 				table.turn_away()
 				if hud != null:
 					hud.flash("Faltam ingredientes para este grupo.")
 				return
-			table.take_order(chosen, randf() < float(plan.event().get("beer", Table.BEER_CHANCE)))
+			table.take_order(chosen, randf() < OrderOdds.new(menu, plan).beer_chance())
 			table.order.unit_price = plan.price_of(chosen)
 			Sfx.play("anotar")
 		Table.State.WAITING_FOR_FOOD:
@@ -2134,7 +2124,7 @@ func _spawn_waiting_group() -> void:
 	# Metade dos grupos é barulhenta e com pressa, metade silenciosa e tranquila;
 	# só um evento do dia muda isso.
 	var event := plan.event()
-	var profile := GuestGroup.PROFILE_HURRIED if randf() < float(event.get("noisy", 0.5)) else GuestGroup.PROFILE_RELAXED
+	var profile := GuestGroup.PROFILE_HURRIED if randf() < Traffic.noisy_chance(plan) else GuestGroup.PROFILE_RELAXED
 	var party_size := _random_party_size(event.get("sizes", PARTY_SIZE_WEIGHTS))
 	var models := GuestGroup.models_for(profile)
 	if profile == GuestGroup.PROFILE_HURRIED and event.has("models"):
