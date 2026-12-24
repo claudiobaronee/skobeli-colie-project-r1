@@ -226,7 +226,7 @@ func _mound(center: Vector2, radii: Vector2, height: float, seed_value: int) -> 
 			var d: Vector3 = point.call(ring + 1, segment)
 			for triangle in [[a, c, b], [a, d, c]]:
 				var middle: Vector3 = (triangle[0] + triangle[1] + triangle[2]) / 3.0
-				if absf(middle.z - cave.z) < 1.6 and middle.x > cave.x - 1.6 and middle.y < 3.6:
+				if absf(middle.z - cave.z) < 2.4 and middle.x > cave.x - 1.6 and middle.y < 3.6:
 					continue
 				for p: Vector3 in triangle:
 					surface.add_vertex(p)
