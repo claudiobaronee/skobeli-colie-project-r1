@@ -89,7 +89,7 @@ func _refresh() -> void:
 		if GameState.knows(recipe.id):
 			check.text = "%s   $%d   %d porções" % [recipe.name, recipe.price, GameState.portions_available(recipe)]
 			if recipe.id == GameState.day_plan.recipe_id:
-				check.text += "\nPedido do dia: %d porções a $%d" % [GameState.day_plan.portions, recipe.price * DayPlan.PREMIUM]
+				check.text += "\nEm alta: hoje vale $%d" % GameState.day_plan.price_of(recipe)
 			check.button_pressed = GameState.is_on_board(recipe.id)
 			check.disabled = board_full and not check.button_pressed
 			var recipe_id := recipe.id

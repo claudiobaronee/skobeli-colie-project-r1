@@ -75,7 +75,7 @@ static var table_layout: Array[Dictionary] = []
 static var dungeon_day := 0
 ## Sorteada no jogo novo; com o dia, dá a semente do andar da masmorra.
 static var world_seed := 0
-## O que o dia de hoje traz: a demanda, o evento e o rush.
+## O que o dia de hoje traz: o prato em alta, o evento e o rush.
 static var day_plan := DayPlan.new()
 ## As peças de armadura achadas na masmorra (ids de ArmorData), na ordem em
 ## que vieram.
@@ -691,7 +691,7 @@ static func from_dict(data: Dictionary) -> void:
 	for recipe_id in data.get("menu_board", []):
 		if known_recipes.has(String(recipe_id)) and menu_board.size() < BOARD_SLOTS:
 			menu_board.append(String(recipe_id))
-	# Saves de antes da demanda do dia ganham o plano de hoje agora.
+	# Saves de antes do plano do dia ganham o plano de hoje agora.
 	var saved_plan: Variant = data.get("day_plan")
 	day_plan = DayPlan.from_dict(saved_plan) if saved_plan is Dictionary else DayPlan.make(day, world_seed, known_recipes)
 

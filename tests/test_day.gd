@@ -1,7 +1,7 @@
 extends SceneTree
-## Testes do plano do dia: a demanda que só pede o que dá para fazer, os
+## Testes do plano do dia: o prato em alta, que é sempre um que dá para fazer, os
 ## eventos, o movimento que cresce com a avaliação e as mesas, e o turno que
-## paga a demanda em dobro.
+## paga mais pelo prato em alta.
 ## Rodar: godot --headless --path . -s tests/test_day.gd
 ## Sai com código 1 se algum teste falhar.
 
@@ -14,7 +14,7 @@ func _initialize() -> void:
 	GameState.save_path = "user://save_teste.json"
 	GameState.new_game()
 	await process_frame
-	_test_demand()
+	_test_hot_dish()
 	_test_events()
 	_test_traffic()
 	_test_save()
@@ -23,7 +23,7 @@ func _initialize() -> void:
 	GameState.pantry["legumes"] = 40
 	GameState.known_recipes.append("ensopado_de_cogumelo")
 	GameState.menu_board = ["prato_executivo", "ensopado_de_cogumelo"]
-	GameState.day_plan = _plan("ensopado_de_cogumelo", 5, "critico")
+	GameState.day_plan = _plan("ensopado_de_cogumelo", "critico")
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
 	for _index in range(3):
@@ -45,11 +45,11 @@ func _check(condition: bool, what: String) -> void:
 		printerr("FALHOU: " + what)
 
 
-func _plan(recipe_id: String, portions: int, event_id := "") -> DayPlan:
-	return DayPlan.from_dict({"recipe": recipe_id, "portions": portions, "event": event_id, "rush_start": 0.4, "rush_strength": 1.8})
+func _plan(recipe_id: String, event_id := "") -> DayPlan:
+	return DayPlan.from_dict({"recipe": recipe_id, "event": event_id, "rush_start": 0.4, "rush_strength": 1.8})
 
 
-func _test_demand() -> void:
+func _test_hot_dish() -> void:
 	var start: Array[String] = ["prato_executivo"]
 	var some: Array[String] = ["prato_executivo", "ensopado_de_cogumelo", "peixe_cego_na_brasa"]
 	var seen: Dictionary = {}
@@ -58,9 +58,7 @@ func _test_demand() -> void:
 		_check(DayPlan.make(day, 7, start).recipe_id == "prato_executivo", "sem receitas da masmorra, pedem o executivo")
 		var plan := DayPlan.make(day, 7, some, previous)
 		seen[plan.recipe_id] = true
-		_check(some.has(plan.recipe_id) and plan.portions >= 4 and plan.portions <= 14, "dia %d: pede receita conhecida" % day)
-		for item in plan.shopping_list():
-			_check(int(item["need"]) > 0, "dia %d: a lista tem o que comprar" % day)
+		_check(some.has(plan.recipe_id), "dia %d: pede receita conhecida" % day)
 		if previous != null and DayPlan.needs_dungeon(plan.recipe()) and DayPlan.needs_dungeon(previous.recipe()):
 			_check(plan.recipe_id != previous.recipe_id, "dia %d: não repete o prato de ontem" % day)
 		previous = plan
@@ -92,13 +90,13 @@ func _test_events() -> void:
 
 
 func _test_traffic() -> void:
-	var plan := _plan("prato_executivo", 6)
+	var plan := _plan("prato_executivo")
 	_check(plan.groups(3.0, 0, 6) == 10, "a taverna nova tem 10 grupos")
 	_check(plan.groups(5.0, 0, 10) > plan.groups(3.0, 0, 10), "a avaliação traz gente")
 	_check(plan.groups(5.0, 100, 14) > plan.groups(5.0, 0, 14), "as estrelas somadas também")
 	_check(plan.groups(5.0, 100, 10) > plan.groups(5.0, 100, 6), "mais mesas, mais gente")
 	_check(plan.groups(0.0, 0, 6) == DayPlan.MIN_GROUPS, "mesmo mal avaliada, vem alguém")
-	_check(_plan("", 0, "feira").groups(3.0, 0, 6) == 13, "a feira traz mais gente")
+	_check(_plan("", "feira").groups(3.0, 0, 6) == 13, "a feira traz mais gente")
 	for strength in [1.4, 1.8]:
 		plan.rush_strength = strength
 		var times := plan.arrival_times(20, 120.0)
@@ -110,10 +108,10 @@ func _test_traffic() -> void:
 
 
 func _test_save() -> void:
-	GameState.day_plan = _plan("prato_executivo", 8, "feira")
+	GameState.day_plan = _plan("prato_executivo", "feira")
 	var saved := JSON.stringify(GameState.to_dict())
 	GameState.from_dict(JSON.parse_string(saved))
-	_check(JSON.stringify(GameState.to_dict()) == saved and GameState.day_plan.portions == 8, "o plano fica no save")
+	_check(JSON.stringify(GameState.to_dict()) == saved and GameState.day_plan.event_id == "feira", "o plano fica no save")
 	var old: Dictionary = JSON.parse_string(saved)
 	old.erase("day_plan")
 	GameState.from_dict(old)
@@ -124,8 +122,10 @@ func _test_note() -> void:
 	_game._update_hud()
 	var hud: Hud = _game.hud
 	_check(hud._day_note.visible, "antes de abrir, o bilhete do dia aparece")
-	var list := (_game.plan as DayPlan).shopping_list({"cogumelo_das_cavernas": 2})
-	_check(int(list[0]["need"]) == 10 and int(list[0]["have"]) == 42 and int(list[0]["level"]) == 1, "o bilhete conta a despensa, a mochila e o nível")
+	var plan: DayPlan = _game.plan
+	var list := plan.ingredients({"cogumelo_das_cavernas": 2})
+	_check(int(list[0]["have"]) == 42 and int(list[0]["level"]) == 1, "o bilhete conta a despensa, a mochila e o nível")
+	_check(plan.ingredients_from_level(1) == PackedStringArray(["cogumelo das cavernas"]) and plan.ingredients_from_level(2).is_empty(), "o nível certo é marcado")
 	_game._open_restaurant()
 	_game._update_hud()
 	_check(not hud._day_note.visible, "aberto o salão, o bilhete some")
@@ -134,36 +134,25 @@ func _test_note() -> void:
 
 func _test_paying() -> void:
 	var stew := Catalog.recipe("ensopado_de_cogumelo")
-	var order := Order.new(1, stew, 4)
-	_check(order.total_price() == stew.price * 4, "sem demanda, o preço normal")
-	order.premium_portions = 3
-	_check(order.total_price() == stew.price * 7, "três porções em dobro")
-	# Serve grupos de 2 até passar da demanda de 5 porções.
-	var premiums := 0
+	var basic := Catalog.recipe("prato_executivo")
+	var plan: DayPlan = _game.plan
+	_check(plan.price_of(stew) == stew.price * 2 and plan.price_of(basic) == basic.price, "o prato da masmorra em alta vale o dobro")
+	_check(_plan("prato_executivo").price_of(basic) == 24, "o do fornecedor, metade a mais")
+	var portions := 0
 	for _index in range(60):
 		var table: Table = _game.tables[0]
 		_seat(table, 2)
 		_game._interact_with_table(table)
-		if table.order.dish == stew:
-			premiums += table.order.premium_portions
-			_check(_game._demand_open() == maxi(5 - premiums, 0), "o que já foi pedido sai da conta")
-		else:
-			_check(table.order.premium_portions == 0, "só o prato da demanda paga em dobro")
+		var dish := table.order.dish
+		_check(table.order.total_price() == plan.price_of(dish) * 2, "a conta usa o preço de hoje")
+		if dish == stew:
+			portions += 2
 		table.order.update(table.order.prep_total)
 		_game._pick_up_order(table)
 		_game._interact_with_table(table)
 		table.reset()
 		GameState.pantry = {"cogumelo_das_cavernas": 40, "legumes": 40, "arroz": 40, "feijoada": 40, "carne": 40}
-	_check(premiums == 5 and _game.demand_served == 5, "a demanda acaba nas 5 porções (%d)" % premiums)
-	# Quem desiste devolve as porções reservadas.
-	_game.demand_served = 0
-	var table: Table = _game.tables[0]
-	_seat(table, 2)
-	table.take_order(stew)
-	table.order.premium_portions = 2
-	_check(_game._demand_open() == 3, "o pedido reserva as porções")
-	table.update(10000.0)
-	_check(_game._demand_open() == 5, "se o grupo desiste, elas voltam")
+	_check(portions > 60 and _game.hot_served == portions, "a maioria pede o prato em alta, sem limite (%d de 120)" % portions)
 
 
 func _seat(table: Table, size: int) -> GuestGroup:
@@ -220,4 +209,4 @@ func _test_next_day() -> void:
 	_game.shift_finished = true
 	_game._update_hud()
 	_game._restart_shift()
-	_check(_game.plan == GameState.day_plan and _game.demand_served == 0 and not _game.plan.event_id.is_empty(), "o dia seguinte traz o plano novo")
+	_check(_game.plan == GameState.day_plan and _game.hot_served == 0 and not _game.plan.event_id.is_empty(), "o dia seguinte traz o plano novo")

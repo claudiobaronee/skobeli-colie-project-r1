@@ -41,7 +41,7 @@ var _compass_marks: Array = []
 const COMPASS_SIZE := Vector2(720.0, 62.0)
 ## Quanto da volta a faixa mostra, de ponta a ponta (180°).
 const COMPASS_SPAN := PI
-## O que falta para a demanda do dia, contando a mochila.
+## Os ingredientes do prato em alta, contando a mochila.
 var _day_note: DayNote
 
 
@@ -205,8 +205,8 @@ func set_difficulty(text: String, has_spare_torch: bool) -> void:
 	_spare_torch_icon.visible = has_spare_torch
 
 
-## O bilhete com o que falta para a demanda, ao chegar (a mochila o atualiza).
-func show_demand() -> void:
+## O bilhete com o prato em alta, ao chegar (a mochila o atualiza).
+func show_hot_dish() -> void:
 	_day_note.show_plan(GameState.day_plan)
 
 

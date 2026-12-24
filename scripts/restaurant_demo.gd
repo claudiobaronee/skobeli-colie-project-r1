@@ -162,8 +162,8 @@ var arrivals: Array[float] = []
 var critic_in := -1
 var critic: GuestGroup
 var in_rush := false
-## Porções da demanda do dia já servidas.
-var demand_served := 0
+## Porções do prato em alta já servidas.
+var hot_served := 0
 var cash := 0
 var tips := 0
 var served_groups := 0
@@ -1069,7 +1069,7 @@ func _open_restaurant() -> void:
 	planning = false
 	arrivals = plan.arrival_times(_groups_today(), SHIFT_DURATION)
 	in_rush = false
-	demand_served = 0
+	hot_served = 0
 	critic = null
 	critic_in = -1
 	if plan.has_critic():
@@ -1109,40 +1109,19 @@ func _hint_parts() -> Array:
 func _menu_stock() -> Array:
 	var items := []
 	for dish in menu.dishes:
-		var wanted := dish.id == plan.recipe_id
-		items.append([dish.icon, GameState.portions_available(dish), "%d/%d" % [demand_served, plan.portions] if wanted else ""])
+		items.append([dish.icon, GameState.portions_available(dish), dish.id == plan.recipe_id])
 	return items
 
 
-## Quantas porções da demanda ainda não foram pedidas por ninguém.
-func _demand_open() -> int:
-	var open := plan.portions - demand_served
-	for table in tables:
-		if table.state == Table.State.WAITING_FOR_FOOD:
-			open -= table.order.premium_portions
-	return maxi(open, 0)
-
-
-## O que o grupo pede: muitas vezes o prato da demanda, se ele está no
+## O que o grupo pede: muitas vezes o prato em alta, se ele está no
 ## cardápio e dá para todos; senão, o de sempre.
 func _choose_dish(group: GuestGroup) -> RecipeData:
 	var pantry := GameState.usable_pantry()
-	if _demand_open() > 0 and randf() < DayPlan.WANT_CHANCE:
+	if randf() < DayPlan.WANT_CHANCE:
 		for dish in menu.dishes:
 			if dish.id == plan.recipe_id and dish.portions_in(pantry) >= group.size:
 				return dish
 	return menu.choose_for(group.profile, group.size, pantry)
-
-
-## Serviu porções da demanda; a última completa o pedido do dia.
-func _count_demand(portions: int) -> void:
-	if portions <= 0:
-		return
-	demand_served += portions
-	if demand_served >= plan.portions:
-		Sfx.play("achado")
-		if hud != null:
-			hud.flash("Demanda do dia completa!")
 
 
 func _apply_camera_settings() -> void:
@@ -1172,8 +1151,8 @@ func _update_hud() -> void:
 			"scores": shift_scores,
 		}
 		if plan.recipe() != null:
-			summary["demand"] = "%d/%d" % [demand_served, plan.portions]
-			summary["demand_icon"] = plan.recipe().icon
+			summary["hot_served"] = hot_served
+			summary["hot_icon"] = plan.recipe().icon
 		hud.show_day_note(null)
 		hud.show_summary(summary)
 		return
@@ -1672,9 +1651,8 @@ func _interact_with_table(table: Table) -> void:
 				if hud != null:
 					hud.flash("Faltam ingredientes para este grupo.")
 				return
-			var premium := mini(_demand_open(), portions) if chosen.id == plan.recipe_id else 0
 			table.take_order(chosen, randf() < float(plan.event().get("beer", Table.BEER_CHANCE)))
-			table.order.premium_portions = premium
+			table.order.unit_price = plan.price_of(chosen)
 			Sfx.play("anotar")
 		Table.State.WAITING_FOR_FOOD:
 			var hand := _hand_holding(table.order)
@@ -1699,7 +1677,8 @@ func _interact_with_table(table: Table) -> void:
 			cash += bill + tip
 			tips += tip
 			served_groups += 1
-			_count_demand(table.order.premium_portions)
+			if dish.id == plan.recipe_id:
+				hot_served += table.order.portions
 			var camera := get_viewport().get_camera_3d()
 			if hud != null and camera != null:
 				hud.pop_money(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)), bill, tip, streak.count)
@@ -2253,7 +2232,7 @@ func _restart_shift() -> void:
 	critic = null
 	critic_in = -1
 	in_rush = false
-	demand_served = 0
+	hot_served = 0
 	cash = 0
 	tips = 0
 	served_groups = 0

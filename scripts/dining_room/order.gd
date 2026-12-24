@@ -16,8 +16,8 @@ var table_number: int
 var dish: RecipeData
 ## Quantas pessoas comem o prato; a conta é o preço vezes isso.
 var portions: int
-## Quantas dessas porções são da demanda do dia e pagam DayPlan.PREMIUM vezes.
-var premium_portions := 0
+## O preço de cada porção; o prato em alta vale mais (DayPlan.price_of).
+var unit_price: int
 var state: State = State.PREPARING
 var prep_time_left: float
 ## Quanto o preparo leva ao todo: o tempo do prato com as melhorias da cozinha.
@@ -28,12 +28,13 @@ func _init(p_table_number: int, p_dish: RecipeData, p_portions: int) -> void:
 	table_number = p_table_number
 	dish = p_dish
 	portions = p_portions
+	unit_price = dish.price
 	prep_total = dish.prep_time * GameState.prep_multiplier()
 	prep_time_left = prep_total
 
 
 func total_price() -> int:
-	return dish.price * (portions + premium_portions * (DayPlan.PREMIUM - 1))
+	return unit_price * portions
 
 
 ## Avança o preparo na cozinha. Devolve true no quadro em que o pedido fica pronto.

@@ -1,7 +1,7 @@
 class_name DayNote
 extends PanelContainer
-## O bilhete do dia, num pergaminho no canto da tela: o evento, o prato que
-## estão pedindo, o que falta de cada ingrediente e onde buscar. Na taverna
+## O bilhete do dia, num pergaminho no canto da tela: o evento, o prato em
+## alta, quanto se tem de cada ingrediente e onde buscar. Na taverna
 ## aparece antes de abrir o salão; na masmorra, só com os ingredientes que se
 ## acham lá (`in_dungeon`).
 
@@ -32,7 +32,7 @@ func _init(p_in_dungeon := false) -> void:
 ## `groups` é quantos grupos se espera hoje; `capped`, se faltam mesas para vir
 ## mais gente. Só refaz o bilhete quando algo mudou.
 func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := false) -> void:
-	var list := plan.shopping_list(backpack)
+	var list := plan.ingredients(backpack)
 	if in_dungeon:
 		list = list.filter(func(item: Dictionary) -> bool: return int(item["level"]) > 0)
 	var state := str(plan.to_dict(), list, groups, capped)
@@ -47,15 +47,15 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 		return
 	var dish := plan.recipe()
 	if in_dungeon:
-		_text("Para a demanda", 24)
+		_text("Em alta: %s" % dish.name.to_lower(), 24, dish.icon)
 	else:
 		_column.add_child(UiTheme.title_label("Hoje na taverna", 32, UiIcons.INK, null, false))
 		if not plan.event_id.is_empty():
 			_text(String(plan.event()["name"]), 28, UiIcons.STAR)
 			_text(String(plan.event()["text"]), 21)
 		if dish != null:
-			_text("%d porções de %s" % [plan.portions, dish.name.to_lower()], 26, dish.icon)
-			_text("Pagam o dobro por elas.", 21)
+			_text("Hoje o prato %s está em alta!" % dish.name.to_lower().trim_prefix("prato "), 26, dish.icon)
+			_text("Muita gente vai pedir, e ele vale $%d em vez de $%d." % [plan.price_of(dish), dish.price], 21)
 	for item in list:
 		_ingredient(item)
 	if not in_dungeon:
@@ -66,14 +66,11 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 
 
 func _ingredient(item: Dictionary) -> void:
-	var have := int(item["have"])
-	var need := int(item["need"])
-	var ready_now := have >= need
-	var text := "%s: %d de %d" % [Catalog.item_name(String(item["id"])), have, need]
-	if not in_dungeon and not ready_now:
+	var text := "%s: tem %d" % [Catalog.item_name(String(item["id"])), int(item["have"])]
+	if not in_dungeon:
 		var level := int(item["level"])
 		text += " (%s)" % ("fornecedor" if level == 0 else String(DungeonLevels.get_level(level)["name"]))
-	_text(text, 21, UiIcons.CHECK if ready_now else UiIcons.ingredient(String(item["id"])))
+	_text(text, 21, UiIcons.ingredient(String(item["id"])))
 
 
 func _text(text: String, font_size: int, icon: Texture2D = null) -> void:

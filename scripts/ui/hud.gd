@@ -266,8 +266,8 @@ func flash(text: String) -> void:
 
 
 ## Os pratos do cardápio do turno e quantas porções a despensa ainda dá de
-## cada um. items: [[ícone, porções, demanda], ...], em que a demanda é um texto
-## como "3/8" no prato que estão pedindo, ou "". Um prato esgotado fica apagado.
+## cada um. items: [[ícone, porções, em alta], ...]; o prato em alta fica
+## dourado. Um prato esgotado fica apagado.
 func update_menu_stock(items: Array) -> void:
 	if _stock_pill == null:
 		var parts := _make_pill(UiIcons.NOTEPAD)
@@ -293,10 +293,7 @@ func update_menu_stock(items: Array) -> void:
 		_stock_icons[index].texture = items[index][0]
 		_stock_icons[index].modulate = Color.WHITE if portions > 0 else Color(1, 1, 1, 0.3)
 		_set_value(_stock_labels[index], _stock_pill, "stock_%d" % index, portions)
-		var demand := String(items[index][2])
-		if not demand.is_empty():
-			_stock_labels[index].text = "%d  (%s)" % [portions, demand]
-		_stock_labels[index].add_theme_color_override("font_color", UiIcons.CREAM if demand.is_empty() else UiIcons.ACCENT)
+		_stock_labels[index].add_theme_color_override("font_color", UiIcons.ACCENT if items[index][2] else UiIcons.CREAM)
 
 
 ## Atualiza um número e, se ele mudou, dá um pulinho na pílula.
@@ -603,8 +600,8 @@ func show_summary(stats: Dictionary) -> void:
 		[UiIcons.MOP, str(stats.get("messes", 0))],
 		[UiIcons.CLOCK, "+%ds" % roundi(float(stats["closing_time"]))],
 	]
-	if stats.has("demand"):
-		rows.append([stats["demand_icon"], "%s da demanda" % stats["demand"]])
+	if int(stats.get("hot_served", 0)) > 0:
+		rows.append([stats["hot_icon"], "%d em alta" % int(stats["hot_served"])])
 	if int(stats.get("best_streak", 0)) > 1:
 		rows.append([UiIcons.STAR, "combo x%d" % int(stats["best_streak"])])
 	if int(stats["sent_home"]) > 0:

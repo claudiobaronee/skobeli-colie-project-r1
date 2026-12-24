@@ -1,18 +1,20 @@
 class_name DayPlan
 extends RefCounted
-## O que o dia de hoje traz: a demanda (o prato que os clientes querem e pagam
-## o dobro), o evento especial e o ritmo do movimento.
+## O que o dia de hoje traz: o prato em alta (muita gente o pede, e ele vale
+## mais o dia todo), o evento especial e o ritmo do movimento.
 ##
-## A demanda só pede receita que o jogador já conhece e com ingredientes que
+## Só fica em alta uma receita que o jogador já conhece e com ingredientes que
 ## dá para conseguir: do fornecedor ou de um nível da masmorra já liberado. O
 ## plano é sorteado quando o dia começa e fica no save (GameState.day_plan):
-## achar uma receita no meio do dia não muda o que pediram.
+## achar uma receita no meio do dia não muda o que está em alta.
 
-## Quantas vezes o preço normal pagam as porções da demanda.
-const PREMIUM := 2
-## Chance de um grupo pedir o prato da demanda enquanto falta porção dela.
+## Quantas vezes o preço normal vale o prato em alta: o dobro se é preciso
+## buscar na masmorra, menos se o fornecedor vende tudo.
+const DUNGEON_PREMIUM := 2.0
+const SUPPLIER_PREMIUM := 1.5
+## Chance de um grupo querer logo o prato em alta (os outros escolhem como sempre).
 const WANT_CHANCE := 0.6
-## Sabendo alguma receita da masmorra, a chance de a demanda ser de uma delas.
+## Sabendo alguma receita da masmorra, a chance de a que está em alta ser uma delas.
 const DUNGEON_DISH_CHANCE := 0.85
 const EVENT_CHANCE := 0.6
 
@@ -55,9 +57,8 @@ const RUSH_FIRST_DAY := 1.4
 const RUSH_PER_DAY := 0.1
 const RUSH_MAX := 1.8
 
-## O prato da demanda ("" sem demanda) e quantas porções querem dele.
+## O prato em alta.
 var recipe_id := ""
-var portions := 0
 ## A chave de EVENTS, ou "".
 var event_id := ""
 ## Em que parte do turno (0 a 1) o rush começa e quantas vezes o normal ele traz.
@@ -88,10 +89,7 @@ static func make(day: int, seed_value: int, known: Array[String], previous: DayP
 	if previous != null and options.size() > 1:
 		options = options.filter(func(recipe: RecipeData) -> bool: return recipe.id != previous.recipe_id)
 	if not options.is_empty():
-		var recipe := options[rng.randi_range(0, options.size() - 1)]
-		plan.recipe_id = recipe.id
-		# O que se busca na masmorra vem em menor quantidade.
-		plan.portions = mini(4 + day / 4, 10) if needs_dungeon(recipe) else mini(6 + day / 3, 14)
+		plan.recipe_id = options[rng.randi_range(0, options.size() - 1)].id
 	# O segundo dia sempre tem evento, para o jogador conhecê-los cedo.
 	if day == 2 or (day > 2 and rng.randf() < EVENT_CHANCE):
 		var events: Array = EVENTS.keys()
@@ -136,16 +134,22 @@ static func source_level(ingredient_id: String, known: Array[String]) -> int:
 	return 0
 
 
-# --- A demanda ------------------------------------------------------------------
+# --- O prato em alta ------------------------------------------------------------
 
 func recipe() -> RecipeData:
 	return Catalog.recipe(recipe_id) if not recipe_id.is_empty() else null
 
 
-## O que falta para cozinhar a demanda inteira: um item por ingrediente, com
-## "id", "need", "have" e "level" (o da masmorra, 0 se o fornecedor vende). A
-## mochila da expedição conta como o que já se tem.
-func shopping_list(backpack: Dictionary = {}) -> Array[Dictionary]:
+## Quanto uma porção da receita vale hoje.
+func price_of(dish: RecipeData) -> int:
+	if dish.id != recipe_id:
+		return dish.price
+	return roundi(float(dish.price) * (DUNGEON_PREMIUM if needs_dungeon(dish) else SUPPLIER_PREMIUM))
+
+
+## Os ingredientes do prato em alta: "id", "have" (contando a mochila da
+## expedição) e "level" (o nível da masmorra que o dá, 0 se o fornecedor vende).
+func ingredients(backpack: Dictionary = {}) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var dish := recipe()
 	if dish == null:
@@ -153,18 +157,17 @@ func shopping_list(backpack: Dictionary = {}) -> Array[Dictionary]:
 	for ingredient_id in dish.ingredients:
 		list.append({
 			"id": ingredient_id,
-			"need": dish.ingredients[ingredient_id] * portions,
 			"have": GameState.stock(ingredient_id) + int(backpack.get(ingredient_id, 0)),
 			"level": 0 if _is_sold(ingredient_id) else source_level(ingredient_id, GameState.known_recipes),
 		})
 	return list
 
 
-## Os ingredientes da demanda que ainda faltam e que este nível dá.
-func missing_from_level(level_id: int) -> PackedStringArray:
+## Os ingredientes do prato em alta que este nível da masmorra dá.
+func ingredients_from_level(level_id: int) -> PackedStringArray:
 	var names: PackedStringArray = []
-	for item in shopping_list():
-		if int(item["level"]) == level_id and int(item["have"]) < int(item["need"]):
+	for item in ingredients():
+		if int(item["level"]) == level_id:
 			names.append(Catalog.item_name(String(item["id"])).to_lower())
 	return names
 
@@ -223,7 +226,6 @@ func is_rush(fraction: float) -> bool:
 func to_dict() -> Dictionary:
 	return {
 		"recipe": recipe_id,
-		"portions": portions,
 		"event": event_id,
 		"rush_start": snappedf(rush_start, 0.001),
 		"rush_strength": snappedf(rush_strength, 0.001),
@@ -233,10 +235,8 @@ func to_dict() -> Dictionary:
 static func from_dict(data: Dictionary) -> DayPlan:
 	var plan := DayPlan.new()
 	plan.recipe_id = String(data.get("recipe", ""))
-	plan.portions = int(data.get("portions", 0))
 	if plan.recipe() == null:
 		plan.recipe_id = ""
-		plan.portions = 0
 	plan.event_id = String(data.get("event", ""))
 	if not EVENTS.has(plan.event_id):
 		plan.event_id = ""
