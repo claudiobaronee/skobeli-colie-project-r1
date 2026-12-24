@@ -48,12 +48,21 @@ const GAME_MEAT := "carne_de_caca"
 const GAME_ROAST := "assado_de_caca"
 const SPIDER_EGG := "ovo_de_aranha"
 const NEST_OMELETTE := "omelete_do_ninho"
+## A Biblioteca afundada (nível 5): a erva e as receitas do baú.
+const HERBS := "ervas_raras"
+const HERB_PIE := "torta_de_ervas"
+const HERB_TEA := "cha_de_ervas"
+## O Salão do Rei Esqueleto (nível 6): a trufa e a receita do baú.
+const TRUFFLE := "trufa_negra"
+const KING_BANQUET := "banquete_do_rei"
+## A cor da magia dos cultistas.
+const CULT_BOLT := Color("ff4a5e")
 ## Quanto da velocidade as teias do Ninho tiram.
 const WEB_SLOW := 0.35
 ## Onde ficam os guardas do baú, em volta dele.
 const GUARD_OFFSETS: Array[Vector3] = [Vector3(-1.6, 0.0, 1.3), Vector3(1.6, 0.0, 1.3), Vector3(-0.8, 0.0, 2.6), Vector3(0.8, 0.0, 2.6), Vector3(0.0, 0.0, -1.8)]
 ## Os mobs fortes, que deixam cair mais (e mais armadura).
-const HEAVY_KINDS: Array[String] = ["warrior", "barbarian", "spider_mother"]
+const HEAVY_KINDS: Array[String] = ["warrior", "barbarian", "spider_mother", "summoner"]
 ## Ingredientes comuns que os esqueletos também deixam cair.
 const COMMON_LOOT: Array[String] = ["carne", "legumes", "especiarias"]
 ## Chance de um esqueleto deixar cair uma peça de armadura.
@@ -90,6 +99,8 @@ var difficulty := 1.0
 var torch_carrier: SkeletonEnemy
 var spare_torch := false
 var loot: Array[LootPickup] = []
+## Quantos esqueletos já foram invocados em cada sala (índice -> total).
+var summon_totals: Dictionary = {}
 ## id do ingrediente -> unidades na mochila.
 var backpack: Dictionary = {}
 var found_recipes: Array[String] = []
@@ -105,6 +116,8 @@ var finished := false
 var end_reason := ""
 ## O que entrou na despensa no fim.
 var kept: Dictionary = {}
+## O Rei Esqueleto (só no Salão): enquanto ele vive, o baú fica trancado.
+var king: SkeletonKing
 var _rng := RandomNumberGenerator.new()
 var _end_wait := 0.0
 ## O que está na mão em primeira pessoa.
@@ -219,7 +232,8 @@ func _spawn_enemies() -> void:
 			var heavy_chance := float(mobs.get("heavy_chance", 0.2))
 			for i in range(count):
 				var roll := _rng.randf()
-				if depth >= 2 and roll < heavy_chance:
+				var heavies := kinds.count(String(mobs["heavy"]))
+				if depth >= 2 and roll < heavy_chance and heavies < int(mobs.get("heavy_max", count)):
 					kinds.append(String(mobs["heavy"]))
 				elif roll < heavy_chance + 0.25:
 					kinds.append(String(mobs["sneaky"]))
@@ -232,8 +246,14 @@ func _spawn_enemies() -> void:
 				_rng.randi_range(rect.position.x + 1, rect.end.x - 2),
 				_rng.randi_range(rect.position.y + 1, rect.end.y - 2))
 			var spot := DungeonLayout.tile_to_world(tile) + Vector3(_rng.randf_range(-0.4, 0.4), 0.0, _rng.randf_range(-0.4, 0.4))
+			for attempt in range(8):
+				if not dungeon_floor.on_shelf(spot, 0.5):
+					break
+				tile = Vector2i(_rng.randi_range(rect.position.x + 1, rect.end.x - 2), _rng.randi_range(rect.position.y + 1, rect.end.y - 2))
+				spot = DungeonLayout.tile_to_world(tile)
 			if room["kind"] == "treasure":
-				spot = dungeon_floor.chest_spot + GUARD_OFFSETS[guard_index % GUARD_OFFSETS.size()]
+				spot = dungeon_floor.throne_spot + dungeon_floor.throne_forward * SkeletonKing.SEAT_BACK if kind == SkeletonKing.KIND \
+						else dungeon_floor.chest_spot + GUARD_OFFSETS[guard_index % GUARD_OFFSETS.size()]
 			var hiding := {}
 			if bool(EnemyStats.of(kind).get("hides", false)):
 				hiding = dungeon_floor.add_hiding_rock(index)
@@ -245,20 +265,57 @@ func _spawn_enemies() -> void:
 				var notice := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE * 0.5
 				enemy.hide_behind(hiding.get("rock"), hiding.get("watch", layout.room_center(index)), notice)
 	# Uma tocha por dia: um dos esqueletos do andar a carrega.
-	if not enemies.is_empty():
-		torch_carrier = enemies[_rng.randi_range(0, enemies.size() - 1)]
+	# (o rei não: no fim da luta ela já não serve).
+	var carriers := enemies.filter(func(enemy: SkeletonEnemy) -> bool: return enemy != king)
+	if not carriers.is_empty():
+		torch_carrier = carriers[_rng.randi_range(0, carriers.size() - 1)]
 
 
 func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
-	var enemy := SkeletonEnemy.new().setup(kind, explorer)
+	var body: SkeletonEnemy = SkeletonKing.new() if kind == SkeletonKing.KIND else SkeletonEnemy.new()
+	var enemy := body.setup(kind, explorer)
 	enemy.set_difficulty(difficulty)
 	enemy.position = spot
 	enemy.rotation.y = _rng.randf() * TAU
 	add_child(enemy)
 	enemy.died.connect(_on_enemy_died)
 	enemy.cast.connect(_on_enemy_cast)
+	if enemy.summons:
+		enemy.can_summon = _can_summon.bind(enemy)
+		enemy.summoned.connect(_on_summoned)
 	enemies.append(enemy)
+	if enemy is SkeletonKing:
+		_crown_king(enemy as SkeletonKing)
 	return enemy
+
+
+## Põe o rei no trono e liga a luta dele ao HUD, à câmera e aos braseiros.
+func _crown_king(new_king: SkeletonKing) -> void:
+	king = new_king
+	var rect: Rect2i = layout.rooms[layout.treasure]["rect"]
+	king.arena = Rect2(Vector2(rect.position) * DungeonLayout.TILE, Vector2(rect.size) * DungeonLayout.TILE)
+	king.rotation.y = atan2(dungeon_floor.throne_forward.x, dungeon_floor.throne_forward.z)
+	king.awoke.connect(func() -> void:
+		Sfx.play_at("sala", king.global_position, 4.0)
+		hud.flash("O Rei Esqueleto se levanta do trono!"))
+	king.slammed.connect(func() -> void:
+		Sfx.play_at("acertou", king.global_position, 6.0, 0.5)
+		follow_camera.kick(0.35))
+	king.phase_changed.connect(func() -> void:
+		Sfx.play_at("ossos", king.global_position, 6.0, 0.55)
+		hud.flash("O rei está furioso!")
+		follow_camera.kick(0.5)
+		dungeon_floor.flare_throne())
+
+
+func king_alive() -> bool:
+	return is_instance_valid(king) and king.is_alive()
+
+
+## A luta com o rei: ele de pé e o explorador na sala do trono (ou na boca do
+## túnel). Enquanto dura, a tocha não gasta.
+func in_king_fight() -> bool:
+	return king_alive() and king.awake() and king.target_in_arena(SkeletonKing.SWING_REACH)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -339,7 +396,54 @@ func level_id() -> int:
 ## dele em direção ao explorador.
 func _on_enemy_cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3) -> void:
 	Sfx.play_at("flecha" if enemy.arrow else "gelo", from, 3.0)
-	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout, enemy.arrow))
+	var bolt := IceBolt.make(from, direction, enemy.damage, explorer, layout, enemy.arrow)
+	bolt.blocked = dungeon_floor.on_shelf
+	if SkeletonEnemy.CULTISTS.has(enemy.kind):
+		bolt.color = CULT_BOLT
+	add_child(bolt)
+
+
+## A sala do invocador (a mais perto dele: ele pode ter saído dela atrás do
+## explorador).
+func _summon_room(enemy: SkeletonEnemy) -> int:
+	var best := 0
+	for index in range(layout.rooms.size()):
+		if layout.room_center(index).distance_to(enemy.global_position) < layout.room_center(best).distance_to(enemy.global_position):
+			best = index
+	return best
+
+
+## O limite por sala: tantos esqueletos invocados vivos e tantos no total.
+func _can_summon(enemy: SkeletonEnemy) -> bool:
+	var room := _summon_room(enemy)
+	var alive := 0
+	for other in enemies:
+		if is_instance_valid(other) and other.summoner != null and int(other.get_meta("summon_room", -1)) == room:
+			alive += 1
+	return alive < EnemyStats.SUMMON_MAX_ALIVE and int(summon_totals.get(room, 0)) < EnemyStats.SUMMON_MAX_TOTAL
+
+
+## Um esqueleto surge do chão perto do invocador, do lado do explorador.
+func _on_summoned(enemy: SkeletonEnemy) -> void:
+	if not _can_summon(enemy):
+		return
+	var toward := explorer.global_position - enemy.global_position
+	var angle := atan2(toward.x, toward.z)
+	var spot := enemy.global_position
+	for turn: float in [0.0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6]:
+		var candidate := enemy.global_position + Vector3(sin(angle + turn), 0.0, cos(angle + turn)) * 1.4
+		if _free_spot(candidate) and not dungeon_floor.on_shelf(candidate, 0.4):
+			spot = candidate
+			break
+	var room := _summon_room(enemy)
+	summon_totals[room] = int(summon_totals.get(room, 0)) + 1
+	var skeleton := spawn_enemy("summoned", spot)
+	skeleton.summoner = enemy
+	skeleton.set_meta("summon_room", room)
+	skeleton.rotation.y = angle
+	skeleton.rise()
+	Sfx.play_at("ossos", spot, 0.0, 0.75)
+	DustCloud.spawn(self, spot + Vector3(0.0, 0.1, 0.0))
 
 
 ## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
@@ -406,7 +510,7 @@ func _physics_process(delta: float) -> void:
 		_end_wait = maxf(_end_wait - delta, 0.0)
 		return
 	_keep_swinging()
-	if not GameState.debug_mode:
+	if not GameState.debug_mode and not in_king_fight():
 		torch_left = maxf(torch_left - delta, 0.0)
 	# A chama enfraquece no fim.
 	var fraction := torch_left / torch_time
@@ -425,6 +529,10 @@ func _physics_process(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if hud == null:
 		return
+	if in_king_fight():
+		hud.set_boss(SkeletonKing.NAME, float(king.health) / float(king.max_health))
+	else:
+		hud.set_boss("", 0.0)
 	hud.set_torch(torch_left, torch_left / torch_time, GameState.debug_mode)
 	hud.set_difficulty(difficulty_text(), spare_torch)
 	hud.set_backpack(backpack, found_recipes, found_armor)
@@ -436,7 +544,10 @@ func _process(_delta: float) -> void:
 		"stairs":
 			hud.set_hint([[GameSettings.key_text("interact"), "subir para a taverna"]])
 		"chest":
-			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
+			if king_alive():
+				hud.set_hint([[GameSettings.key_text("interact"), "baú trancado: derrote o Rei Esqueleto"]])
+			else:
+				hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
 		"cache":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
 		"rock":
@@ -500,8 +611,20 @@ func drop(item: String, amount: int, from: Vector3) -> LootPickup:
 
 func _on_enemy_died(enemy: SkeletonEnemy) -> void:
 	enemies.erase(enemy)
+	Sfx.play_at("ossos", enemy.global_position, 4.0)
+	if enemy.summoner != null:
+		# Os invocados não deixam nada.
+		return
+	for other in enemies.duplicate():
+		if other.summoner == enemy:
+			other.crumble()
 	var spot := enemy.global_position
-	Sfx.play_at("ossos", spot, 4.0)
+	if enemy == king:
+		# Cada vitória sobre o rei dá uma das Relíquias que ainda faltam.
+		drop(rare_item(1.0), 1, spot)
+		drop_armor(spot, true)
+		hud.flash("O Rei Esqueleto caiu! O baú do trono destrancou.")
+		return
 	if enemy == torch_carrier:
 		torch_carrier = null
 		drop(LootPickup.TORCH_ITEM, 1, spot)
@@ -527,10 +650,11 @@ func rare_item(main_chance: float) -> String:
 
 
 ## Uma peça de armadura que o jogador ainda não tem (nem achou nesta
-## expedição). Devolve null se ele já tem todas.
-func drop_armor(spot: Vector3) -> LootPickup:
+## expedição). Devolve null se ele já tem todas. As Relíquias do Rei só caem
+## do rei (`from_boss`).
+func drop_armor(spot: Vector3, from_boss := false) -> LootPickup:
 	var options: Array[ArmorData] = []
-	for piece in GameState.missing_armor():
+	for piece in GameState.missing_armor(from_boss):
 		if not found_armor.has(piece.id) and not _armor_on_floor(piece.id):
 			options.append(piece)
 	if options.is_empty():
@@ -552,6 +676,9 @@ func _armor_on_floor(armor_id: String) -> bool:
 func open_chest() -> void:
 	if chest_opened:
 		return
+	if king_alive():
+		hud.flash("Trancado! O baú só abre depois que o rei cair.")
+		return
 	chest_opened = true
 	Sfx.play("bau")
 	explorer.play_interact()
@@ -559,7 +686,7 @@ func open_chest() -> void:
 		var tween := create_tween()
 		tween.tween_property(dungeon_floor.chest_lid, "rotation:x", deg_to_rad(-75.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var spot := dungeon_floor.chest_spot
-	var scroll := String(level["scroll"])
+	var scrolls: Array = [level["scroll"]] + level.get("extra_scrolls", [])
 	# O raro principal salta um por um; o resto, de uma vez.
 	var main := String(level["rare"][0])
 	var chest: Dictionary = level["chest"]
@@ -569,8 +696,9 @@ func open_chest() -> void:
 				drop(item, 1, spot)
 		else:
 			drop(item, int(chest[item]), spot)
-	if not GameState.known_recipes.has(scroll) and not found_recipes.has(scroll):
-		drop(LootPickup.RECIPE_PREFIX + scroll, 1, spot)
+	for scroll: String in scrolls:
+		if not GameState.known_recipes.has(scroll) and not found_recipes.has(scroll):
+			drop(LootPickup.RECIPE_PREFIX + scroll, 1, spot)
 	drop_armor(spot)
 	hud.flash("O baú estava cheio!")
 
@@ -578,7 +706,7 @@ func open_chest() -> void:
 ## Um chão livre para algo cair: dentro do andar e sem rocha em cima.
 func _free_spot(point: Vector3) -> bool:
 	var rock_mass := dungeon_floor.rock_mass
-	return rock_mass.in_span(point) and not rock_mass.is_solid(Vector3(point.x, 0.3, point.z))
+	return rock_mass.in_span(point) and not dungeon_floor.on_shelf(point, 0.2) and not rock_mass.is_solid(Vector3(point.x, 0.3, point.z))
 
 
 ## O que a dica mostra diante da rocha: o que ela é e se o que está na mão
@@ -614,6 +742,9 @@ func _on_rock_opened(tile: Vector2i) -> void:
 		if room >= 0 and not _found_places.has("room_%d" % room):
 			_found_places["room_%d" % room] = true
 			Sfx.play("sala")
+			if room == layout.treasure and king_alive():
+				hud.flash("A sala do trono!")
+				return
 			hud.flash("O baú do fundo está nesta sala!" if room == layout.treasure else "Você abriu uma sala!")
 			return
 		if layout.in_pocket(next) and not _found_places.has("pocket_%s" % next):
@@ -649,7 +780,7 @@ func compass_marks() -> Array:
 		elif index == layout.treasure and not chest_opened:
 			kind = "chest"
 		if kind != "":
-			marks.append(_mark(from, layout.room_center(index), kind))
+			marks.append(_mark(from, dungeon_floor.chest_spot if kind == "chest" else layout.room_center(index), kind))
 	marks.append(_mark(from, dungeon_floor.stairs_spot, "stairs"))
 	return marks
 
@@ -786,7 +917,7 @@ func _note(brought: Dictionary) -> String:
 		parts.append("%d %s" % [int(brought[ingredient_id]), Catalog.item_name(ingredient_id).to_lower()])
 	for recipe_id in found_recipes:
 		var recipe := Catalog.recipe(recipe_id)
-		parts.append("a receita do " + (recipe.name.to_lower() if recipe != null else recipe_id))
+		parts.append("a receita \"%s\"" % (recipe.name if recipe != null else recipe_id))
 	for armor_id in found_armor:
 		var piece := Catalog.armor(armor_id)
 		parts.append((piece.name if piece != null else armor_id).to_lower() + " (no manequim)")

@@ -33,15 +33,15 @@ func _init(camera: FollowCamera) -> void:
 
 ## `index` é a mão (0 direita, 1 esquerda); `item`, o que ela segura (ou null).
 ## Ao pegar ou largar algo, ela se estica.
-func update_hand(index: int, item: Node3D, beer: bool, delta: float) -> void:
+func update_hand(index: int, item: Node3D, drink: bool, delta: float) -> void:
 	var holding := item != null
 	var id := item.get_instance_id() if holding else 0
 	if id != _held[index]:
 		_held[index] = id
 		reach(index)
-	_hands[index].set_pose(FirstPersonHand.Pose.PLATE if holding and not beer else FirstPersonHand.Pose.FIST)
+	_hands[index].set_pose(FirstPersonHand.Pose.PLATE if holding and not drink else FirstPersonHand.Pose.FIST)
 	_reach[index] = maxf(_reach[index] - delta / REACH_TIME, 0.0)
-	var spot: Array = FREE if not holding else (WITH_MUG if beer else WITH_PLATE)
+	var spot: Array = FREE if not holding else (WITH_MUG if drink else WITH_PLATE)
 	_move(index, spot, 1.0 - exp(-14.0 * delta))
 
 

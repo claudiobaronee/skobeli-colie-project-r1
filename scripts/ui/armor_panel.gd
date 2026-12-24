@@ -12,6 +12,7 @@ signal changed
 const PREVIEW_SIZE := Vector2i(300, 330)
 const LEFT_WIDTH := 430.0
 const PIECE_WIDTH := 150.0
+const COLLECTION_HEIGHT := 740.0
 const SPIN_SPEED := 0.45
 
 var _preview_model: Node3D
@@ -55,7 +56,13 @@ func _build_content() -> void:
 	_collection = VBoxContainer.new()
 	_collection.add_theme_constant_override("separation", 10)
 	_collection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.add_child(_collection)
+	# Com os quatro sets achados, a coleção é mais alta que a tela: ela rola.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = COLLECTION_HEIGHT
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_collection)
+	columns.add_child(scroll)
 
 
 func _process(delta: float) -> void:

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="RecipeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/recipe_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/tea.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "cha_de_ervas"
+name = "Chá de ervas"
+prep_time = 3.0
+price = 6
+icon = ExtResource("2_icon")
+ingredients = Dictionary[String, int]({"ervas_raras": 1})
+tier = 5
+drink = true

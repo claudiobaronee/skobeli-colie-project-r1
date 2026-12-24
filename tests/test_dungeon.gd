@@ -24,6 +24,8 @@ func _initialize() -> void:
 	await _test_catacombs()
 	await _test_bandits()
 	await _test_nest()
+	await _test_library()
+	await _test_throne()
 	await _test_mining()
 	await _test_hold_attack()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
@@ -632,6 +634,247 @@ func _test_nest() -> void:
 	run.queue_free()
 	await process_frame
 	DungeonLevels.chosen = 1
+
+
+## Nível 5, Biblioteca afundada: liberado pela omelete, cultistas e o
+## invocador (com o limite por sala), estantes que seguram tiros e o baú com
+## os dois pergaminhos.
+func _test_library() -> void:
+	GameState.new_game()
+	_check(not DungeonLevels.is_unlocked(5), "a Biblioteca começa fechada")
+	GameState.known_recipes.append("omelete_do_ninho")
+	_check(DungeonLevels.is_unlocked(5), "o pergaminho da omelete libera a Biblioteca")
+	for expected: Array in [["cultist", 12, 6], ["cult_mage", 8, 4], ["summoner", 16, 4], ["summoned", 4, 3]]:
+		_check(EnemyStats.health_at(expected[0], 4.0) == expected[1] and EnemyStats.damage_at(expected[0], 4.0) == expected[2], "%s: %d de vida e %d de dano" % expected)
+	for seed_value in [11, 12, 13]:
+		var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+		run.seed_override = seed_value
+		run.level_override = 5
+		run.return_scene = ""
+		root.add_child(run)
+		await physics_frame
+		var rooms := {}
+		var guards: Array[String] = []
+		for enemy in run.enemies:
+			var room := layout_room(run, enemy.position)
+			_check(["cultist", "cult_mage", "summoner"].has(enemy.kind), "a Biblioteca só tem cultistas e invocadores")
+			_check(not run.dungeon_floor.on_shelf(enemy.position, 0.3), "ninguém nasce dentro de uma estante")
+			if enemy.kind == "summoner":
+				rooms[room] = int(rooms.get(room, 0)) + 1
+				_check(rooms[room] == 1, "no máximo um invocador por sala")
+			if room == run.layout.treasure:
+				guards.append(enemy.kind)
+		_check(guards.count("cultist") == 2 and guards.count("cult_mage") == 2 and guards.count("summoner") == 1, "o baú tem 2 cultistas, 2 magos e 1 invocador")
+		_check(not run.dungeon_floor.shelves.is_empty() and not run.dungeon_floor.water.is_empty(), "há estantes caídas e poças")
+		if seed_value == 11:
+			await _test_summoning(run)
+		run.queue_free()
+		await process_frame
+
+
+## Nível 6, Salão do Rei Esqueleto: liberado pelo chá, a guarda nas salas, o
+## rei alto no trono, as duas fases, o golpe em área, a tocha parada na luta e
+## o baú trancado até ele cair.
+func _test_throne() -> void:
+	GameState.new_game()
+	GameState.known_recipes.append("torta_de_ervas")
+	_check(not DungeonLevels.is_unlocked(6), "a torta não libera o Salão do Rei")
+	GameState.known_recipes.append("cha_de_ervas")
+	_check(DungeonLevels.is_unlocked(6), "o pergaminho do chá libera o Salão do Rei")
+	for expected: Array in [["royal_guard", 20, 7], ["royal_mage", 15, 5], ["skeleton_king", 100, 8]]:
+		_check(EnemyStats.health_at(expected[0], 5.0) == expected[1] and EnemyStats.damage_at(expected[0], 5.0) == expected[2], "%s: %d de vida e %d de dano" % expected)
+	for seed_value in [11, 12, 13]:
+		var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+		run.seed_override = seed_value
+		run.level_override = 6
+		run.return_scene = ""
+		root.add_child(run)
+		await physics_frame
+		for enemy in run.enemies:
+			if layout_room(run, enemy.position) == run.layout.treasure:
+				_check(enemy == run.king, "na sala do trono só há o rei")
+			else:
+				_check(["royal_guard", "royal_mage"].has(enemy.kind), "nas outras salas, a guarda do rei")
+		_check(run.king != null and run.king.slam_damage == 10, "o rei está no trono, e o golpe em área tira 10")
+		_check(run.torch_carrier != run.king, "a tocha de reserva não fica com o rei")
+		_check(layout_room(run, run.dungeon_floor.chest_spot) == run.layout.treasure, "o baú fica dentro da sala do trono")
+		_check(run.find_child("ThroneCeiling", true, false) != null, "a sala do trono tem teto alto")
+		if seed_value == 11:
+			await _test_king(run)
+		run.queue_free()
+		await process_frame
+
+
+func _test_king(run: DungeonRun) -> void:
+	var king := run.king
+	var explorer := run.explorer
+	var forward := run.dungeon_floor.throne_forward
+	var center := run.layout.room_center(run.layout.treasure)
+	var top := 0.0
+	for node in king.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.visible and mesh.skin == null and not mesh.get_parent().name.begins_with("Sword"):
+			top = maxf(top, (mesh.global_transform * mesh.get_aabb()).end.y)
+	for enemy in run.enemies.duplicate():
+		if enemy != king:
+			run.enemies.erase(enemy)
+			enemy.free()
+	run.torch_carrier = null
+	await create_timer(0.3).timeout
+	_check(king.act == SkeletonKing.Act.SEATED and not run.in_king_fight(), "sem ninguém na sala, o rei fica sentado")
+	run.open_chest()
+	_check(not run.chest_opened, "com o rei vivo, o baú não abre")
+	# Entra na sala: ele se levanta, a barra aparece e a tocha para.
+	explorer.global_position = center + forward * 4.0 + Vector3(0.0, 0.05, 0.0)
+	await create_timer(0.2).timeout
+	_check(king.awake() and run.in_king_fight(), "com o explorador na sala, o rei se levanta")
+	_check((run.hud.find_child("BossBar", true, false) as Control).visible, "a barra de vida do rei aparece")
+	var torch := run.torch_left
+	await create_timer(SkeletonKing.RISE_LENGTH + 0.1).timeout
+	_check(is_equal_approx(run.torch_left, torch), "a tocha não gasta durante a luta")
+	_check(king.act != SkeletonKing.Act.RISING and not run.dungeon_floor.on_shelf(king.position, 0.3), "ele fica de pé fora do trono")
+	king.set_physics_process(false)
+	king.position = center
+	king._play("idle")
+	await create_timer(0.3).timeout
+	for node in king.find_child("Crown", true, false).get_children():
+		top = maxf(top, ((node as MeshInstance3D).global_transform * (node as MeshInstance3D).get_aabb()).end.y)
+	print("  altura do rei com a coroa: %.2f m" % top)
+	_check(top > 2.6 and top < 3.1, "o rei tem uns 2,8 m")
+	king.set_physics_process(true)
+	# Um golpe não o empurra nem interrompe.
+	king.act = SkeletonKing.Act.WALK
+	explorer.global_position = king.position + forward * 2.0 + Vector3(0.0, 0.05, 0.0)
+	explorer.set_physics_process(false)
+	king.rotation.y = atan2(forward.x, forward.z)
+	king._slam_wait = 99.0
+	king._cooldown = 0.0
+	await physics_frame
+	await physics_frame
+	_check(king.act == SkeletonKing.Act.SWING, "de perto, ele golpeia com a espada")
+	king.take_hit(3, -forward)
+	_check(king.health == king.max_health - 3 and king.act == SkeletonKing.Act.SWING, "o golpe tira vida sem interromper")
+	explorer.health = 100.0
+	explorer._invulnerable = 0.0
+	await create_timer(SkeletonKing.SWING_WINDUP + 0.15).timeout
+	_check(is_equal_approx(explorer.health, 92.0), "a espada do rei tira 8")
+	# O golpe em área: dentro do círculo pega, fora não.
+	for inside: bool in [true, false]:
+		king.act = SkeletonKing.Act.WALK
+		king._cooldown = 99.0
+		king._slam_wait = 0.0
+		# Atrás dele: o círculo pega em volta toda.
+		explorer.global_position = king.position - king._forward() * 1.8 + Vector3(0.0, 0.05, 0.0)
+		explorer._invulnerable = 0.0
+		explorer.health = 100.0
+		await physics_frame
+		await physics_frame
+		_check(king.act == SkeletonKing.Act.SLAM and run.find_child("SlamWarning", true, false) != null, "um círculo avisa o golpe em área")
+		if not inside:
+			explorer.global_position = king.position + king._forward() * (SkeletonKing.SLAM_RADIUS + 0.4) + Vector3(0.0, 0.05, 0.0)
+		await create_timer(SkeletonKing.SLAM_WINDUP - 0.2).timeout
+		_check(is_equal_approx(explorer.health, 100.0), "durante o aviso, ninguém leva dano")
+		await create_timer(0.35).timeout
+		_check(is_equal_approx(explorer.health, 90.0 if inside else 100.0), "o golpe em área %s" % ("tira 10" if inside else "não pega fora do círculo"))
+	# Metade da vida: a segunda fase.
+	king.take_hit(king.health - king.max_health / 2 - 1, forward)
+	_check(king.phase == 1, "acima da metade, primeira fase")
+	king.take_hit(1, forward)
+	_check(king.phase == 2 and king.act == SkeletonKing.Act.ROAR, "com metade da vida, grita e passa à segunda fase")
+	king._start_slam()
+	_check(is_equal_approx(king._slam_wait, SkeletonKing.SLAM_EVERY[1]) and SkeletonKing.SLAM_EVERY[1] < SkeletonKing.SLAM_EVERY[0], "na segunda fase, o golpe em área vem mais vezes")
+	# O explorador atrás do trono: o rei o contorna e chega.
+	king.act = SkeletonKing.Act.WALK
+	king._slam_wait = 99.0
+	king._cooldown = 99.0
+	king.position = run.dungeon_floor.throne_spot + forward * 1.4
+	explorer.global_position = run.dungeon_floor.throne_spot - forward * 1.3 + Vector3(forward.z, 0.0, -forward.x) * 0.9 + Vector3(0.0, 0.05, 0.0)
+	var waited := 0.0
+	while Vector2(king.position.x - explorer.position.x, king.position.z - explorer.position.z).length() > SkeletonKing.SWING_REACH and waited < 6.0:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(waited < 6.0, "o rei contorna o trono")
+	# Fora da sala ele não persegue, e a tocha volta a gastar.
+	explorer.global_position = run.dungeon_floor.arrival_spot
+	torch = run.torch_left
+	await create_timer(1.0).timeout
+	_check(king.arena.has_point(Vector2(king.position.x, king.position.z)) and run.torch_left < torch, "o rei não sai da sala, e a tocha volta a gastar")
+	king.take_hit(999, forward)
+	var relics := 0
+	for pickup in run.loot:
+		if pickup.is_armor():
+			relics += 1
+			_check(Catalog.armor(pickup.armor_id()).set_id == "reliquias_do_rei", "o rei deixa uma das Relíquias")
+	_check(relics == 1 and not run.king_alive(), "uma Relíquia por vitória")
+	run.open_chest()
+	var items: Array[String] = []
+	for pickup in run.loot:
+		items.append(pickup.item)
+	_check(run.chest_opened and items.count(DungeonRun.TRUFFLE) >= 4 and items.has("receita:" + DungeonRun.KING_BANQUET), "com o rei caído, o baú dá as trufas e o pergaminho do banquete")
+	var banquet := Catalog.recipe(DungeonRun.KING_BANQUET)
+	_check(banquet != null and banquet.icon != null and Catalog.ingredient(DungeonRun.TRUFFLE) != null, "o banquete e a trufa estão no catálogo")
+	for recipe in Catalog.recipes():
+		_check(recipe == banquet or recipe.price < banquet.price, "o banquete é o prato mais caro")
+	await process_frame
+	explorer.set_physics_process(true)
+
+
+func _test_summoning(run: DungeonRun) -> void:
+	for enemy in run.enemies.duplicate():
+		run.enemies.erase(enemy)
+		enemy.free()
+	run.torch_carrier = null
+	run.explorer.invincible = true
+	var center := run.layout.room_center(run.layout.entrance)
+	run.explorer.global_position = center + Vector3(0.0, 0.1, 2.5)
+	var summoner := run.spawn_enemy("summoner", center + Vector3(0.0, 0.0, -2.5))
+	# Ele vê o explorador e faz o gesto até surgir um esqueleto.
+	var waited := 0.0
+	while run.enemies.size() < 2 and waited < 8.0:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(run.enemies.size() == 2 and run.enemies[1].state == SkeletonEnemy.State.RISE, "o invocador faz um esqueleto surgir do chão")
+	await create_timer(SkeletonEnemy.RISE_TIME + 0.2).timeout
+	_check(run.enemies[1].state != SkeletonEnemy.State.RISE, "o esqueleto acaba de sair e persegue")
+	summoner.set_physics_process(false)
+	for i in range(5):
+		run._on_summoned(summoner)
+	_check(run.enemies.size() == 1 + EnemyStats.SUMMON_MAX_ALIVE, "no máximo três invocados vivos na sala")
+	var loot := run.loot.size()
+	for i in range(10):
+		if run.enemies.size() > 1:
+			run.enemies[1].take_hit(99, Vector3.FORWARD)
+		run._on_summoned(summoner)
+	_check(run.summon_totals.values() == [EnemyStats.SUMMON_MAX_TOTAL], "no máximo seis invocados por sala")
+	_check(run.loot.size() == loot, "os invocados não deixam saque")
+	run.summon_totals.clear()
+	run._on_summoned(summoner)
+	summoner.take_hit(99, Vector3.FORWARD)
+	_check(run.enemies.is_empty(), "os invocados somem com o invocador")
+	# A estante caída segura o tiro.
+	var shelf: Dictionary = run.dungeon_floor.shelves[0]
+	var across := Vector3.BACK.rotated(Vector3.UP, float(shelf["yaw"]))
+	var mage := run.spawn_enemy("cult_mage", shelf["center"] + across * 1.5)
+	mage.set_physics_process(false)
+	run._on_enemy_cast(mage, shelf["center"] + across * 0.8, -across)
+	var bolt := run.get_child(-1) as IceBolt
+	_check(bolt != null and bolt.color == DungeonRun.CULT_BOLT, "a magia do cultista é vermelha")
+	await create_timer(0.4).timeout
+	_check(not is_instance_valid(bolt), "a estante segura o tiro")
+	# Do outro lado da estante, o cultista a contorna.
+	var cultist := run.spawn_enemy("cultist", shelf["center"] + across * 0.9)
+	run.explorer.global_position = shelf["center"] - across * 1.6 + Vector3(0.0, 0.1, 0.0)
+	cultist._alert()
+	waited = 0.0
+	while cultist.global_position.distance_to(run.explorer.global_position) > 1.6 and waited < 5.0:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(waited < 5.0, "o cultista contorna a estante")
+	run.open_chest()
+	var items: Array[String] = []
+	for pickup in run.loot:
+		items.append(pickup.item)
+	_check(items.count(DungeonRun.HERBS) >= 4 and items.has("receita:" + DungeonRun.HERB_PIE) and items.has("receita:" + DungeonRun.HERB_TEA), "o baú tem as ervas e os dois pergaminhos")
 
 
 ## A sala (índice em layout.rooms) onde fica um ponto, ou -1.

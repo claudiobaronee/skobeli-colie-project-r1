@@ -71,6 +71,12 @@ func _test_stats() -> void:
 	_check(int(full["hearts"]) == GameState.BASE_HEARTS + 2 + 2, "o set do Ferro dá +2 corações além do elmo")
 	_check(float(full["block"]) > 0.0, "o escudo deixa bloquear")
 	_check(float(full["dash_cooldown"]) > 0.0, "as botas encurtam o dash")
+	_give(["rei_elmo", "rei_peitoral", "rei_escudo", "rei_botas"])
+	for id in ["rei_elmo", "rei_peitoral", "rei_escudo", "rei_botas"]:
+		GameState.equip_armor(id)
+	var royal := GameState.armor_stats()
+	_check(GameState.full_set() == "reliquias_do_rei" and int(royal["hearts"]) == 9 and int(royal["damage"]) == 1, "as Relíquias do Rei dão 9 corações e +1 de dano")
+	_check(_near(float(royal["reduction"]), 0.5) and _near(float(royal["block"]), 0.85) and _near(float(royal["dash_cooldown"]), 0.15), "e 50% menos dano, bloqueio de 85% e dash mais rápido")
 	GameState.equip_armor("couro_elmo")
 	_check(GameState.full_set() == "", "trocar uma peça desfaz o set")
 	_check(GameState.equipped_piece("head").id == "couro_elmo", "a peça nova fica no lugar da antiga")
@@ -161,6 +167,12 @@ func _test_drops() -> void:
 	_check(GameState.armor_owned.has(armor_id) and GameState.armor_owned.has(second.armor_id()), "desmaiando, as peças achadas não se perdem")
 	run.queue_free()
 	await process_frame
+
+	# As Relíquias só caem do rei, uma que falta por vez.
+	GameState.new_game()
+	for piece in GameState.missing_armor():
+		_check(piece.set_id != "reliquias_do_rei", "as Relíquias não caem dos baús nem dos outros mobs")
+	_check(GameState.missing_armor(true).size() == 4, "o rei tem as quatro Relíquias para dar")
 
 	# Com tudo achado, nada mais cai.
 	GameState.new_game()

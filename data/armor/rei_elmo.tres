@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "rei_elmo"
+name = "Coroa do Rei"
+set_id = "reliquias_do_rei"
+slot = 0
+hearts = 2
+reduction = 0.05
+block = 0.0
+dash_cooldown = 0.0
+parts = Array[String]([])
+hides = Array[String]([])
+tint = Color(1, 1, 1, 1)
+crown = true
+shield_color = Color(0.5, 0.07, 0.11, 1)
+shield_trim = Color(0.88, 0.67, 0.24, 1)
+shield_round = false

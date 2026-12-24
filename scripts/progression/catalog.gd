@@ -15,6 +15,8 @@ const INGREDIENT_PATHS: Array[String] = [
 	"res://data/ingredients/musgo_luminoso.tres",
 	"res://data/ingredients/carne_de_caca.tres",
 	"res://data/ingredients/ovo_de_aranha.tres",
+	"res://data/ingredients/ervas_raras.tres",
+	"res://data/ingredients/trufa_negra.tres",
 ]
 
 const RECIPE_PATHS: Array[String] = [
@@ -23,6 +25,9 @@ const RECIPE_PATHS: Array[String] = [
 	"res://data/recipes/peixe_cego_na_brasa.tres",
 	"res://data/recipes/assado_de_caca.tres",
 	"res://data/recipes/omelete_do_ninho.tres",
+	"res://data/recipes/torta_de_ervas.tres",
+	"res://data/recipes/banquete_do_rei.tres",
+	"res://data/recipes/cha_de_ervas.tres",
 ]
 
 const UPGRADE_PATHS: Array[String] = [
@@ -48,6 +53,10 @@ const ARMOR_PATHS: Array[String] = [
 	"res://data/armor/barbaro_peitoral.tres",
 	"res://data/armor/barbaro_escudo.tres",
 	"res://data/armor/barbaro_botas.tres",
+	"res://data/armor/rei_elmo.tres",
+	"res://data/armor/rei_peitoral.tres",
+	"res://data/armor/rei_escudo.tres",
+	"res://data/armor/rei_botas.tres",
 ]
 
 ## O que sai das paredes mineradas da masmorra (MineralData). Minério novo:
@@ -73,11 +82,12 @@ const STARTER_TOOL := "espada_velha"
 
 ## Os sets: nome, o bônus de vestir as quatro peças (em texto, para o painel)
 ## e o que ele muda: corações a mais, segundos a mais de tocha, dano a mais
-## do golpe de espada.
+## do golpe de espada. As peças de um set "boss" só caem do Rei Esqueleto.
 const ARMOR_SETS := {
 	"couro_do_batedor": {"name": "Couro do Batedor", "bonus": "A tocha dura 30 s a mais", "torch": 30.0},
 	"ferro_da_guarda": {"name": "Ferro da Guarda", "bonus": "+2 corações", "hearts": 2},
 	"pele_do_barbaro": {"name": "Pele do Bárbaro", "bonus": "O golpe de espada tira o dobro", "damage": 1},
+	"reliquias_do_rei": {"name": "Relíquias do Rei", "bonus": "+1 coração e +1 de dano", "hearts": 1, "damage": 1, "boss": true},
 }
 
 static var _ingredients: Dictionary = {}

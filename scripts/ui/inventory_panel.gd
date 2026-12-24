@@ -404,6 +404,8 @@ func _fill_recipes(page: VBoxContainer) -> void:
 		if known:
 			card = _card(texture, recipe.name, "$%d · %s" % [recipe.price, ", ".join(parts)], false)
 			card.tooltip_text = "%s\nPreço: $%d · preparo %d s\nLeva: %s" % [recipe.name, recipe.price, roundi(recipe.prep_time), ", ".join(parts)]
+			if recipe.drink:
+				card.tooltip_text += "\nUma rodada serve o grupo todo. Sai da chaleira, perto do barril."
 		elif found:
 			card = _card(UiIcons.SCROLL, recipe.name, "Pergaminho na mochila", false)
 			card.tooltip_text = "%s\nO pergaminho está na mochila: você aprende ao voltar." % recipe.name

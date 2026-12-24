@@ -133,7 +133,20 @@ func _test_odds() -> void:
 	pantry["peixe_cego"] = 2
 	var short := OrderOdds.new(menu, _plan("peixe_cego_na_brasa")).chances(GuestGroup.PROFILE_RELAXED, 2, pantry)
 	_check(short[menu.dishes.find(board[2])] == 0.0, "sem ingrediente, nem em alta é pedido")
-	_check(OrderOdds.new(menu, _plan("", "barbaros")).beer_chance() > normal.beer_chance(), "os bárbaros pedem mais cerveja")
+	var party := OrderOdds.new(menu, _plan("", "barbaros"))
+	_check(party.drink_chance() > normal.drink_chance(), "os bárbaros pedem mais bebida")
+	var drinks := {}
+	var party_drinks := {}
+	for _index in range(200):
+		drinks[normal.choose_drink(GuestGroup.PROFILE_RELAXED, true)] = true
+		party_drinks[party.choose_drink(GuestGroup.PROFILE_RELAXED, true)] = true
+	_check(drinks.has(Drink.TEA) and drinks.has(Drink.BEER) and drinks.has(Drink.NONE), "num dia comum saem chá, cerveja e nada")
+	_check(party_drinks.has(Drink.BEER) and not party_drinks.has(Drink.TEA), "na festa dos bárbaros, só cerveja")
+	var all: Array[String] = []
+	for dish in Catalog.recipes():
+		all.append(dish.id)
+	_check(not DayPlan.can_ask(Drink.tea(), all), "o chá não vai para a lousa, então nunca fica em alta")
+	_check(DayPlan.can_ask(Catalog.recipe("torta_de_ervas"), all) and DayPlan.can_ask(Catalog.recipe("banquete_do_rei"), all), "os pratos dos níveis 5 e 6 podem ficar em alta")
 	# O sorteio segue as chances.
 	seed(5)
 	var picked := 0

@@ -2,7 +2,7 @@ class_name Reputation
 extends RefCounted
 ## As contas da reputação da taverna:
 ## - cada grupo sai com uma nota de 1 a 5 (group_score), pela paciência que
-##   sobrou em cada etapa do atendimento, a cerveja e a sujeira por perto;
+##   sobrou em cada etapa do atendimento, a bebida e a sujeira por perto;
 ## - as estrelas do dia (0 a 5) são a média das notas do turno (day_stars);
 ## - a avaliação da taverna é a média dos últimos dias, com o mais recente
 ##   pesando mais (rating). Ela muda a gorjeta e quantos grupos chegam
@@ -27,11 +27,11 @@ const TIP_PER_STAR := 0.1
 
 
 ## A nota de um grupo que comeu: `stage_patience` é a média da paciência que
-## sobrou em cada etapa (0 a 1); a cerveja pedida e servida soma um ponto e
+## sobrou em cada etapa (0 a 1); a bebida pedida e servida soma um ponto e
 ## sujeira perto da mesa tira um.
-static func group_score(stage_patience: float, got_beer: bool, messes_near: int) -> int:
+static func group_score(stage_patience: float, got_drink: bool, messes_near: int) -> int:
 	var score := 1 + roundi(clampf(stage_patience, 0.0, 1.0) * float(MAX_STARS - 1))
-	if got_beer:
+	if got_drink:
 		score += 1
 	if messes_near > 0:
 		score -= 1

@@ -89,6 +89,15 @@ func chance_today(recipe_id: String, pantry: Dictionary) -> float:
 	return 0.0
 
 
-## A chance de um grupo pedir cerveja também.
-func beer_chance() -> float:
-	return float(plan.event().get("beer", Table.BEER_CHANCE)) if plan != null else Table.BEER_CHANCE
+## A chance de um grupo pedir uma rodada de bebida também.
+func drink_chance() -> float:
+	return float(plan.event().get("beer", Table.DRINK_CHANCE)) if plan != null else Table.DRINK_CHANCE
+
+
+## Sorteia a bebida do grupo, ou Drink.NONE. No evento que pede cerveja (a
+## festa dos bárbaros), ninguém quer chá.
+func choose_drink(profile: String, tea_available: bool) -> String:
+	if randf() >= drink_chance():
+		return Drink.NONE
+	var only_beer := plan != null and plan.event().has("beer")
+	return Drink.choose_for(profile, tea_available and not only_beer, randf())
