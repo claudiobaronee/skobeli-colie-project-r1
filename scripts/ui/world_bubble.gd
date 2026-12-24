@@ -15,6 +15,7 @@ const RING_WIDTH := 6.0
 const BORDER := 4.0
 ## Abaixo desta paciência o balão pulsa e a barra fica vermelha.
 const LOW_PATIENCE := 0.3
+const SWEET_COLOR := Color("3fae5a")
 const PATIENCE_FULL_COLOR := Color("7ee08a")
 const PATIENCE_MID_COLOR := Color("ffd166")
 const PATIENCE_LOW_COLOR := Color("ff6a5c")
@@ -27,6 +28,9 @@ var people := 0
 var number := 0
 ## Andamento de 0 a 1 desenhado num anel em volta do ícone; negativo não mostra.
 var progress := -1.0
+## O trecho do anel (começo e fim, de 0 a 1) em que apertar a tecla termina a
+## tarefa na hora; zero não mostra.
+var sweet := Vector2.ZERO
 ## Paciência de 0 a 1 na barra de baixo; negativo não mostra.
 var patience := -1.0
 var highlighted := false
@@ -141,6 +145,11 @@ func _draw() -> void:
 			var ring_center := icon_rect.get_center()
 			var radius := ICON_SIZE * 0.5 + RING_WIDTH * 0.5
 			draw_arc(ring_center, radius, 0.0, TAU, 48, Color("d9c6a0"), RING_WIDTH, true)
+			if sweet.y > sweet.x:
+				# A hora certa em verde, que clareia e engrossa quando chega.
+				var now := progress >= sweet.x and progress <= sweet.y
+				var sweet_color := SWEET_COLOR.lightened(0.35) if now else SWEET_COLOR
+				draw_arc(ring_center, radius, TAU * sweet.x - PI * 0.5, TAU * sweet.y - PI * 0.5, 24, sweet_color, RING_WIDTH * (2.2 if now else 1.5), true)
 			if progress > 0.0:
 				draw_arc(ring_center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress, 0.0, 1.0), 48, UiIcons.PROGRESS, RING_WIDTH, true)
 			# O ícone encolhe um pouco para caber dentro do anel.

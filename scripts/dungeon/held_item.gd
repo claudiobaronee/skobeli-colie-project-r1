@@ -16,10 +16,14 @@ enum Ease { LINEAR, IN, OUT, IN_OUT, BACK }
 ## Posição e giro (graus) de descanso, por tipo (ToolData.Kind).
 const REST := {
 	ToolData.Kind.SWORD: [Vector3(0.04, -0.06, 0.02), Vector3(-30.0, 10.0, -25.0)],
-	ToolData.Kind.PICKAXE: [Vector3(0.05, -0.13, 0.03), Vector3(-28.0, 0.0, -26.0)],
-	ToolData.Kind.TORCH: [Vector3(0.02, -0.05, 0.0), Vector3(-15.0, 0.0, -12.0)],
+	ToolData.Kind.PICKAXE: [Vector3(0.02, -0.085, 0.02), Vector3(-28.0, 0.0, -22.0)],
+	ToolData.Kind.TORCH: [Vector3(0.02, -0.1, 0.0), Vector3(-15.0, 0.0, -12.0)],
 }
 const MODEL_SCALE := 0.5
+## Quanto tudo sobe em relação às poses, para o punho aparecer na tela.
+const LIFT := Vector3(0.0, 0.065, -0.03)
+## A altura do punho no cabo, por tipo.
+const GRIP_HEIGHT := {ToolData.Kind.SWORD: 0.01, ToolData.Kind.PICKAXE: 0.08, ToolData.Kind.TORCH: 0.1}
 ## Quanto a mão para no impacto.
 const HIT_STOP := {"rock": 0.055, "hard": 0.085, "enemy": 0.06}
 
@@ -52,6 +56,8 @@ const EQUIP_FROM := [Vector3(0.02, -0.34, 0.06), Vector3(40.0, 0.0, -35.0)]
 
 var kind := -1
 var model: Node3D
+## A mão que segura o cabo; sem ferramenta, ela some junto.
+var hand: FirstPersonHand
 ## Para a vista que puxa a mão para trás (pode ficar vazio).
 var camera: FollowCamera
 
@@ -79,6 +85,9 @@ func set_tool(tool: ToolData) -> void:
 	if model != null:
 		model.queue_free()
 		model = null
+	if hand != null:
+		hand.queue_free()
+		hand = null
 	_keys.clear()
 	_swing = {}
 	kind = tool.kind if tool != null else -1
@@ -86,16 +95,20 @@ func set_tool(tool: ToolData) -> void:
 		return
 	match tool.kind:
 		ToolData.Kind.PICKAXE:
-			model = Explorer.make_pickaxe(tool.color)
+			model = ToolModels.pickaxe(tool.look, tool.color)
 			# A ponta da picareta para a frente.
 			model.rotation_degrees.y = 90.0
 		ToolData.Kind.TORCH:
 			model = Explorer.make_torch(false)
 		_:
-			model = Explorer.make_sword(tool.color)
+			model = ToolModels.sword(tool.look, tool.color)
 	model.name = "FirstPersonSword"
 	model.scale = Vector3.ONE * MODEL_SCALE
 	add_child(model)
+	hand = FirstPersonHand.new(get_parent() as Node3D, 1.0, FirstPersonHand.Pose.FIST)
+	hand.scale = Vector3.ONE * MODEL_SCALE
+	hand.position.y = float(GRIP_HEIGHT[tool.kind]) * MODEL_SCALE
+	add_child(hand)
 	_pose_position = EQUIP_FROM[0]
 	_pose_rotation = _quat(EQUIP_FROM[1])
 	_play([[0.24, null, null, Ease.BACK]])
@@ -221,7 +234,7 @@ func _apply() -> void:
 	var breathe := sin(_breath * 1.7)
 	var offset := Vector3(_sway.x * 0.35, -_sway.y * 0.3 + breathe * 0.004, 0.0)
 	var lean := Quaternion.from_euler(Vector3(breathe * 0.01 + _sway.y * 1.2, _sway.x * 1.5, 0.0))
-	position = _pose_position + offset
+	position = _pose_position + offset + LIFT
 	quaternion = lean * _pose_rotation
 
 

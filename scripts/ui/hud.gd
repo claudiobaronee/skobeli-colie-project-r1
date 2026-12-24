@@ -29,6 +29,8 @@ var _tips_pill: Control
 var _served_label: Label
 var _lost_label: Label
 var _score_pill: Control
+var _combo_label: Label
+var _combo_pill: Control
 var _hand_slots: Array[Dictionary] = []
 var _prompt: PanelContainer
 var _prompt_icon: TextureRect
@@ -51,6 +53,8 @@ var _stock_row: HBoxContainer
 var _stock_labels: Array[Label] = []
 var _stock_icons: Array[TextureRect] = []
 var _last_values := {}
+## O bilhete do dia, antes de abrir o salão.
+var _day_note: DayNote
 
 
 func _ready() -> void:
@@ -64,6 +68,10 @@ func _ready() -> void:
 	_build_hands()
 	_build_menu_hint()
 	_build_hint()
+	_day_note = DayNote.new()
+	_day_note.position = Vector2(MARGIN, TOP_BAR_HEIGHT + MARGIN)
+	_day_note.visible = false
+	add_child(_day_note)
 
 
 # --- Topo ---------------------------------------------------------------
@@ -122,6 +130,22 @@ func _build_top_bar() -> void:
 	row.add_child(_lost_label)
 	bar.add_child(_score_pill)
 
+	# O combo só aparece quando há um, ao lado das mãos (o topo já está cheio).
+	var combo_parts := _make_pill(UiIcons.STAR)
+	_combo_pill = combo_parts[0]
+	_combo_label = combo_parts[1]
+	_combo_label.add_theme_color_override("font_color", UiIcons.ACCENT)
+	_combo_pill.visible = false
+	_combo_pill.anchor_left = 0.5
+	_combo_pill.anchor_right = 0.5
+	_combo_pill.anchor_top = 1.0
+	_combo_pill.anchor_bottom = 1.0
+	_combo_pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_combo_pill.offset_left = SLOT_SIZE + 36.0
+	_combo_pill.offset_right = SLOT_SIZE + 36.0
+	_combo_pill.offset_bottom = -MARGIN - 20.0
+	add_child(_combo_pill)
+
 
 ## Devolve [pílula, rótulo, linha] para quem quiser pôr mais coisas na linha.
 ## As pílulas são plaquinhas de madeira com cravos (ou couro, se `style` vier),
@@ -158,6 +182,13 @@ func update_stats(time_left: float, time_fraction: float, closing: bool, closing
 	_set_value(_tips_label, _tips_pill, "tips", tips)
 	_set_value(_served_label, _score_pill, "served", served)
 	_set_value(_lost_label, _score_pill, "lost", lost)
+
+
+## O combo de servir depressa: quantos pratos seguidos e quanto a gorjeta sobe.
+func update_combo(count: int, bonus: float) -> void:
+	_combo_pill.visible = count > 1
+	_set_value(_combo_label, _combo_pill, "combo", count)
+	_combo_label.text = "x%d  +%d%%" % [count, roundi(bonus * 100.0)]
 
 
 # --- Dica e aviso -------------------------------------------------------
@@ -214,6 +245,13 @@ func set_hint(parts: Array) -> void:
 		_hint_row.add_child(_make_spacer(8))
 
 
+## O bilhete do dia no canto; sem plano, some.
+func show_day_note(plan: DayPlan, groups := 0, capped := false) -> void:
+	_day_note.visible = plan != null
+	if plan != null:
+		_day_note.show_plan(plan, {}, groups, capped)
+
+
 ## Um aviso curto que some sozinho.
 func flash(text: String) -> void:
 	_notice.text = text
@@ -228,7 +266,8 @@ func flash(text: String) -> void:
 
 
 ## Os pratos do cardápio do turno e quantas porções a despensa ainda dá de
-## cada um. items: [[ícone, porções], ...]. Um prato esgotado fica apagado.
+## cada um. items: [[ícone, porções, em alta], ...]; o prato em alta fica
+## dourado. Um prato esgotado fica apagado.
 func update_menu_stock(items: Array) -> void:
 	if _stock_pill == null:
 		var parts := _make_pill(UiIcons.NOTEPAD)
@@ -254,6 +293,7 @@ func update_menu_stock(items: Array) -> void:
 		_stock_icons[index].texture = items[index][0]
 		_stock_icons[index].modulate = Color.WHITE if portions > 0 else Color(1, 1, 1, 0.3)
 		_set_value(_stock_labels[index], _stock_pill, "stock_%d" % index, portions)
+		_stock_labels[index].add_theme_color_override("font_color", UiIcons.ACCENT if items[index][2] else UiIcons.CREAM)
 
 
 ## Atualiza um número e, se ele mudou, dá um pulinho na pílula.
@@ -428,7 +468,7 @@ func prune_bubbles(prefix: String, keep: Array[String]) -> void:
 
 
 ## "+$26" com uma moeda subindo de onde o grupo pagou.
-func pop_money(point: Vector2, amount: int, tip: int) -> void:
+func pop_money(point: Vector2, amount: int, tip: int, combo := 0) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
@@ -443,6 +483,10 @@ func pop_money(point: Vector2, amount: int, tip: int) -> void:
 		tip_label.text = "+%d" % tip
 		tip_label.add_theme_color_override("font_color", Color("ff9aa8"))
 		row.add_child(tip_label)
+	if combo > 1:
+		var combo_label := _make_label(34, UiIcons.ACCENT)
+		combo_label.text = "x%d" % combo
+		row.add_child(combo_label)
 	add_child(row)
 	row.reset_size()
 	row.position = point - Vector2(row.size.x * 0.5, row.size.y)
@@ -558,6 +602,10 @@ func show_summary(stats: Dictionary) -> void:
 	]
 	if int(stats.get("teas", 0)) > 0:
 		rows.insert(6, [UiIcons.TEA, str(stats["teas"])])
+	if int(stats.get("hot_served", 0)) > 0:
+		rows.append([stats["hot_icon"], "%d em alta" % int(stats["hot_served"])])
+	if int(stats.get("best_streak", 0)) > 1:
+		rows.append([UiIcons.STAR, "combo x%d" % int(stats["best_streak"])])
 	if int(stats["sent_home"]) > 0:
 		rows.insert(4, [UiIcons.PERSON, "%d para casa" % int(stats["sent_home"])])
 	for item in rows:

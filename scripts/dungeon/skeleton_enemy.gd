@@ -283,7 +283,7 @@ func _dress_rig() -> void:
 		var hand := BoneAttachment3D.new()
 		hand.bone_name = "handslot.l" if arrow else "handslot.r"
 		(skeletons[0] as Skeleton3D).add_child(hand)
-		var held := make_bow() if arrow else Explorer.make_sword(Color("8d8577"))
+		var held := make_bow() if arrow else ToolModels.sword(ToolData.Look.OLD, Color("8d8577"))
 		held.scale = Vector3.ONE / model_scale * (SkeletonKing.SWORD_SIZE if kind == SkeletonKing.KIND else 0.85)
 		hand.add_child(held)
 	if kind == "ranger":
@@ -799,6 +799,7 @@ func _dodge(direction: Vector3, attacker: Vector3) -> void:
 	state = State.DODGE
 	_timer = DODGE_TIME
 	_dodge_cooldown = EnemyStats.DODGE_COOLDOWN
+	Sfx.play_at("esquiva", global_position, 2.0)
 	_dodge_velocity = direction * (DODGE_DISTANCE / DODGE_TIME)
 	_knock = Vector3.ZERO
 	# Encara quem golpeia, para o pulo de lado sair de lado.

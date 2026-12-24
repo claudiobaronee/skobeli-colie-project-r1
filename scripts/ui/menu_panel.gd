@@ -62,18 +62,20 @@ func _build_content() -> void:
 	columns.add_child(pantry_column)
 	pantry_column.add_child(_section("Despensa e fornecedor"))
 	_pantry_list = _grid()
+	_pantry_list.add_theme_constant_override("v_separation", 2)
 	pantry_column.add_child(_pantry_list)
 
 	var note := _label(24, Color(_text_color(), 0.75))
 	note.text = "Cada pessoa do grupo come uma porção. Um prato que esgota sai do cardápio no meio do turno, e quem não tem o que pedir vai embora."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size.x = PANEL_WIDTH - 64.0
-	_content.add_child(note)
+	menu_column.add_child(note)
 
 
 func _refresh() -> void:
 	_clear(_recipe_list)
 	var board_full := GameState.menu_board.size() >= GameState.BOARD_SLOTS
+	var board := GameState.board_recipes()
+	var odds := OrderOdds.new(Menu.from_board(board), GameState.day_plan)
 	for recipe in Catalog.recipes():
 		if recipe.drink:
 			continue
@@ -90,6 +92,14 @@ func _refresh() -> void:
 		check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if GameState.knows(recipe.id):
 			check.text = "%s   $%d   %d porções" % [recipe.name, recipe.price, GameState.portions_available(recipe)]
+			var details: PackedStringArray = []
+			if recipe.id == GameState.day_plan.recipe_id:
+				details.append("Em alta: hoje vale $%d" % GameState.day_plan.price_of(recipe))
+			if GameState.is_on_board(recipe.id):
+				details.append("chance de pedirem: %d%%" % roundi(odds.chance_today(recipe.id, GameState.usable_pantry()) * 100.0))
+			if not details.is_empty():
+				var line := ", ".join(details)
+				check.text += "\n" + line.left(1).to_upper() + line.substr(1)
 			check.button_pressed = GameState.is_on_board(recipe.id)
 			check.disabled = board_full and not check.button_pressed
 			var recipe_id := recipe.id

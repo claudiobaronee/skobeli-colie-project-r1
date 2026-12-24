@@ -45,6 +45,11 @@ func _refresh() -> void:
 			detail.text = "Fechado: ache o pergaminho \"%s\"" % (recipe.name if recipe != null else String(level["unlock_recipe"]))
 			detail.modulate = Color(1, 1, 1, 0.6)
 		info.add_child(detail)
+		var wanted := GameState.day_plan.ingredients_from_level(level_id) if unlocked else PackedStringArray()
+		if not wanted.is_empty():
+			var hot := _label(FONT_SIZE, _accent_color())
+			hot.text = "Para o prato em alta: %s" % " e ".join(wanted)
+			info.add_child(hot)
 		var button := Button.new()
 		button.name = "Descer_%d" % level_id
 		button.text = "Descer"

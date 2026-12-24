@@ -9,6 +9,7 @@ id = "picareta_de_pedra"
 name = "Picareta de pedra"
 icon = ExtResource("2_icon")
 kind = 1
+look = 1
 damage = 1
 mining_power = 2
 mining_tier = 1

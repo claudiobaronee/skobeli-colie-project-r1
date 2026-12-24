@@ -65,6 +65,8 @@ var state: State = State.ARRIVING
 ## pedido e a comida. A média vira a nota do grupo (Reputation.group_score).
 var stage_patience: Array[float] = []
 var visual: Node3D
+## O crítico gastronômico: a nota dele vale por várias.
+var critic := false
 
 ## O modelo de cada pessoa do grupo, sorteado uma vez ao chegar.
 var member_paths: Array[String] = []

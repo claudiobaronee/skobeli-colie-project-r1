@@ -9,6 +9,7 @@ id = "espada_de_pedra"
 name = "Espada de pedra"
 icon = ExtResource("2_icon")
 kind = 0
+look = 1
 damage = 2
 mining_power = 1
 mining_tier = 0

@@ -5,8 +5,8 @@ extends RefCounted
 ##   sobrou em cada etapa do atendimento, a bebida e a sujeira por perto;
 ## - as estrelas do dia (0 a 5) são a média das notas do turno (day_stars);
 ## - a avaliação da taverna é a média dos últimos dias, com o mais recente
-##   pesando mais (rating). Ela muda só a gorjeta: não mexe em quem vem nem
-##   em quantos grupos chegam.
+##   pesando mais (rating). Ela muda a gorjeta e quantos grupos chegam
+##   (Traffic).
 ## A soma de todas as estrelas (GameState.reputation) libera as melhorias.
 
 const MAX_STARS := 5

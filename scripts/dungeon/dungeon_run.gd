@@ -128,6 +128,8 @@ var selected_slot := 0
 var _found_places: Dictionary = {}
 ## As tochas fincadas no chão nesta descida.
 var placed_torches: Array[Node3D] = []
+## O clique do golpe continua apertado: ele golpeia sem parar até soltar.
+var _holding_attack := false
 
 
 func _ready() -> void:
@@ -189,6 +191,10 @@ func _ready() -> void:
 	_apply_camera_settings()
 	follow_camera.snap()
 
+	Sfx.music("musica_masmorra", -3.0)
+	Sfx.music_speed(1.0)
+	Sfx.crowd(0.0)
+	hud.show_hot_dish()
 	_spawn_enemies()
 	select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
 	hud.set_health(explorer.health, int(explorer.max_health))
@@ -289,9 +295,14 @@ func _crown_king(new_king: SkeletonKing) -> void:
 	var rect: Rect2i = layout.rooms[layout.treasure]["rect"]
 	king.arena = Rect2(Vector2(rect.position) * DungeonLayout.TILE, Vector2(rect.size) * DungeonLayout.TILE)
 	king.rotation.y = atan2(dungeon_floor.throne_forward.x, dungeon_floor.throne_forward.z)
-	king.awoke.connect(func() -> void: hud.flash("O Rei Esqueleto se levanta do trono!"))
-	king.slammed.connect(func() -> void: follow_camera.kick(0.35))
+	king.awoke.connect(func() -> void:
+		Sfx.play_at("sala", king.global_position, 4.0)
+		hud.flash("O Rei Esqueleto se levanta do trono!"))
+	king.slammed.connect(func() -> void:
+		Sfx.play_at("acertou", king.global_position, 6.0, 0.5)
+		follow_camera.kick(0.35))
 	king.phase_changed.connect(func() -> void:
+		Sfx.play_at("ossos", king.global_position, 6.0, 0.55)
 		hud.flash("O rei está furioso!")
 		follow_camera.kick(0.5)
 		dungeon_floor.flare_throne())
@@ -327,8 +338,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH:
 			if place_torch() != null:
 				_swing_first_person_sword()
-		elif explorer.attack():
-			_swing_first_person_sword()
+		else:
+			_holding_attack = true
+			_swing()
 		return
 	for i in range(GameState.HOTBAR_SIZE):
 		if event.is_action_pressed("hotbar_%d" % (i + 1)):
@@ -361,8 +373,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.flash("Dano ligado: os mobs tiram vida." if hurts else "Dano desligado.")
 
 
-## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
-## difícil na hora, também para os esqueletos que já estão de pé.
+## Um golpe com o que está na mão, se o anterior já acabou.
+func _swing() -> void:
+	if explorer.attack():
+		_swing_first_person_sword()
+
+
+## Segurando o clique, um golpe sai atrás do outro. A tocha fica de fora: ela
+## se finca uma por clique, para não gastar todas de uma vez.
+func _keep_swinging() -> void:
+	if not Input.is_action_pressed("attack"):
+		_holding_attack = false
+	elif _holding_attack and not (explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH):
+		_swing()
+
+
 func level_id() -> int:
 	return int(level["id"])
 
@@ -370,6 +395,7 @@ func level_id() -> int:
 ## O mago lançou (a bola de gelo) ou o ranger atirou (a flecha): o tiro sai
 ## dele em direção ao explorador.
 func _on_enemy_cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3) -> void:
+	Sfx.play_at("flecha" if enemy.arrow else "gelo", from, 3.0)
 	var bolt := IceBolt.make(from, direction, enemy.damage, explorer, layout, enemy.arrow)
 	bolt.blocked = dungeon_floor.on_shelf
 	if SkeletonEnemy.CULTISTS.has(enemy.kind):
@@ -416,14 +442,18 @@ func _on_summoned(enemy: SkeletonEnemy) -> void:
 	skeleton.set_meta("summon_room", room)
 	skeleton.rotation.y = angle
 	skeleton.rise()
+	Sfx.play_at("ossos", spot, 0.0, 0.75)
 	DustCloud.spawn(self, spot + Vector3(0.0, 0.1, 0.0))
 
 
+## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
+## difícil na hora, também para os esqueletos que já estão de pé.
 func light_spare_torch() -> bool:
 	if not spare_torch or finished:
 		return false
 	spare_torch = false
 	torch_left = torch_time
+	Sfx.play("tocha")
 	difficulty += DIFFICULTY_PER_TORCH
 	for enemy in enemies:
 		if is_instance_valid(enemy):
@@ -479,6 +509,7 @@ func _physics_process(delta: float) -> void:
 	if finished:
 		_end_wait = maxf(_end_wait - delta, 0.0)
 		return
+	_keep_swinging()
 	if not GameState.debug_mode and not in_king_fight():
 		torch_left = maxf(torch_left - delta, 0.0)
 	# A chama enfraquece no fim.
@@ -520,7 +551,7 @@ func _process(_delta: float) -> void:
 		"cache":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
 		"rock":
-			hud.set_hint([["Clique / " + GameSettings.key_text("attack"), _rock_hint()]])
+			hud.set_hint([["Segure o clique", _rock_hint()]])
 		_:
 			if spare_torch:
 				hud.set_hint([[GameSettings.key_text("use_torch"), "acender a tocha nova (mais difícil)"]])
@@ -541,6 +572,8 @@ func _collect_loot() -> void:
 
 func collect(pickup: LootPickup) -> void:
 	loot.erase(pickup)
+	var special := pickup.is_torch() or pickup.is_recipe() or pickup.is_armor()
+	Sfx.play("achado" if special else "item", -2.0 if special else -6.0)
 	if pickup.is_torch():
 		spare_torch = true
 		hud.flash("Uma tocha! %s acende e renova a luz, mas a masmorra fica mais difícil." % GameSettings.key_text("use_torch"))
@@ -578,6 +611,7 @@ func drop(item: String, amount: int, from: Vector3) -> LootPickup:
 
 func _on_enemy_died(enemy: SkeletonEnemy) -> void:
 	enemies.erase(enemy)
+	Sfx.play_at("ossos", enemy.global_position, 4.0)
 	if enemy.summoner != null:
 		# Os invocados não deixam nada.
 		return
@@ -646,6 +680,7 @@ func open_chest() -> void:
 		hud.flash("Trancado! O baú só abre depois que o rei cair.")
 		return
 	chest_opened = true
+	Sfx.play("bau")
 	explorer.play_interact()
 	if dungeon_floor.chest_lid != null:
 		var tween := create_tween()
@@ -706,6 +741,7 @@ func _on_rock_opened(tile: Vector2i) -> void:
 		var room := layout.room_at(next)
 		if room >= 0 and not _found_places.has("room_%d" % room):
 			_found_places["room_%d" % room] = true
+			Sfx.play("sala")
 			if room == layout.treasure and king_alive():
 				hud.flash("A sala do trono!")
 				return
@@ -716,6 +752,7 @@ func _on_rock_opened(tile: Vector2i) -> void:
 				if (layout.pockets[index]["rect"] as Rect2i).has_point(next):
 					if not _found_places.has("pocket_%d" % index):
 						_found_places["pocket_%d" % index] = true
+						Sfx.play("sala")
 						hud.flash("Um bolsão escondido na rocha!")
 						return
 
@@ -797,6 +834,7 @@ func place_torch() -> Node3D:
 	torch.position = spot
 	add_child(torch)
 	placed_torches.append(torch)
+	Sfx.play("tocha")
 	explorer.tool = GameState.hotbar_tool(selected_slot)
 	if explorer.tool == null:
 		_build_first_person_sword()
@@ -813,6 +851,7 @@ func open_cache(index: int) -> void:
 	if bool(cache["opened"]):
 		return
 	cache["opened"] = true
+	Sfx.play("bau")
 	explorer.play_interact()
 	var lid: Node3D = cache["lid"]
 	if lid != null:
@@ -834,6 +873,7 @@ func _on_explorer_hurt(health: float) -> void:
 
 
 func _on_explorer_died() -> void:
+	Sfx.play("desmaiou")
 	hud.set_health(0)
 	# Deixa a animação de cair terminar antes do cartão.
 	var tween := create_tween()
@@ -849,6 +889,8 @@ func finish(reason: String) -> void:
 	finished = true
 	end_reason = reason
 	explorer.controls_enabled = false
+	if reason != "fainted":
+		Sfx.play("fim_do_turno" if reason == "stairs" else "desmaiou", -2.0)
 	kept = GameState.bring_home(backpack, reason == "fainted", found_recipes, found_armor)
 	var lost := {}
 	for ingredient_id in backpack:
@@ -906,6 +948,13 @@ func _swing_first_person_sword() -> void:
 
 ## O golpe chegou ao alvo: a mão reage e a vista dá um tranco.
 func _on_explorer_struck(what: String) -> void:
+	match what:
+		"enemy":
+			Sfx.play("acertou")
+		"rock":
+			Sfx.play_any("rocha", 2, -3.0)
+		"hard":
+			Sfx.play("rocha_dura", -3.0)
 	if held != null:
 		held.impact(what)
 	var kick := {"rock": 0.3, "hard": 0.45, "enemy": 0.28}
@@ -915,21 +964,48 @@ func _on_explorer_struck(what: String) -> void:
 
 ## O escudo (se vestido) fica no canto de baixo à
 ## esquerda e sobe para a frente enquanto ele bloqueia.
-const FP_SHIELD_REST := Vector3(-0.02, -0.1, 0.06)
+const FP_SHIELD_REST := Vector3(-0.07, -0.03, 0.03)
 const FP_SHIELD_UP := Vector3(0.06, 0.03, -0.04)
 var _fp_shield: Node3D
+## A mão esquerda: atrás do escudo ou, sem ele, livre no canto.
+var _fp_left_hand: FirstPersonHand
 
 
 func _build_first_person_shield() -> void:
+	if _fp_left_hand != null:
+		_fp_left_hand.queue_free()
+	var anchor := follow_camera.hand_anchor(1)
+	_fp_left_hand = FirstPersonHand.new(anchor, -1.0, FirstPersonHand.Pose.FIST)
 	var piece := GameState.equipped_piece("shield")
 	if piece == null:
+		_fp_left_hand.scale = Vector3.ONE * HeldItem.MODEL_SCALE
+		_fp_left_hand.position = Vector3(-0.03, -0.02, 0.02)
+		_fp_left_hand.rotation_degrees = Vector3(-48.0, -14.0, -6.0)
+		anchor.add_child(_fp_left_hand)
 		return
-	_fp_shield = ArmorLook.make_shield(piece)
+	_fp_shield = Node3D.new()
 	_fp_shield.name = "FirstPersonShield"
-	_fp_shield.scale = Vector3.ONE * 0.3
 	_fp_shield.position = FP_SHIELD_REST
-	_fp_shield.rotation_degrees = Vector3(0.0, 20.0, 0.0)
-	follow_camera.hand_anchor(1).add_child(_fp_shield)
+	anchor.add_child(_fp_shield)
+	# O emblema fica para o inimigo; daqui se vê o avesso, com a mão na alça.
+	var shield := ArmorLook.make_shield(piece)
+	shield.scale = Vector3.ONE * 0.3
+	shield.position.z = -0.04
+	shield.rotation_degrees = Vector3(0.0, 200.0, 0.0)
+	_fp_shield.add_child(shield)
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = ToolModels.LEATHER
+	# A alça: a barra que a mão fecha e os dois apoios até o escudo.
+	for part: Array in [[Vector3(0.016, 0.09, 0.016), Vector3.ZERO], [Vector3(0.016, 0.014, 0.045), Vector3(0.0, 0.045, -0.02)], [Vector3(0.016, 0.014, 0.045), Vector3(0.0, -0.045, -0.02)]]:
+		var bar := BoxMesh.new()
+		bar.size = part[0]
+		bar.material = leather
+		var piece_of_grip := MeshInstance3D.new()
+		piece_of_grip.mesh = bar
+		piece_of_grip.position = part[1]
+		_fp_shield.add_child(piece_of_grip)
+	_fp_left_hand.scale = Vector3.ONE * HeldItem.MODEL_SCALE
+	_fp_shield.add_child(_fp_left_hand)
 
 
 ## Trocou de armadura pela tela de inventário: o explorador, os corações, a

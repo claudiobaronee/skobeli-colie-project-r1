@@ -31,11 +31,10 @@ const DOOR_WIDTH_SCALE := 2.0
 const DOOR_GAP := 2.0
 ## Quanto tempo a folha da porta leva para abrir ou fechar.
 const DOOR_SWING_TIME := 0.6
-## A boca de caverna que desce à masmorra (3 m de largura, o tamanho dos
-## blocos da parede do antigo salão de pedra), com o vão da porta.
+## O portal da masmorra (DungeonGate) fica alinhado aos blocos de 3 m da
+## parede do antigo salão de pedra.
 const HALL_WALL_SCALE := 0.75
 const HALL_WALL_STEP := 4.0 * HALL_WALL_SCALE
-const CAVE_GAP_HEIGHT := 1.65
 
 const TORCH_COLOR := Color("ff9a4a")
 const CANDLE_COLOR := Color("ffb45e")
@@ -73,7 +72,9 @@ func _ready() -> void:
 	_build_environment()
 	_build_floor()
 	_build_tavern_walls()
-	_build_cave_mouth(cave_center(entrance_z))
+	var gate := DungeonGate.new()
+	gate.position = cave_center(entrance_z)
+	add_child(gate)
 	_build_tavern_decoration()
 	_build_ceiling()
 	_build_roof()
@@ -288,70 +289,6 @@ func is_door_open() -> bool:
 static func cave_center(p_entrance_z: float) -> Vector3:
 	var first := -HALL_MARGIN + HALL_WALL_STEP * 0.5
 	return Vector3(-HALL_MARGIN, 0.0, first + HALL_WALL_STEP * roundf((p_entrance_z - first) / HALL_WALL_STEP))
-
-
-## A boca de caverna que desce à masmorra, no morro da borda oeste: dois lados e o alto de rocha em volta de um vão do tamanho do da
-## porta (2 m de largura por 1,65 m de altura), um túnel escuro por trás com
-## degraus descendo e a luz azulada que vem lá de baixo.
-func _build_cave_mouth(center: Vector3) -> void:
-	var mouth := Node3D.new()
-	mouth.name = "DungeonCave"
-	mouth.position = center
-	add_child(mouth)
-	var height := HALL_WALL_STEP
-	var depth := 1.0
-	var side_width := (HALL_WALL_STEP - DOOR_GAP) * 0.5
-	for side in [-1.0, 1.0]:
-		var jamb_z: float = side * (DOOR_GAP * 0.5 + side_width * 0.5)
-		var body := StaticBody3D.new()
-		body.collision_layer = WALL_LAYER | 1
-		body.position = center + Vector3(0.0, height * 0.5, jamb_z)
-		add_child(body)
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(depth, height, side_width)
-		shape.shape = box
-		body.add_child(shape)
-	# A rocha em volta do vão: dois pilares calombudos e uma laje por cima,
-	# mais largos que a colisão, para a boca parecer cavada no morro.
-	var rock_material := VillageKit.rock_material(0.35, Color("c8bcb0"))
-	var blobs := [
-		[Vector3(-0.1, 1.9, 2.4), Vector3(0.95, 2.1, 1.15), 31],
-		[Vector3(-0.1, 1.9, -2.4), Vector3(0.95, 2.1, 1.15), 32],
-		[Vector3(-0.2, 3.25, 0.0), Vector3(1.0, 1.25, 1.9), 33],
-		[Vector3(-0.4, 4.0, 1.3), Vector3(1.1, 1.0, 1.4), 34],
-		[Vector3(-0.4, 3.9, -1.4), Vector3(1.1, 1.0, 1.3), 35],
-	]
-	for blob in blobs:
-		var piece := _mesh(mouth, CaveDressing.rock_blob(blob[2], Color("3d3530"), Color("8a7c6c"), 0.22), blob[0], rock_material)
-		piece.scale = blob[1]
-		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	# Pedras soltas em volta do vão, para o arco não parecer uma caixa.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 23
-	for index in range(9):
-		var t := float(index) / 8.0
-		var arc := Vector3(depth * 0.45, CAVE_GAP_HEIGHT * sin(t * PI) + 0.15, cos(t * PI) * (DOOR_GAP * 0.5 + 0.1))
-		var radius := rng.randf_range(0.2, 0.34)
-		var stone := _mesh(mouth, CaveDressing.rock_blob(40 + index, Color("3d3530"), Color("8a7c6c"), 0.3), arc, rock_material)
-		stone.scale = Vector3(radius, radius * rng.randf_range(0.7, 1.0), radius * 1.2)
-	# O túnel: paredes, teto e o fundo pretos, e os degraus descendo.
-	var dark := CaveDressing.plain(Color("0d0b10"), 1.0)
-	var tunnel_length := 4.0
-	for side in [-1.0, 1.0]:
-		_box_mesh(mouth, Vector3(tunnel_length, CAVE_GAP_HEIGHT + 2.0, 0.2), Vector3(-depth * 0.5 - tunnel_length * 0.5, CAVE_GAP_HEIGHT * 0.5 - 1.0, side * (DOOR_GAP * 0.5 + 0.1)), dark)
-	_box_mesh(mouth, Vector3(tunnel_length, 0.2, DOOR_GAP + 0.4), Vector3(-depth * 0.5 - tunnel_length * 0.5, CAVE_GAP_HEIGHT + 0.1, 0.0), dark)
-	_box_mesh(mouth, Vector3(0.2, CAVE_GAP_HEIGHT + 2.0, DOOR_GAP + 0.4), Vector3(-depth * 0.5 - tunnel_length, CAVE_GAP_HEIGHT * 0.5 - 1.0, 0.0), dark)
-	var step_material := CaveDressing.plain(CaveDressing.ROCK_DARK.darkened(0.3), 1.0)
-	for index in range(6):
-		var step_top := -0.25 * float(index + 1)
-		_box_mesh(mouth, Vector3(0.5, 0.25, DOOR_GAP - 0.1), Vector3(-depth * 0.5 - 0.25 - 0.5 * float(index), step_top - 0.125, 0.0), step_material)
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(-depth * 0.5 - 2.0, -0.6, 0.0)
-	glow.light_color = Color("7fa2ff")
-	glow.light_energy = 1.6
-	glow.omni_range = 3.5
-	mouth.add_child(glow)
 
 
 ## Barris, prateleiras, bandeiras e velas dentro da taverna.

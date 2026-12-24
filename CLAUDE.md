@@ -11,15 +11,17 @@ descreve as regras, os controles e o cardápio.
 - `main.tscn` + `scripts/restaurant_demo.gd`: a cena e o script principal (montagem do
   salão, garçom, turno e interações).
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
-  paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio), `Drink` (cerveja e chá: `BeerMug` e `TeaCup`), `HerbPie`, `KingBanquet` e `DustCloud`.
+  paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio), `OrderOdds` (a chance de cada pedido, em regras que multiplicam o peso do prato), `Drink` (cerveja e chá: `BeerMug` e `TeaCup`), `HerbPie`, `KingBanquet`, `ServingStreak` (o combo de servir depressa) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), despensa, minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
+  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), o plano do dia (`DayPlan`: o prato em alta, o evento e a hora do rush; `Traffic`, em regras, diz quantos grupos vêm e quando), despensa, minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
   `user://save_1.json` (pelo editor, F5 ou F6, sempre um jogo novo em `user://save_editor.json`); `RecipeData`, `IngredientData`, `UpgradeData`, `MineralData` e `ToolData` são os Resources de `data/`, que o
   `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
   (`UiIcons`) o menu do Esc (`PauseMenu`) e os painéis da taverna antes do turno (`TavernPanel`, com a
   lousa do cardápio `MenuPanel` e o baú de melhorias `UpgradePanel`).
-- `scripts/settings/`: `GameSettings`, as teclas e a câmera que o jogador escolhe no menu,
+- `scripts/audio/sfx.gd` (`Sfx`): todos os sons, por nome de arquivo (`Sfx.play("moeda")`), a música e o burburinho; os `.wav` de
+  `assets/audio/` saem de `tools/gerar_sons.js` e som novo entra lá.
+- `scripts/settings/`: `GameSettings`, as teclas, a câmera e os volumes que o jogador escolhe no menu,
   salvas em `user://configuracoes.cfg`. As teclas padrão ficam em `GameSettings.DEFAULT_KEYS`;
   ação nova aparece sozinha no menu, dê um nome a ela em `GameSettings.ACTION_LABELS`.
 - `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pela boca de caverna do morro do vilarejo, em frente à porta da taverna.
@@ -30,12 +32,12 @@ descreve as regras, os controles e o cardápio.
   com as salas soltas dentro da rocha maciça, sem corredor (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`),
   `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `RockMass` a rocha em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
   rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`),
-  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
+  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço, `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
   KayKit e a aranha de `assets/opengameart_spider/`; vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.
-- `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e a boca de caverna;
+- `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
   e a floresta que fecha o mapa); `Village.bounds()` é até onde o garçom anda lá fora.
   `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e
@@ -59,7 +61,7 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
   Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` e da masmorra:
-  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` e da cerveja: `-s tests/test_beer.gd` (saem com código 1 se algo falhar).
+  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` e do plano do dia: `-s tests/test_day.gd` (saem com código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo

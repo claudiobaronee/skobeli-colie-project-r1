@@ -6,11 +6,14 @@ extends Resource
 ## casa. Cada .tres fica em data/tools/ e é listado no Catalog.
 
 enum Kind { SWORD, PICKAXE, TORCH }
+## O desenho do modelo na mão (ToolModels).
+enum Look { OLD, STONE, IRON }
 
 @export var id: String
 @export var name: String
 @export var icon: Texture2D
 @export var kind := Kind.SWORD
+@export var look := Look.OLD
 ## Quanto um golpe tira dos esqueletos (a armadura soma o dela).
 @export var damage := 1
 ## Quanto um golpe tira da dureza da rocha (MineralData.hardness).

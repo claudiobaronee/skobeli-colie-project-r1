@@ -695,9 +695,10 @@ func _chips(point: Vector3, amount: int, color: Color) -> void:
 	dust.mesh = puff
 	add_child(dust)
 	dust.emitting = true
-	get_tree().create_timer(1.6).timeout.connect(func() -> void:
-		particles.queue_free()
-		dust.queue_free())
+	# Ligado direto neles: se a cena sair antes, não sobra nada para apagar.
+	var timer := get_tree().create_timer(1.6)
+	timer.timeout.connect(particles.queue_free)
+	timer.timeout.connect(dust.queue_free)
 
 
 static var _puff: GradientTexture2D

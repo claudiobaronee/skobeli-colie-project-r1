@@ -96,6 +96,7 @@ var _swing_left := 0.0
 var _combo := 0
 var _invulnerable := 0.0
 var _knock := Vector3.ZERO
+var _steps := Sfx.Steps.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -126,7 +127,7 @@ func _ready() -> void:
 		hand.name = "SwordHand"
 		hand.bone_name = "handslot.r"
 		skeleton.add_child(hand)
-		var sword := make_sword(Color("cfd6db"))
+		var sword := ToolModels.sword(ToolData.Look.OLD, Color("cfd6db"))
 		sword.scale = Vector3.ONE / MODEL_SCALE
 		hand.add_child(sword)
 	_animation = RigAnimations.attach(model, ANIMATIONS, LOOPING)
@@ -146,55 +147,14 @@ func _ready() -> void:
 	add_child(torch_light)
 
 
-## Uma espada de caixas: lâmina, guarda dourada, cabo de couro e pomo. Fica de
-## pé, com o cabo na origem (onde a mão segura). Medidas em metros.
-static func make_sword(blade_color: Color) -> Node3D:
-	var sword := Node3D.new()
-	sword.name = "Sword"
-	var parts := [
-		[Vector3(0.05, 0.62, 0.014), Vector3(0.0, 0.44, 0.0), blade_color, 0.85],
-		[Vector3(0.018, 0.58, 0.016), Vector3(0.0, 0.43, 0.0), blade_color.lightened(0.3), 0.9],
-		[Vector3(0.22, 0.035, 0.05), Vector3(0.0, 0.12, 0.0), Color("d9a441"), 0.7],
-		[Vector3(0.036, 0.17, 0.036), Vector3(0.0, 0.03, 0.0), Color("5a3520"), 0.0],
-		[Vector3(0.06, 0.05, 0.06), Vector3(0.0, -0.075, 0.0), Color("d9a441"), 0.7],
-	]
-	for part in parts:
-		var mesh := BoxMesh.new()
-		mesh.size = part[0]
-		var piece := MeshInstance3D.new()
-		piece.mesh = mesh
-		piece.position = part[1]
-		var material := StandardMaterial3D.new()
-		material.albedo_color = part[2]
-		# Pouco metálico: sem reflexos no ambiente, metal demais fica preto.
-		material.metallic = part[3] * 0.3
-		material.roughness = 0.35 if part[3] > 0.0 else 0.8
-		material.metallic_specular = 0.8
-		piece.material_override = material
-		sword.add_child(piece)
-	return sword
-
-
-## Uma picareta de caixas: cabo de madeira e a cabeça curva (duas pontas)
-## da cor do material. Fica de pé, com o cabo na origem.
-static func make_pickaxe(head_color: Color) -> Node3D:
-	var pickaxe := Node3D.new()
-	pickaxe.name = "Pickaxe"
-	_box_part(pickaxe, Vector3(0.04, 0.66, 0.04), Vector3(0.0, 0.26, 0.0), Vector3.ZERO, Color("8a5a32"), 0.0)
-	_box_part(pickaxe, Vector3(0.07, 0.08, 0.08), Vector3(0.0, 0.58, 0.0), Vector3.ZERO, head_color.darkened(0.2), 0.6)
-	for side in [-1.0, 1.0]:
-		_box_part(pickaxe, Vector3(0.2, 0.05, 0.05), Vector3(side * 0.12, 0.565, 0.0), Vector3(0.0, 0.0, side * -14.0), head_color, 0.6)
-		_box_part(pickaxe, Vector3(0.09, 0.035, 0.035), Vector3(side * 0.26, 0.515, 0.0), Vector3(0.0, 0.0, side * -32.0), head_color.lightened(0.15), 0.6)
-	return pickaxe
-
-
 ## Uma tocha de mão: cabo de madeira, a ponta enrolada e a chama que brilha.
 ## Fincada no chão (placed), é maior, fica de pé e acende uma luz quente.
 static func make_torch(placed: bool) -> Node3D:
 	var torch := Node3D.new()
 	torch.name = "Torch"
 	var stick := 1.1 if placed else 0.5
-	_box_part(torch, Vector3(0.05, stick, 0.05), Vector3(0.0, stick * 0.5, 0.0), Vector3.ZERO, Color("7a4a2a"), 0.0)
+	var thick := 0.05 if placed else 0.036
+	_box_part(torch, Vector3(thick, stick, thick), Vector3(0.0, stick * 0.5, 0.0), Vector3.ZERO, Color("7a4a2a"), 0.0)
 	_box_part(torch, Vector3(0.08, 0.1, 0.08), Vector3(0.0, stick, 0.0), Vector3.ZERO, Color("3a2a22"), 0.0)
 	var flame := MeshInstance3D.new()
 	var flame_mesh := SphereMesh.new()
@@ -283,7 +243,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	else:
 		velocity.y -= _gravity * delta
+	var before := global_position
 	move_and_slide()
+	if _dash_left <= 0.0:
+		var walked := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+		_steps.walk(walked if moving else 0.0, running, "terra")
 
 	if _action_lock > 0.0:
 		_action_lock = maxf(_action_lock - delta, 0.0)
@@ -313,6 +277,7 @@ func attack() -> bool:
 	_swing_left = ATTACK_COOLDOWN
 	_attack_cooldown = ATTACK_COOLDOWN
 	_hit_in = ATTACK_HIT_DELAY
+	Sfx.play("golpe", -3.0, 1.0, 0.1)
 	_warn_enemies()
 	return true
 
@@ -400,6 +365,7 @@ func dash() -> bool:
 	_swing_left = 0.0
 	_hit_in = -1.0
 	_play("dash")
+	Sfx.play("dash", -4.0)
 	_action_lock = DASH_TIME + 0.12
 	return true
 
@@ -419,6 +385,7 @@ func take_hit(damage: float, from_direction: Vector3) -> bool:
 	health = maxf(health - damage_taken(damage, blocked), 0.0)
 	_invulnerable = INVULNERABLE_TIME * (0.5 if blocked else 1.0)
 	_hit_in = -1.0
+	Sfx.play("bloqueio" if blocked else "dano")
 	hurt.emit(health)
 	if health <= 0.001:
 		health = 0.0

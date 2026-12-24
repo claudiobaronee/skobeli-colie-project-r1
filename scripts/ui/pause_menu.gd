@@ -1,9 +1,10 @@
 class_name PauseMenu
 extends CanvasLayer
-## O menu do Esc: pausa o turno e mostra duas abas.
+## O menu do Esc: pausa o turno e mostra três abas.
 ## - Controles: cada ação com a tecla dela; clicar na tecla e apertar outra
 ##   troca (Esc cancela). Se a tecla nova já era de outra ação, as duas trocam.
 ## - Câmera: sensibilidade do mouse, campo de visão e eixo Y invertido.
+## - Som: volume da música e dos efeitos.
 ## Tudo fica salvo pelo GameSettings.
 
 ## A câmera mudou (sensibilidade, campo de visão ou eixo Y).
@@ -27,6 +28,10 @@ var _sensitivity_label: Label
 var _fov_slider: HSlider
 var _fov_label: Label
 var _invert_check: CheckButton
+var _music_slider: HSlider
+var _music_label: Label
+var _effects_slider: HSlider
+var _effects_label: Label
 var _syncing := false
 
 
@@ -128,6 +133,7 @@ func _build() -> void:
 	column.add_child(_tabs)
 	_tabs.add_child(_build_controls_tab())
 	_tabs.add_child(_build_camera_tab())
+	_tabs.add_child(_build_sound_tab())
 	_tabs.tab_changed.connect(func(_tab: int) -> void: _cancel_rebind())
 
 	_hint = Label.new()
@@ -176,18 +182,24 @@ func _build_controls_tab() -> Control:
 		row.add_child(button)
 		list.add_child(row)
 		_key_buttons[action] = button
-	var esc_row := HBoxContainer.new()
-	var esc_label := Label.new()
-	esc_label.text = "Menu e pausa"
-	esc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	esc_row.add_child(esc_label)
-	var esc_key := Button.new()
-	esc_key.text = "Esc"
-	esc_key.disabled = true
-	esc_key.custom_minimum_size = Vector2(240, 48)
-	esc_row.add_child(esc_key)
-	list.add_child(esc_row)
+	list.add_child(_fixed_row("Cavar e atacar (segurar; na masmorra)", "Clique"))
+	list.add_child(_fixed_row("Menu e pausa", "Esc"))
 	return scroll
+
+
+## Uma linha que só informa: esta tecla não se troca.
+func _fixed_row(text: String, key: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var button := Button.new()
+	button.text = key
+	button.disabled = true
+	button.custom_minimum_size = Vector2(240, 48)
+	row.add_child(button)
+	return row
 
 
 func _build_camera_tab() -> Control:
@@ -215,6 +227,29 @@ func _build_camera_tab() -> Control:
 		settings.invert_y = on
 		_camera_setting_changed())
 	box.add_child(_setting_row("Inverter eixo Y do mouse", _invert_check))
+	return box
+
+
+func _build_sound_tab() -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Som"
+	box.add_theme_constant_override("separation", 22)
+
+	_music_slider = _make_slider(0.0, 1.0, 0.05)
+	_music_label = Label.new()
+	_music_slider.value_changed.connect(func(value: float) -> void:
+		settings.music_volume = value
+		_sound_setting_changed())
+	box.add_child(_setting_row("Música", _music_slider, _music_label))
+
+	_effects_slider = _make_slider(0.0, 1.0, 0.05)
+	_effects_label = Label.new()
+	_effects_slider.value_changed.connect(func(value: float) -> void:
+		settings.effects_volume = value
+		_sound_setting_changed())
+	# Ao soltar a barra, uma moeda mostra como ficou.
+	_effects_slider.drag_ended.connect(func(_changed: bool) -> void: Sfx.play("moeda"))
+	box.add_child(_setting_row("Efeitos e burburinho", _effects_slider, _effects_label))
 	return box
 
 
@@ -270,12 +305,23 @@ func _camera_setting_changed() -> void:
 	camera_changed.emit()
 
 
+func _sound_setting_changed() -> void:
+	if _syncing:
+		return
+	settings.apply_volumes()
+	settings.save_file()
+	_refresh()
+
+
 func _on_restore_defaults() -> void:
 	_cancel_rebind()
 	if _tabs.current_tab == 0:
 		settings.restore_default_keys()
 		_hint.text = "Teclas padrão de volta."
 		keys_changed.emit()
+	elif _tabs.current_tab == 2:
+		settings.restore_default_sound()
+		_hint.text = "Volumes padrão de volta."
 	else:
 		settings.restore_default_camera()
 		_hint.text = "Câmera padrão de volta."
@@ -293,6 +339,10 @@ func _refresh() -> void:
 	_fov_slider.value = settings.fov
 	_fov_label.text = "%d°" % roundi(settings.fov)
 	_invert_check.button_pressed = settings.invert_y
+	_music_slider.value = settings.music_volume
+	_music_label.text = "%d%%" % roundi(settings.music_volume * 100.0)
+	_effects_slider.value = settings.effects_volume
+	_effects_label.text = "%d%%" % roundi(settings.effects_volume * 100.0)
 	_syncing = false
 
 
