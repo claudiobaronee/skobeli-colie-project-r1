@@ -53,6 +53,8 @@ var _stock_row: HBoxContainer
 var _stock_labels: Array[Label] = []
 var _stock_icons: Array[TextureRect] = []
 var _last_values := {}
+## O bilhete do dia, antes de abrir o salão.
+var _day_note: DayNote
 
 
 func _ready() -> void:
@@ -66,6 +68,10 @@ func _ready() -> void:
 	_build_hands()
 	_build_menu_hint()
 	_build_hint()
+	_day_note = DayNote.new()
+	_day_note.position = Vector2(MARGIN, TOP_BAR_HEIGHT + MARGIN)
+	_day_note.visible = false
+	add_child(_day_note)
 
 
 # --- Topo ---------------------------------------------------------------
@@ -124,13 +130,21 @@ func _build_top_bar() -> void:
 	row.add_child(_lost_label)
 	bar.add_child(_score_pill)
 
-	# O combo só aparece quando há um.
+	# O combo só aparece quando há um, ao lado das mãos (o topo já está cheio).
 	var combo_parts := _make_pill(UiIcons.STAR)
 	_combo_pill = combo_parts[0]
 	_combo_label = combo_parts[1]
 	_combo_label.add_theme_color_override("font_color", UiIcons.ACCENT)
 	_combo_pill.visible = false
-	bar.add_child(_combo_pill)
+	_combo_pill.anchor_left = 0.5
+	_combo_pill.anchor_right = 0.5
+	_combo_pill.anchor_top = 1.0
+	_combo_pill.anchor_bottom = 1.0
+	_combo_pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_combo_pill.offset_left = SLOT_SIZE + 36.0
+	_combo_pill.offset_right = SLOT_SIZE + 36.0
+	_combo_pill.offset_bottom = -MARGIN - 20.0
+	add_child(_combo_pill)
 
 
 ## Devolve [pílula, rótulo, linha] para quem quiser pôr mais coisas na linha.
@@ -231,6 +245,13 @@ func set_hint(parts: Array) -> void:
 		_hint_row.add_child(_make_spacer(8))
 
 
+## O bilhete do dia no canto; sem plano, some.
+func show_day_note(plan: DayPlan, groups := 0, capped := false) -> void:
+	_day_note.visible = plan != null
+	if plan != null:
+		_day_note.show_plan(plan, {}, groups, capped)
+
+
 ## Um aviso curto que some sozinho.
 func flash(text: String) -> void:
 	_notice.text = text
@@ -245,7 +266,8 @@ func flash(text: String) -> void:
 
 
 ## Os pratos do cardápio do turno e quantas porções a despensa ainda dá de
-## cada um. items: [[ícone, porções], ...]. Um prato esgotado fica apagado.
+## cada um. items: [[ícone, porções, demanda], ...], em que a demanda é um texto
+## como "3/8" no prato que estão pedindo, ou "". Um prato esgotado fica apagado.
 func update_menu_stock(items: Array) -> void:
 	if _stock_pill == null:
 		var parts := _make_pill(UiIcons.NOTEPAD)
@@ -271,6 +293,10 @@ func update_menu_stock(items: Array) -> void:
 		_stock_icons[index].texture = items[index][0]
 		_stock_icons[index].modulate = Color.WHITE if portions > 0 else Color(1, 1, 1, 0.3)
 		_set_value(_stock_labels[index], _stock_pill, "stock_%d" % index, portions)
+		var demand := String(items[index][2])
+		if not demand.is_empty():
+			_stock_labels[index].text = "%d  (%s)" % [portions, demand]
+		_stock_labels[index].add_theme_color_override("font_color", UiIcons.CREAM if demand.is_empty() else UiIcons.ACCENT)
 
 
 ## Atualiza um número e, se ele mudou, dá um pulinho na pílula.
@@ -577,6 +603,8 @@ func show_summary(stats: Dictionary) -> void:
 		[UiIcons.MOP, str(stats.get("messes", 0))],
 		[UiIcons.CLOCK, "+%ds" % roundi(float(stats["closing_time"]))],
 	]
+	if stats.has("demand"):
+		rows.append([stats["demand_icon"], "%s da demanda" % stats["demand"]])
 	if int(stats.get("best_streak", 0)) > 1:
 		rows.append([UiIcons.STAR, "combo x%d" % int(stats["best_streak"])])
 	if int(stats["sent_home"]) > 0:

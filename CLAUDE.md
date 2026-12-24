@@ -13,7 +13,7 @@ descreve as regras, os controles e o cardápio.
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio), `ServingStreak` (o combo de servir depressa) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), despensa, minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
+  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), o plano do dia (`DayPlan`: a demanda, os eventos, quantos grupos vêm e a hora do rush), despensa, minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
   `user://save_1.json` (pelo editor, F5 ou F6, sempre um jogo novo em `user://save_editor.json`); `RecipeData`, `IngredientData`, `UpgradeData`, `MineralData` e `ToolData` são os Resources de `data/`, que o
   `Catalog` carrega.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
@@ -61,7 +61,7 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
   Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` e da masmorra:
-  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` e do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` (saem com código 1 se algo falhar).
+  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` e do plano do dia: `-s tests/test_day.gd` (saem com código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo

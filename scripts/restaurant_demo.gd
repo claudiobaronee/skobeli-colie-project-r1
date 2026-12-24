@@ -85,8 +85,10 @@ const WATER_SHADER := preload("res://scripts/world/water.gdshader")
 const SINK_SPOT := Vector3(13.9, 0.0, 12.6)
 ## Altura, acima da mesa, da ponta do balão que mostra o que ela precisa.
 const TABLE_BUBBLE_HEIGHT := 2.0
-## Segundos entre um grupo e o próximo.
-const SPAWN_INTERVAL := 12.0
+## Quanto um grupo que acha a fila cheia espera por uma vaga antes de desistir.
+const FULL_QUEUE_WAIT := 6.0
+## A música anda um pouco mais depressa na hora do rush.
+const MUSIC_BUSY := 1.07
 ## Os pratos prontos ficam enfileirados no balcão de retirada, centralizados nele.
 const COUNTER_FOOD_CENTER := Vector3(ROOM_SIZE * 0.5, COUNTER_TOP + 0.05, 14.15)
 const COUNTER_FOOD_SPACING := 0.85
@@ -151,7 +153,17 @@ var customer_animations: Dictionary = {}
 ## garçom), ou null. Já saiu da fila, mas ainda gasta a paciência da fila.
 var escorted: GuestGroup
 var shift_time_left := SHIFT_DURATION
-var spawn_timer := 2.0
+## O plano do dia deste turno. Fica aqui porque, no resumo, o GameState já está
+## no dia seguinte.
+var plan := GameState.day_plan
+## Os segundos do turno em que os próximos grupos chegam.
+var arrivals: Array[float] = []
+## Quantos grupos ainda chegam antes do crítico (-1: ele não vem ou já veio).
+var critic_in := -1
+var critic: GuestGroup
+var in_rush := false
+## Porções da demanda do dia já servidas.
+var demand_served := 0
 var cash := 0
 var tips := 0
 var served_groups := 0
@@ -261,10 +273,7 @@ func _process(delta: float) -> void:
 		closing_time += delta
 	else:
 		shift_time_left = maxf(shift_time_left - delta, 0.0)
-		spawn_timer -= delta
-		if spawn_timer <= 0.0:
-			_spawn_waiting_group()
-			spawn_timer = SPAWN_INTERVAL
+		_update_arrivals()
 
 	_count_lost(guest_queue.update(delta))
 	_update_escorted(delta)
@@ -282,6 +291,39 @@ func _process(delta: float) -> void:
 	_update_hud()
 
 
+## Quem chega agora, pelo ritmo do dia. Com a fila cheia, o próximo espera um
+## pouco por uma vaga antes de ir embora.
+func _update_arrivals() -> void:
+	var now := SHIFT_DURATION - shift_time_left
+	var rush := plan.is_rush(now / SHIFT_DURATION)
+	if rush and not in_rush:
+		Sfx.play("fechando", -6.0, 1.3)
+		if hud != null:
+			hud.flash("Hora do rush!")
+	in_rush = rush
+	if arrivals.is_empty() or now < arrivals[0]:
+		return
+	if guest_queue.is_full() and now < arrivals[0] + FULL_QUEUE_WAIT:
+		return
+	arrivals.remove_at(0)
+	_spawn_waiting_group()
+
+
+func _groups_today() -> int:
+	return plan.groups(GameState.rating(), GameState.reputation, tables.size())
+
+
+## O crítico saiu sem comer: a nota ruim dele também vale por várias.
+func _lose_critic(score: int) -> void:
+	if critic == null or critic.state != GuestGroup.State.GONE:
+		return
+	critic = null
+	for _index in range(DayPlan.CRITIC_WEIGHT - 1):
+		shift_scores.append(score)
+	if hud != null:
+		hud.flash("O crítico foi embora sem comer!")
+
+
 ## Grupos que desistiram: cada um conta como perdido e deixa a nota mais baixa.
 func _count_lost(count: int) -> void:
 	if count <= 0:
@@ -292,6 +334,7 @@ func _count_lost(count: int) -> void:
 		Sfx.play("combo_perdido")
 	for _index in range(count):
 		shift_scores.append(Reputation.GAVE_UP_SCORE)
+	_lose_critic(Reputation.GAVE_UP_SCORE)
 
 
 ## Time is up: nobody new comes in and the queue goes home. The groups still
@@ -309,6 +352,7 @@ func _start_closing() -> void:
 	for _index in range(sent_home_groups):
 		shift_scores.append(Reputation.SENT_HOME_SCORE)
 	guest_queue.clear()
+	_lose_critic(Reputation.SENT_HOME_SCORE)
 
 
 ## The service is over when every table is free, the floor is clean and the
@@ -436,7 +480,7 @@ func _update_sound() -> void:
 	var rush := 0.0
 	if open and not closing:
 		rush = clampf(1.0 - shift_time_left / RUSH_TIME, 0.0, 1.0)
-	Sfx.music_speed(lerpf(1.0, MUSIC_RUSH, rush))
+	Sfx.music_speed(maxf(lerpf(1.0, MUSIC_RUSH, rush), MUSIC_BUSY if open and in_rush and not closing else 1.0))
 	var people := 0
 	if open:
 		for table in tables:
@@ -1023,7 +1067,15 @@ func _try_open_restaurant() -> void:
 func _open_restaurant() -> void:
 	menu = Menu.from_board(GameState.board_recipes())
 	planning = false
-	spawn_timer = 2.0
+	arrivals = plan.arrival_times(_groups_today(), SHIFT_DURATION)
+	in_rush = false
+	demand_served = 0
+	critic = null
+	critic_in = -1
+	if plan.has_critic():
+		# No meio do rush.
+		var peak := (plan.rush_start + DayPlan.RUSH_LENGTH * 0.5) * SHIFT_DURATION
+		critic_in = arrivals.filter(func(time: float) -> bool: return time < peak).size()
 	streak.reset()
 	Sfx.play("abrir_salao", -2.0)
 
@@ -1057,8 +1109,40 @@ func _hint_parts() -> Array:
 func _menu_stock() -> Array:
 	var items := []
 	for dish in menu.dishes:
-		items.append([dish.icon, GameState.portions_available(dish)])
+		var wanted := dish.id == plan.recipe_id
+		items.append([dish.icon, GameState.portions_available(dish), "%d/%d" % [demand_served, plan.portions] if wanted else ""])
 	return items
+
+
+## Quantas porções da demanda ainda não foram pedidas por ninguém.
+func _demand_open() -> int:
+	var open := plan.portions - demand_served
+	for table in tables:
+		if table.state == Table.State.WAITING_FOR_FOOD:
+			open -= table.order.premium_portions
+	return maxi(open, 0)
+
+
+## O que o grupo pede: muitas vezes o prato da demanda, se ele está no
+## cardápio e dá para todos; senão, o de sempre.
+func _choose_dish(group: GuestGroup) -> RecipeData:
+	var pantry := GameState.usable_pantry()
+	if _demand_open() > 0 and randf() < DayPlan.WANT_CHANCE:
+		for dish in menu.dishes:
+			if dish.id == plan.recipe_id and dish.portions_in(pantry) >= group.size:
+				return dish
+	return menu.choose_for(group.profile, group.size, pantry)
+
+
+## Serviu porções da demanda; a última completa o pedido do dia.
+func _count_demand(portions: int) -> void:
+	if portions <= 0:
+		return
+	demand_served += portions
+	if demand_served >= plan.portions:
+		Sfx.play("achado")
+		if hud != null:
+			hud.flash("Demanda do dia completa!")
 
 
 func _apply_camera_settings() -> void:
@@ -1073,7 +1157,7 @@ func _update_hud() -> void:
 	if hud == null:
 		return
 	if shift_finished:
-		hud.show_summary({
+		var summary := {
 			"vault": GameState.coins,
 			"cash": cash,
 			"tips": tips,
@@ -1086,13 +1170,20 @@ func _update_hud() -> void:
 			"best_streak": streak.best,
 			"closing_time": closing_time,
 			"scores": shift_scores,
-		})
+		}
+		if plan.recipe() != null:
+			summary["demand"] = "%d/%d" % [demand_served, plan.portions]
+			summary["demand_icon"] = plan.recipe().icon
+		hud.show_day_note(null)
+		hud.show_summary(summary)
 		return
 	hud.update_stats(shift_time_left, shift_time_left / SHIFT_DURATION, closing, closing_time, cash, tips, served_groups, lost_groups)
 	hud.update_combo(streak.count, streak.bonus())
 	hud.update_hands(_hand_icons())
 	hud.update_menu_stock(_menu_stock())
 	hud.set_hint(_hint_parts())
+	var noted := planning and not _panel_open() and placing.is_empty()
+	hud.show_day_note(plan if noted else null, _groups_today(), DayPlan.wanted_groups(GameState.rating(), GameState.reputation) > DayPlan.GROUPS_PER_TABLE * float(tables.size()))
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or player == null:
 		return
@@ -1151,6 +1242,8 @@ func _update_table_bubbles(camera: Camera3D, target: Variant) -> void:
 					icon = UiIcons.PERSON
 			Table.State.WAITING_TO_ORDER:
 				icon = UiIcons.NOTEPAD
+				if table.group.critic:
+					badge = UiIcons.STAR
 			Table.State.WAITING_FOR_FOOD:
 				icon = table.order.dish.icon
 				match table.order.state:
@@ -1227,7 +1320,7 @@ func _update_queue_bubbles(camera: Camera3D) -> void:
 			continue
 		var key := "group_%d" % group.id
 		keep.append(key)
-		var badge: Texture2D = UiIcons.LOST if _find_table_for(group) == null else null
+		var badge: Texture2D = UiIcons.LOST if _find_table_for(group) == null else (UiIcons.STAR if group.critic else null)
 		var bubble := hud.bubble(key)
 		bubble.show_group(group.size, guest_queue.position_of(group), group.patience_fraction(), group == selected, badge)
 		bubble.visible = true
@@ -1237,7 +1330,7 @@ func _update_queue_bubbles(camera: Camera3D) -> void:
 		var key := "group_%d" % escorted.id
 		keep.append(key)
 		var bubble := hud.bubble(key)
-		bubble.show_group(escorted.size, 0, escorted.patience_fraction(), true)
+		bubble.show_group(escorted.size, 0, escorted.patience_fraction(), true, UiIcons.STAR if escorted.critic else null)
 		bubble.visible = true
 		bubble.place_at(_bubble_point(camera, escorted.marker_position(), bubble.size))
 	hud.prune_bubbles("group_", keep)
@@ -1572,14 +1665,16 @@ func _interact_with_table(table: Table) -> void:
 	match table.state:
 		Table.State.WAITING_TO_ORDER:
 			var portions := table.group.size
-			var chosen := menu.choose_for(table.group.profile, portions, GameState.usable_pantry())
+			var chosen := _choose_dish(table.group)
 			if chosen == null or not GameState.consume(chosen, portions):
 				# Tudo que o grupo poderia pedir esgotou.
 				table.turn_away()
 				if hud != null:
 					hud.flash("Faltam ingredientes para este grupo.")
 				return
-			table.take_order(chosen, randf() < Table.BEER_CHANCE)
+			var premium := mini(_demand_open(), portions) if chosen.id == plan.recipe_id else 0
+			table.take_order(chosen, randf() < float(plan.event().get("beer", Table.BEER_CHANCE)))
+			table.order.premium_portions = premium
 			Sfx.play("anotar")
 		Table.State.WAITING_FOR_FOOD:
 			var hand := _hand_holding(table.order)
@@ -1604,6 +1699,7 @@ func _interact_with_table(table: Table) -> void:
 			cash += bill + tip
 			tips += tip
 			served_groups += 1
+			_count_demand(table.order.premium_portions)
 			var camera := get_viewport().get_camera_3d()
 			if hud != null and camera != null:
 				hud.pop_money(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)), bill, tip, streak.count)
@@ -1870,6 +1966,12 @@ func _spawn_mess(spot: Vector3, kind: FloorMess.Kind) -> void:
 func _on_table_group_left(table: Table, group: GuestGroup) -> void:
 	var score := Reputation.group_score(group.average_patience(), table.beer_served, _messes_near(table))
 	shift_scores.append(score)
+	if group == critic:
+		critic = null
+		for _index in range(DayPlan.CRITIC_WEIGHT - 1):
+			shift_scores.append(score)
+		if hud != null:
+			hud.flash("O crítico deu nota %d!" % score)
 	var camera := get_viewport().get_camera_3d()
 	var spot := table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)
 	if hud != null and camera != null and not camera.is_position_behind(spot):
@@ -2045,27 +2147,44 @@ func _hand_place(hand: int, item_scale: float) -> Dictionary:
 
 
 func _spawn_waiting_group() -> void:
-	if guest_queue.is_full():
+	var is_critic := critic_in == 0
+	critic_in = maxi(critic_in - 1, -1)
+	if guest_queue.is_full() and not is_critic:
 		_count_lost(1)
 		return
 	# Metade dos grupos é barulhenta e com pressa, metade silenciosa e tranquila;
-	# a avaliação da taverna não muda isso, só a gorjeta.
-	var profile := GuestGroup.PROFILE_RELAXED if randf() < 0.5 else GuestGroup.PROFILE_HURRIED
-	var party_size := _random_party_size()
-	var group := GuestGroup.new(next_group_id, profile, party_size, GuestGroup.models_for(profile), customer_animations)
+	# só um evento do dia muda isso.
+	var event := plan.event()
+	var profile := GuestGroup.PROFILE_HURRIED if randf() < float(event.get("noisy", 0.5)) else GuestGroup.PROFILE_RELAXED
+	var party_size := _random_party_size(event.get("sizes", PARTY_SIZE_WEIGHTS))
+	var models := GuestGroup.models_for(profile)
+	if profile == GuestGroup.PROFILE_HURRIED and event.has("models"):
+		models.clear()
+		for file_name: String in event["models"]:
+			models.append(GuestGroup.CHARACTER_DIR + file_name)
+	if is_critic:
+		profile = GuestGroup.PROFILE_RELAXED
+		party_size = 1
+		models = [GuestGroup.CHARACTER_DIR + "Mage.glb"]
+	var group := GuestGroup.new(next_group_id, profile, party_size, models, customer_animations)
+	if is_critic:
+		group.critic = true
+		critic = group
+		if hud != null:
+			hud.flash("O crítico gastronômico chegou!")
 	group.enter_queue(self)
 	next_group_id += 1
 	guest_queue.join(group)
 	Sfx.play_at("chegou", Vector3(0.0, 1.4, ENTRANCE_Z), 2.0)
 
 
-func _random_party_size() -> int:
+func _random_party_size(weights: Array) -> int:
 	var roll := randf()
-	for index in range(PARTY_SIZE_WEIGHTS.size()):
-		roll -= PARTY_SIZE_WEIGHTS[index]
+	for index in range(weights.size()):
+		roll -= float(weights[index])
 		if roll <= 0.0:
 			return index + 1
-	return PARTY_SIZE_WEIGHTS.size()
+	return weights.size()
 
 
 func _load_customer_animations() -> void:
@@ -2129,7 +2248,12 @@ func _restart_shift() -> void:
 	for table in tables:
 		table.reset()
 	shift_time_left = SHIFT_DURATION
-	spawn_timer = 2.0
+	plan = GameState.day_plan
+	arrivals.clear()
+	critic = null
+	critic_in = -1
+	in_rush = false
+	demand_served = 0
 	cash = 0
 	tips = 0
 	served_groups = 0

@@ -181,6 +181,7 @@ func _ready() -> void:
 	Sfx.music("musica_masmorra", -3.0)
 	Sfx.music_speed(1.0)
 	Sfx.crowd(0.0)
+	hud.show_demand()
 	_spawn_enemies()
 	select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
 	hud.set_health(explorer.health, int(explorer.max_health))

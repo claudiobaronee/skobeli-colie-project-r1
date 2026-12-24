@@ -37,7 +37,16 @@ O progresso passa de um dia para o outro e fica salvo em `user://save_1.json` (p
 - **Posicionar e mover mesas**: a mesa comprada aparece à frente do garçom, e o chão embaixo dela fica verde onde ela cabe e vermelho onde não cabe, e o aviso no alto diz o porquê. A mesa (com as cadeiras) não pode atravessar paredes nem móveis, precisa deixar 70 cm para o garçom passar entre ela e as outras mesas e móveis (encostar na parede pode) e não pode tapar a porta, o corredor do balcão, a frente do baú nem a da lousa. Ela fica logo à frente do garçom, para o lado para onde ele está virado. `E` deixa a mesa e só então ela é paga; `X` desiste. Antes de abrir o salão, `E` perto de qualquer mesa a levanta para mudar de lugar.
 - Cada pessoa do grupo come uma porção e gasta os ingredientes dela ao fazer o pedido. A pílula do bloquinho, no topo, mostra quantas porções restam de cada prato; o que esgota sai da escolha, e um grupo que não tem nada que dê para todos vai embora, com um aviso de que faltam ingredientes, e conta como perdido.
 - No fim do turno o caixa e as gorjetas vão para o cofre, as estrelas viram reputação (a soma das estrelas de todos os turnos) e o jogo salva. `R` passa para o próximo dia.
-- **Reputação** (`scripts/progression/reputation.gd`): cada grupo sai com uma nota de 1 a 5, e um rostinho feliz, neutro ou bravo sobe da mesa. A nota vem da paciência que sobrou em cada etapa (fila, pedido e comida), com um ponto a mais pela cerveja pedida e servida e um a menos por sujeira perto da mesa. Quem desiste dá nota 1 e quem é mandado para casa no fechamento, nota 2. As estrelas do dia (0 a 5) são a média das notas. A **avaliação** da taverna é a média das estrelas dos últimos três dias, com o mais recente pesando mais (taverna nova começa com 3). A avaliação mexe só na gorjeta: cada estrela acima de 3 dá 10% a mais, e cada estrela abaixo, 10% a menos. Ela não muda quem vem nem quantos grupos chegam (um a cada 12 segundos). A lousa da taverna e o resumo do turno mostram a avaliação.
+- **Reputação** (`scripts/progression/reputation.gd`): cada grupo sai com uma nota de 1 a 5, e um rostinho feliz, neutro ou bravo sobe da mesa. A nota vem da paciência que sobrou em cada etapa (fila, pedido e comida), com um ponto a mais pela cerveja pedida e servida e um a menos por sujeira perto da mesa. Quem desiste dá nota 1 e quem é mandado para casa no fechamento, nota 2. As estrelas do dia (0 a 5) são a média das notas. A **avaliação** da taverna é a média das estrelas dos últimos três dias, com o mais recente pesando mais (taverna nova começa com 3). A avaliação mexe na gorjeta (cada estrela acima de 3 dá 10% a mais, e cada estrela abaixo, 10% a menos) e no movimento do dia. A lousa da taverna e o resumo do turno mostram a avaliação.
+
+### Plano do dia
+
+Cada dia traz um plano (`scripts/progression/day_plan.gd`), sorteado com a semente do save e guardado nele. Antes de abrir o salão, um bilhete no canto da tela o mostra.
+
+- **Demanda**: um prato que os clientes querem hoje e em quantas porções; por elas pagam o dobro. Só pede receita que você já conhece, com ingredientes do fornecedor ou de um nível da masmorra já liberado. O bilhete mostra quanto falta de cada ingrediente e de onde ele vem, a escolha do nível da masmorra marca onde buscar, e lá embaixo um bilhete menor conta o que já está na mochila. No turno, o prato da demanda fica dourado no topo com o andamento (3/5). Não cumprir não tem castigo.
+- **Eventos** (o segundo dia sempre tem um; depois, em 60% dos dias): **Festa dos bárbaros** (grupos maiores, barulhentos e com sede), **Crítico gastronômico** (um mago sozinho, com uma estrela no balão, no meio do rush; a nota dele vale por três) e **Dia de feira** (30% mais grupos).
+- **Movimento**: uma taverna nova recebe 10 grupos por turno. Cada estrela de avaliação acima de 3 traz 15% a mais (abaixo, a menos), e cada 12 estrelas somadas, mais um grupo, até o limite de 2 grupos por mesa: comprar mesas e ampliar o salão abre espaço para mais gente. Vêm no mínimo 6.
+- **Hora do rush**: em 30% do turno, mais ou menos no meio, os grupos chegam de 1,4 (primeiro dia) a 1,8 vez mais depressa; no resto do tempo há calmaria. Quem encontra a fila cheia espera 6 segundos por uma vaga antes de ir embora.
 
 ## Masmorra
 
@@ -138,7 +147,7 @@ A paciência do grupo enche ao sentar e enche de novo ao fazer o pedido, com um 
 
 Ao servir, o grupo paga a conta mais uma gorjeta de até 30% dela, proporcional à paciência que sobrou: servir logo rende a gorjeta cheia, servir no limite não rende nada.
 
-**Combo** (`scripts/dining_room/serving_streak.gd`): cada prato servido com o grupo ainda com 60% da paciência ou mais soma um ao combo. A partir do segundo, a gorjeta cresce 10% por prato seguido, até 50%, e uma placa com a estrela no topo mostra o combo e o bônus. Um prato demorado ou um grupo que desiste zera. O resumo do turno mostra o melhor combo do dia.
+**Combo** (`scripts/dining_room/serving_streak.gd`): cada prato servido com o grupo ainda com 60% da paciência ou mais soma um ao combo. A partir do segundo, a gorjeta cresce 10% por prato seguido, até 50%, e uma placa com a estrela, ao lado das mãos, mostra o combo e o bônus. Um prato demorado ou um grupo que desiste zera. O resumo do turno mostra o melhor combo do dia.
 
 ### Aperto na hora certa
 

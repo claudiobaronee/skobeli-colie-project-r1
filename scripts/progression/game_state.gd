@@ -75,6 +75,8 @@ static var table_layout: Array[Dictionary] = []
 static var dungeon_day := 0
 ## Sorteada no jogo novo; com o dia, dá a semente do andar da masmorra.
 static var world_seed := 0
+## O que o dia de hoje traz: a demanda, o evento e o rush.
+static var day_plan := DayPlan.new()
 ## As peças de armadura achadas na masmorra (ids de ArmorData), na ordem em
 ## que vieram.
 static var armor_owned: Array[String] = []
@@ -130,6 +132,7 @@ static func new_game() -> void:
 	tools = {}
 	hotbar.clear()
 	_ensure_tools()
+	day_plan = DayPlan.make(day, world_seed, known_recipes)
 	save_game()
 
 
@@ -367,6 +370,7 @@ static func finish_day(earned: int, stars: int) -> void:
 	while star_history.size() > STAR_HISTORY_DAYS:
 		star_history.remove_at(0)
 	day += 1
+	day_plan = DayPlan.make(day, world_seed, known_recipes, day_plan)
 	save_game()
 
 
@@ -618,6 +622,7 @@ static func to_dict() -> Dictionary:
 		"table_layout": table_layout,
 		"dungeon_day": dungeon_day,
 		"world_seed": world_seed,
+		"day_plan": day_plan.to_dict(),
 		"armor_owned": armor_owned,
 		"armor_equipped": armor_equipped,
 		"tools": tools,
@@ -686,6 +691,9 @@ static func from_dict(data: Dictionary) -> void:
 	for recipe_id in data.get("menu_board", []):
 		if known_recipes.has(String(recipe_id)) and menu_board.size() < BOARD_SLOTS:
 			menu_board.append(String(recipe_id))
+	# Saves de antes da demanda do dia ganham o plano de hoje agora.
+	var saved_plan: Variant = data.get("day_plan")
+	day_plan = DayPlan.from_dict(saved_plan) if saved_plan is Dictionary else DayPlan.make(day, world_seed, known_recipes)
 
 
 ## Grava num arquivo temporário e só então troca pelo save de verdade, para

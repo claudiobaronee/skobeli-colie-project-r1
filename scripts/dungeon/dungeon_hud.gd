@@ -41,6 +41,8 @@ var _compass_marks: Array = []
 const COMPASS_SIZE := Vector2(720.0, 62.0)
 ## Quanto da volta a faixa mostra, de ponta a ponta (180°).
 const COMPASS_SPAN := PI
+## O que falta para a demanda do dia, contando a mochila.
+var _day_note: DayNote
 
 
 func _ready() -> void:
@@ -54,6 +56,9 @@ func _ready() -> void:
 	_build_hint()
 	_build_hotbar()
 	_build_compass()
+	_day_note = DayNote.new(true)
+	_day_note.position = Vector2(MARGIN, 250.0)
+	add_child(_day_note)
 
 
 func _build_top() -> void:
@@ -200,6 +205,11 @@ func set_difficulty(text: String, has_spare_torch: bool) -> void:
 	_spare_torch_icon.visible = has_spare_torch
 
 
+## O bilhete com o que falta para a demanda, ao chegar (a mochila o atualiza).
+func show_demand() -> void:
+	_day_note.show_plan(GameState.day_plan)
+
+
 ## A mochila: um ícone e a quantidade de cada ingrediente, e o pergaminho se
 ## achou uma receita.
 func set_backpack(backpack: Dictionary, recipes: Array[String], armor: Array[String] = []) -> void:
@@ -207,6 +217,8 @@ func set_backpack(backpack: Dictionary, recipes: Array[String], armor: Array[Str
 	if text == _bag_text:
 		return
 	_bag_text = text
+	if _day_note != null:
+		_day_note.show_plan(GameState.day_plan, backpack)
 	for child in _bag_row.get_children():
 		child.queue_free()
 	if backpack.is_empty() and recipes.is_empty() and armor.is_empty():
