@@ -240,7 +240,7 @@ func _dress_rig() -> void:
 		var hand := BoneAttachment3D.new()
 		hand.bone_name = "handslot.l" if arrow else "handslot.r"
 		(skeletons[0] as Skeleton3D).add_child(hand)
-		var held := make_bow() if arrow else Explorer.make_sword(Color("8d8577"))
+		var held := make_bow() if arrow else ToolModels.sword(ToolData.Look.OLD, Color("8d8577"))
 		held.scale = Vector3.ONE / MODEL_SCALE * 0.85
 		hand.add_child(held)
 	if kind == "ranger":

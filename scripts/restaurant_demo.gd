@@ -958,15 +958,15 @@ func _build_workbench() -> void:
 		anvil.material_override = iron
 		bench.add_child(anvil)
 	# A picareta e a espada penduradas no painel, e uma picareta deitada no tampo.
-	var hung_pick := Explorer.make_pickaxe(Color("8f8a84"))
+	var hung_pick := ToolModels.pickaxe(ToolData.Look.IRON, Color("c9ced6"))
 	hung_pick.position = Vector3(-0.45, 1.12, 0.38)
 	hung_pick.rotation_degrees = Vector3(0.0, 0.0, -18.0)
 	bench.add_child(hung_pick)
-	var hung_sword := Explorer.make_sword(Color("c9ced6"))
+	var hung_sword := ToolModels.sword(ToolData.Look.IRON, Color("c9ced6"))
 	hung_sword.position = Vector3(0.5, 1.12, 0.38)
 	hung_sword.rotation_degrees = Vector3(0.0, 0.0, 12.0)
 	bench.add_child(hung_sword)
-	var lying := Explorer.make_pickaxe(Color("a39380"))
+	var lying := ToolModels.pickaxe(ToolData.Look.STONE, Color("a39380"))
 	lying.position = Vector3(0.1, 1.0, -0.1)
 	lying.rotation_degrees = Vector3(90.0, 0.0, 70.0)
 	lying.scale = Vector3.ONE * 0.8

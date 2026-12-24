@@ -127,7 +127,7 @@ func _ready() -> void:
 		hand.name = "SwordHand"
 		hand.bone_name = "handslot.r"
 		skeleton.add_child(hand)
-		var sword := make_sword(Color("cfd6db"))
+		var sword := ToolModels.sword(ToolData.Look.OLD, Color("cfd6db"))
 		sword.scale = Vector3.ONE / MODEL_SCALE
 		hand.add_child(sword)
 	_animation = RigAnimations.attach(model, ANIMATIONS, LOOPING)
@@ -145,48 +145,6 @@ func _ready() -> void:
 	torch_light.shadow_enabled = true
 	torch_light.shadow_blur = 1.5
 	add_child(torch_light)
-
-
-## Uma espada de caixas: lâmina, guarda dourada, cabo de couro e pomo. Fica de
-## pé, com o cabo na origem (onde a mão segura). Medidas em metros.
-static func make_sword(blade_color: Color) -> Node3D:
-	var sword := Node3D.new()
-	sword.name = "Sword"
-	var parts := [
-		[Vector3(0.05, 0.62, 0.014), Vector3(0.0, 0.44, 0.0), blade_color, 0.85],
-		[Vector3(0.018, 0.58, 0.016), Vector3(0.0, 0.43, 0.0), blade_color.lightened(0.3), 0.9],
-		[Vector3(0.22, 0.035, 0.05), Vector3(0.0, 0.12, 0.0), Color("d9a441"), 0.7],
-		[Vector3(0.036, 0.17, 0.036), Vector3(0.0, 0.03, 0.0), Color("5a3520"), 0.0],
-		[Vector3(0.06, 0.05, 0.06), Vector3(0.0, -0.075, 0.0), Color("d9a441"), 0.7],
-	]
-	for part in parts:
-		var mesh := BoxMesh.new()
-		mesh.size = part[0]
-		var piece := MeshInstance3D.new()
-		piece.mesh = mesh
-		piece.position = part[1]
-		var material := StandardMaterial3D.new()
-		material.albedo_color = part[2]
-		# Pouco metálico: sem reflexos no ambiente, metal demais fica preto.
-		material.metallic = part[3] * 0.3
-		material.roughness = 0.35 if part[3] > 0.0 else 0.8
-		material.metallic_specular = 0.8
-		piece.material_override = material
-		sword.add_child(piece)
-	return sword
-
-
-## Uma picareta de caixas: cabo de madeira e a cabeça curva (duas pontas)
-## da cor do material. Fica de pé, com o cabo na origem.
-static func make_pickaxe(head_color: Color) -> Node3D:
-	var pickaxe := Node3D.new()
-	pickaxe.name = "Pickaxe"
-	_box_part(pickaxe, Vector3(0.04, 0.66, 0.04), Vector3(0.0, 0.26, 0.0), Vector3.ZERO, Color("8a5a32"), 0.0)
-	_box_part(pickaxe, Vector3(0.07, 0.08, 0.08), Vector3(0.0, 0.58, 0.0), Vector3.ZERO, head_color.darkened(0.2), 0.6)
-	for side in [-1.0, 1.0]:
-		_box_part(pickaxe, Vector3(0.2, 0.05, 0.05), Vector3(side * 0.12, 0.565, 0.0), Vector3(0.0, 0.0, side * -14.0), head_color, 0.6)
-		_box_part(pickaxe, Vector3(0.09, 0.035, 0.035), Vector3(side * 0.26, 0.515, 0.0), Vector3(0.0, 0.0, side * -32.0), head_color.lightened(0.15), 0.6)
-	return pickaxe
 
 
 ## Uma tocha de mão: cabo de madeira, a ponta enrolada e a chama que brilha.

@@ -16,7 +16,7 @@ enum Ease { LINEAR, IN, OUT, IN_OUT, BACK }
 ## Posição e giro (graus) de descanso, por tipo (ToolData.Kind).
 const REST := {
 	ToolData.Kind.SWORD: [Vector3(0.04, -0.06, 0.02), Vector3(-30.0, 10.0, -25.0)],
-	ToolData.Kind.PICKAXE: [Vector3(0.05, -0.13, 0.03), Vector3(-28.0, 0.0, -26.0)],
+	ToolData.Kind.PICKAXE: [Vector3(0.0, -0.12, 0.02), Vector3(-28.0, 0.0, -22.0)],
 	ToolData.Kind.TORCH: [Vector3(0.02, -0.05, 0.0), Vector3(-15.0, 0.0, -12.0)],
 }
 const MODEL_SCALE := 0.5
@@ -86,13 +86,13 @@ func set_tool(tool: ToolData) -> void:
 		return
 	match tool.kind:
 		ToolData.Kind.PICKAXE:
-			model = Explorer.make_pickaxe(tool.color)
+			model = ToolModels.pickaxe(tool.look, tool.color)
 			# A ponta da picareta para a frente.
 			model.rotation_degrees.y = 90.0
 		ToolData.Kind.TORCH:
 			model = Explorer.make_torch(false)
 		_:
-			model = Explorer.make_sword(tool.color)
+			model = ToolModels.sword(tool.look, tool.color)
 	model.name = "FirstPersonSword"
 	model.scale = Vector3.ONE * MODEL_SCALE
 	add_child(model)
