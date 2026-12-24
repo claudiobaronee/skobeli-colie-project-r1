@@ -42,7 +42,7 @@ func _refresh() -> void:
 			detail.text = "Dificuldade %s" % DungeonLevels.difficulty_text(float(level["difficulty"]))
 		else:
 			var recipe := Catalog.recipe(String(level["unlock_recipe"]))
-			detail.text = "Fechado: ache o pergaminho do %s" % (recipe.name.to_lower() if recipe != null else String(level["unlock_recipe"]))
+			detail.text = "Fechado: ache o pergaminho \"%s\"" % (recipe.name if recipe != null else String(level["unlock_recipe"]))
 			detail.modulate = Color(1, 1, 1, 0.6)
 		info.add_child(detail)
 		var button := Button.new()

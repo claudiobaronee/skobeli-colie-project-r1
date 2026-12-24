@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "rei_peitoral"
+name = "Couraça do Rei"
+set_id = "reliquias_do_rei"
+slot = 1
+hearts = 0
+reduction = 0.4
+block = 0.0
+dash_cooldown = 0.0
+parts = Array[String](["Knight/Knight_Body", "Knight/Knight_ArmLeft", "Knight/Knight_ArmRight", "Knight/Knight_Cape"])
+hides = Array[String](["body", "arms"])
+tint = Color(1, 0.74, 0.36, 1)
+crown = false
+shield_color = Color(0.5, 0.07, 0.11, 1)
+shield_trim = Color(0.88, 0.67, 0.24, 1)
+shield_round = false

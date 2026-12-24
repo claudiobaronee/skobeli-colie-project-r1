@@ -21,6 +21,10 @@ var layout: DungeonLayout
 ## Flecha (do ranger) em vez de bola de gelo.
 var arrow := false
 var speed := SPEED
+## A cor da bola (a dos cultistas é vermelha).
+var color := Color("7fd0ff")
+## Diz se um ponto está dentro de algo que segura o tiro (as estantes caídas).
+var blocked: Callable
 var _age := 0.0
 
 
@@ -46,9 +50,9 @@ func _ready() -> void:
 	mesh.radius = 0.18
 	mesh.height = 0.36
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("bfe8ff")
+	material.albedo_color = color.lightened(0.5)
 	material.emission_enabled = true
-	material.emission = Color("7fd0ff")
+	material.emission = color
 	material.emission_energy_multiplier = 2.0
 	var ball := MeshInstance3D.new()
 	ball.mesh = mesh
@@ -56,7 +60,7 @@ func _ready() -> void:
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ball)
 	var light := OmniLight3D.new()
-	light.light_color = Color("8fd8ff")
+	light.light_color = color
 	light.light_energy = 1.0
 	light.omni_range = 2.5
 	add_child(light)
@@ -73,7 +77,7 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 	var off_floor := layout != null and not layout.is_open(DungeonLayout.world_to_tile(global_position))
-	if _age >= LIFETIME or off_floor:
+	if _age >= LIFETIME or off_floor or (blocked.is_valid() and blocked.call(global_position)):
 		queue_free()
 
 

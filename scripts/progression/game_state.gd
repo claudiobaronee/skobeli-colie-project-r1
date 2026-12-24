@@ -174,8 +174,11 @@ static func is_on_board(recipe_id: String) -> bool:
 
 
 ## Põe ou tira uma receita do quadro. Devolve false se o quadro está cheio
-## ou se a receita ainda não é conhecida.
+## ou se a receita ainda não é conhecida (as bebidas não vão para o quadro).
 static func toggle_on_board(recipe_id: String) -> bool:
+	var recipe := Catalog.recipe(recipe_id)
+	if recipe != null and recipe.drink:
+		return false
 	if menu_board.has(recipe_id):
 		menu_board.erase(recipe_id)
 	elif not knows(recipe_id) or menu_board.size() >= BOARD_SLOTS:
@@ -497,10 +500,11 @@ static func armor_stats() -> Dictionary:
 
 
 ## Peças que ainda não foram achadas, para os baús e os esqueletos sortearem.
-static func missing_armor() -> Array[ArmorData]:
+## As dos sets "boss" só saem com `from_boss`: o rei as deixa cair.
+static func missing_armor(from_boss := false) -> Array[ArmorData]:
 	var list: Array[ArmorData] = []
 	for piece in Catalog.armors():
-		if not armor_owned.has(piece.id):
+		if not armor_owned.has(piece.id) and bool(Catalog.ARMOR_SETS[piece.set_id].get("boss", false)) == from_boss:
 			list.append(piece)
 	return list
 

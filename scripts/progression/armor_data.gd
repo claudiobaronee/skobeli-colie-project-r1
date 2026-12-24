@@ -30,6 +30,10 @@ const SLOT_NAMES: Array[String] = ["Elmo", "Peitoral", "Escudo", "Botas"]
 @export var parts: Array[String] = []
 ## Partes do corpo de base que a peça cobre e esconde: head, body, arms, legs.
 @export var hides: Array[String] = []
+## A cor que tinge as malhas (branco: a cor delas).
+@export var tint := Color.WHITE
+## Põe a coroa na cabeça (KingDressing.crown).
+@export var crown := false
 ## Escudo: cores e forma (redondo ou de cavaleiro).
 @export var shield_color := Color("8a5a32")
 @export var shield_trim := Color("c9a050")
