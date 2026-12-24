@@ -115,6 +115,8 @@ var selected_slot := 0
 var _found_places: Dictionary = {}
 ## As tochas fincadas no chão nesta descida.
 var placed_torches: Array[Node3D] = []
+## O clique do golpe continua apertado: ele golpeia sem parar até soltar.
+var _holding_attack := false
 
 
 func _ready() -> void:
@@ -278,8 +280,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH:
 			if place_torch() != null:
 				_swing_first_person_sword()
-		elif explorer.attack():
-			_swing_first_person_sword()
+		else:
+			_holding_attack = true
+			_swing()
 		return
 	for i in range(GameState.HOTBAR_SIZE):
 		if event.is_action_pressed("hotbar_%d" % (i + 1)):
@@ -312,8 +315,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.flash("Dano ligado: os mobs tiram vida." if hurts else "Dano desligado.")
 
 
-## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
-## difícil na hora, também para os esqueletos que já estão de pé.
+## Um golpe com o que está na mão, se o anterior já acabou.
+func _swing() -> void:
+	if explorer.attack():
+		_swing_first_person_sword()
+
+
+## Segurando o clique, um golpe sai atrás do outro. A tocha fica de fora: ela
+## se finca uma por clique, para não gastar todas de uma vez.
+func _keep_swinging() -> void:
+	if not Input.is_action_pressed("attack"):
+		_holding_attack = false
+	elif _holding_attack and not (explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH):
+		_swing()
+
+
 func level_id() -> int:
 	return int(level["id"])
 
@@ -325,6 +341,8 @@ func _on_enemy_cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3) -> 
 	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout, enemy.arrow))
 
 
+## Acende a tocha de reserva: a luz volta ao máximo, e a masmorra fica mais
+## difícil na hora, também para os esqueletos que já estão de pé.
 func light_spare_torch() -> bool:
 	if not spare_torch or finished:
 		return false
@@ -386,6 +404,7 @@ func _physics_process(delta: float) -> void:
 	if finished:
 		_end_wait = maxf(_end_wait - delta, 0.0)
 		return
+	_keep_swinging()
 	if not GameState.debug_mode:
 		torch_left = maxf(torch_left - delta, 0.0)
 	# A chama enfraquece no fim.
@@ -420,7 +439,7 @@ func _process(_delta: float) -> void:
 		"cache":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
 		"rock":
-			hud.set_hint([["Clique / " + GameSettings.key_text("attack"), _rock_hint()]])
+			hud.set_hint([["Segure o clique", _rock_hint()]])
 		_:
 			if spare_torch:
 				hud.set_hint([[GameSettings.key_text("use_torch"), "acender a tocha nova (mais difícil)"]])

@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _test_bandits()
 	await _test_nest()
 	await _test_mining()
+	await _test_hold_attack()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -33,6 +34,57 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FALHOU: " + message)
+
+
+## Segurar o clique golpeia sem parar; com a tocha na mão, não. J não ataca.
+func _test_hold_attack() -> void:
+	var run := load("res://dungeon.tscn").instantiate() as DungeonRun
+	run.seed_override = 7
+	run.return_scene = ""
+	root.add_child(run)
+	await physics_frame
+	for enemy in run.enemies:
+		enemy.queue_free()
+	var swings := [0]
+	run.explorer.struck.connect(func(_what: String) -> void: swings[0] += 1)
+	var j := InputEventKey.new()
+	j.physical_keycode = KEY_J
+	j.pressed = true
+	_check(not j.is_action_pressed("attack"), "J não ataca mais")
+	_check(not GameSettings.rebindable_actions().has(&"attack"), "o golpe não entra na troca de teclas")
+	Input.action_press("attack")
+	for _index in range(30):
+		await physics_frame
+	_check(swings[0] == 0, "botão que já vinha apertado não golpeia")
+	var press := InputEventAction.new()
+	press.action = "attack"
+	press.pressed = true
+	run._unhandled_input(press)
+	for _index in range(120):
+		await physics_frame
+	_check(swings[0] >= 3 and swings[0] <= 5, "segurando 2 s, os golpes seguem no ritmo normal (%d)" % swings[0])
+	Input.action_release("attack")
+	for _index in range(30):
+		await physics_frame
+	var after: int = swings[0]
+	for _index in range(60):
+		await physics_frame
+	_check(swings[0] == after, "soltou, parou")
+	run._unhandled_input(press)
+	for _index in range(60):
+		await physics_frame
+	_check(swings[0] == after + 1, "um clique dá um golpe")
+	for tool in Catalog.tools():
+		if tool.kind == ToolData.Kind.TORCH:
+			run.explorer.tool = tool
+	Input.action_press("attack")
+	run._holding_attack = true
+	for _index in range(60):
+		await physics_frame
+	_check(swings[0] == after + 1 and run.placed_torches.is_empty(), "segurar não gasta as tochas")
+	Input.action_release("attack")
+	run.queue_free()
+	await process_frame
 
 
 func _test_layout() -> void:

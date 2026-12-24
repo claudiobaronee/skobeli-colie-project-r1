@@ -182,18 +182,24 @@ func _build_controls_tab() -> Control:
 		row.add_child(button)
 		list.add_child(row)
 		_key_buttons[action] = button
-	var esc_row := HBoxContainer.new()
-	var esc_label := Label.new()
-	esc_label.text = "Menu e pausa"
-	esc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	esc_row.add_child(esc_label)
-	var esc_key := Button.new()
-	esc_key.text = "Esc"
-	esc_key.disabled = true
-	esc_key.custom_minimum_size = Vector2(240, 48)
-	esc_row.add_child(esc_key)
-	list.add_child(esc_row)
+	list.add_child(_fixed_row("Cavar e atacar (segurar; na masmorra)", "Clique"))
+	list.add_child(_fixed_row("Menu e pausa", "Esc"))
 	return scroll
+
+
+## Uma linha que só informa: esta tecla não se troca.
+func _fixed_row(text: String, key: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var button := Button.new()
+	button.text = key
+	button.disabled = true
+	button.custom_minimum_size = Vector2(240, 48)
+	row.add_child(button)
+	return row
 
 
 func _build_camera_tab() -> Control:

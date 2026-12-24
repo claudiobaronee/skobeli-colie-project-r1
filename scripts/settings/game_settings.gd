@@ -31,7 +31,6 @@ const ACTION_LABELS := {
 	"restart_shift": "Próximo dia (no resumo)",
 	"start_day": "Abrir o salão (antes do turno)",
 	"build_cancel": "Cancelar ao posicionar uma mesa",
-	"attack": "Atacar (na masmorra; também o clique)",
 	"block": "Bloquear com o escudo (segurar; na masmorra; também o botão direito)",
 	"use_torch": "Acender a tocha de reserva (na masmorra)",
 	"hotbar_1": "Barra: espaço 1 (na masmorra)",
@@ -58,6 +57,9 @@ const KEY_NAMES := {
 	"Backspace": "Apagar",
 	"CapsLock": "Caps",
 }
+
+## Ações só do mouse: não têm tecla nem entram na lista de trocar teclas.
+const MOUSE_ONLY: Array[String] = ["attack"]
 
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
@@ -91,7 +93,7 @@ static func rebindable_actions() -> Array[StringName]:
 		if InputMap.has_action(action):
 			actions.append(StringName(action))
 	for action in InputMap.get_actions():
-		if String(action).begins_with("ui_") or actions.has(action):
+		if String(action).begins_with("ui_") or actions.has(action) or MOUSE_ONLY.has(String(action)):
 			continue
 		actions.append(action)
 	return actions
@@ -181,7 +183,8 @@ func load_file() -> void:
 	if file.has_section("teclas"):
 		for action in file.get_section_keys("teclas"):
 			var keys: Variant = file.get_value("teclas", action)
-			if InputMap.has_action(action) and (keys is PackedInt32Array or keys is Array) and not keys.is_empty():
+			# Arquivos antigos ainda têm a tecla que o golpe usava (J).
+			if InputMap.has_action(action) and not MOUSE_ONLY.has(action) and (keys is PackedInt32Array or keys is Array) and not keys.is_empty():
 				_set_keys(StringName(action), PackedInt32Array(keys))
 		_free_keys_of_new_actions(file.get_section_keys("teclas"))
 	mouse_sensitivity = clampf(float(file.get_value("camera", "sensibilidade", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
@@ -237,7 +240,7 @@ const DEFAULT_KEYS := {
 	"interact": [KEY_E],
 	"run": [KEY_SHIFT],
 	"dash": [KEY_SPACE],
-	"attack": [KEY_J],
+	"attack": [],
 	"block": [KEY_K],
 	"use_torch": [KEY_T],
 	"restart_shift": [KEY_R],
@@ -264,14 +267,14 @@ const DEFAULT_KEYS := {
 }
 
 
-## Botões do mouse que valem junto com as teclas.
+## Botões do mouse: o golpe é só do mouse; o escudo vale junto com a tecla.
 const DEFAULT_BUTTONS := {
 	"attack": MOUSE_BUTTON_LEFT,
 	"block": MOUSE_BUTTON_RIGHT,
 }
 
 ## Põe no InputMap as ações que ainda não estão lá, com as teclas padrão.
-## Atacar também vale com o botão esquerdo do mouse, e bloquear com o direito.
+## Atacar é o botão esquerdo do mouse, e bloquear também vale com o direito.
 static func add_default_actions() -> void:
 	for action: String in DEFAULT_KEYS:
 		if not InputMap.has_action(action):
