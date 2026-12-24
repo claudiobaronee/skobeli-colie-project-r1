@@ -90,6 +90,9 @@ static func apply(model: Node3D, pieces: Array[ArmorData], shield_in_hand := fal
 static func make_shield(piece: ArmorData) -> Node3D:
 	var shield := Node3D.new()
 	shield.name = "Shield"
+	# O avesso, que o jogador vê ao segurar: tábuas de madeira.
+	var wood := _material(Color("7a5030"), 0.9)
+	var gap := _material(Color("4a2f1c"), 0.9)
 	var face := _material(piece.shield_color, 0.85)
 	var trim := _material(piece.shield_trim, 0.5)
 	if piece.shield_round:
@@ -108,6 +111,16 @@ static func make_shield(piece: ArmorData) -> Node3D:
 		boss.radius = 0.07
 		boss.height = 0.08
 		_part(shield, boss, trim, Vector3(0.0, 0.0, 0.025), Vector3.ZERO)
+		var back := CylinderMesh.new()
+		back.top_radius = 0.245
+		back.bottom_radius = 0.245
+		back.height = 0.01
+		back.radial_segments = 20
+		_part(shield, back, wood, Vector3(0.0, 0.0, -0.022), Vector3(90.0, 0.0, 0.0))
+		for offset in [-0.12, 0.0, 0.12]:
+			var seam := BoxMesh.new()
+			seam.size = Vector3(0.008, 0.42, 0.004)
+			_part(shield, seam, gap, Vector3(offset, 0.0, -0.028), Vector3.ZERO)
 		for offset in [-0.12, 0.0, 0.12]:
 			var plank := BoxMesh.new()
 			plank.size = Vector3(0.012, 0.46, 0.012)
@@ -119,6 +132,16 @@ static func make_shield(piece: ArmorData) -> Node3D:
 		var point := PrismMesh.new()
 		point.size = Vector3(0.44, 0.26, 0.05)
 		_part(shield, point, face, Vector3(0.0, -0.22, 0.0), Vector3(0.0, 0.0, 180.0))
+		var back := BoxMesh.new()
+		back.size = Vector3(0.4, 0.31, 0.01)
+		_part(shield, back, wood, Vector3(0.0, 0.075, -0.028), Vector3.ZERO)
+		var back_point := PrismMesh.new()
+		back_point.size = Vector3(0.4, 0.23, 0.01)
+		_part(shield, back_point, wood, Vector3(0.0, -0.195, -0.028), Vector3(0.0, 0.0, 180.0))
+		for offset in [-0.1, 0.0, 0.1]:
+			var seam := BoxMesh.new()
+			seam.size = Vector3(0.008, 0.31 if offset != 0.0 else 0.5, 0.004)
+			_part(shield, seam, gap, Vector3(offset, 0.075 if offset != 0.0 else -0.02, -0.034), Vector3.ZERO)
 		var band := BoxMesh.new()
 		band.size = Vector3(0.1, 0.5, 0.012)
 		_part(shield, band, trim, Vector3(0.0, -0.02, 0.03), Vector3.ZERO)

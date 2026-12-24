@@ -833,21 +833,48 @@ func _on_explorer_struck(what: String) -> void:
 
 ## O escudo (se vestido) fica no canto de baixo à
 ## esquerda e sobe para a frente enquanto ele bloqueia.
-const FP_SHIELD_REST := Vector3(-0.02, -0.1, 0.06)
+const FP_SHIELD_REST := Vector3(-0.07, -0.03, 0.03)
 const FP_SHIELD_UP := Vector3(0.06, 0.03, -0.04)
 var _fp_shield: Node3D
+## A mão esquerda: atrás do escudo ou, sem ele, livre no canto.
+var _fp_left_hand: FirstPersonHand
 
 
 func _build_first_person_shield() -> void:
+	if _fp_left_hand != null:
+		_fp_left_hand.queue_free()
+	var anchor := follow_camera.hand_anchor(1)
+	_fp_left_hand = FirstPersonHand.new(anchor, -1.0, FirstPersonHand.Pose.FIST)
 	var piece := GameState.equipped_piece("shield")
 	if piece == null:
+		_fp_left_hand.scale = Vector3.ONE * HeldItem.MODEL_SCALE
+		_fp_left_hand.position = Vector3(-0.03, -0.02, 0.02)
+		_fp_left_hand.rotation_degrees = Vector3(-48.0, -14.0, -6.0)
+		anchor.add_child(_fp_left_hand)
 		return
-	_fp_shield = ArmorLook.make_shield(piece)
+	_fp_shield = Node3D.new()
 	_fp_shield.name = "FirstPersonShield"
-	_fp_shield.scale = Vector3.ONE * 0.3
 	_fp_shield.position = FP_SHIELD_REST
-	_fp_shield.rotation_degrees = Vector3(0.0, 20.0, 0.0)
-	follow_camera.hand_anchor(1).add_child(_fp_shield)
+	anchor.add_child(_fp_shield)
+	# O emblema fica para o inimigo; daqui se vê o avesso, com a mão na alça.
+	var shield := ArmorLook.make_shield(piece)
+	shield.scale = Vector3.ONE * 0.3
+	shield.position.z = -0.04
+	shield.rotation_degrees = Vector3(0.0, 200.0, 0.0)
+	_fp_shield.add_child(shield)
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = ToolModels.LEATHER
+	# A alça: a barra que a mão fecha e os dois apoios até o escudo.
+	for part: Array in [[Vector3(0.016, 0.09, 0.016), Vector3.ZERO], [Vector3(0.016, 0.014, 0.045), Vector3(0.0, 0.045, -0.02)], [Vector3(0.016, 0.014, 0.045), Vector3(0.0, -0.045, -0.02)]]:
+		var bar := BoxMesh.new()
+		bar.size = part[0]
+		bar.material = leather
+		var piece_of_grip := MeshInstance3D.new()
+		piece_of_grip.mesh = bar
+		piece_of_grip.position = part[1]
+		_fp_shield.add_child(piece_of_grip)
+	_fp_left_hand.scale = Vector3.ONE * HeldItem.MODEL_SCALE
+	_fp_shield.add_child(_fp_left_hand)
 
 
 ## Trocou de armadura pela tela de inventário: o explorador, os corações, a

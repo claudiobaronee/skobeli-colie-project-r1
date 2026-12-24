@@ -16,7 +16,7 @@ const WAITER_SCALE := 0.55
 ## longe. Vale para o balcão, a mão do atendente e a mesa.
 const FOOD_DISPLAY_SCALE := 2.5
 ## O que está na mão aparece a esta escala no canto da tela.
-const FP_ITEM_SCALE := 0.17
+const FP_ITEM_SCALE := 0.2
 ## O prato cresce menos que a comida para não tomar a mesa inteira.
 const PLATE_DISPLAY_SCALE := 2.0
 ## Size of a table's dirty dishes (plate and leftovers) in the waiter's hand.
@@ -208,6 +208,7 @@ var sent_home_groups := 0
 var shift_scores: Array[int] = []
 var walk_speed := 4.0
 var follow_camera: FollowCamera
+var waiter_hands: WaiterHands
 var settings := GameSettings.new()
 var pause_menu: PauseMenu
 var dash_time_left := 0.0
@@ -265,6 +266,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_sound()
+	_update_waiter_hands(delta)
 	if shift_finished or planning:
 		_update_hud()
 		return
@@ -289,6 +291,17 @@ func _process(delta: float) -> void:
 		Sfx.play("fim_do_turno")
 		GameState.finish_day(cash, Reputation.day_stars(shift_scores))
 	_update_hud()
+
+
+func _update_waiter_hands(delta: float) -> void:
+	if waiter_hands == null:
+		return
+	for index in range(hands.size()):
+		var item: Variant = hands[index]["food"]
+		waiter_hands.update_hand(index, item if is_instance_valid(item) else null, bool(hands[index]["beer"]), delta)
+	# Esfregando ou lavando, a mão direita vai e vem.
+	if task_time_left > 0.0:
+		waiter_hands.reach(0)
 
 
 ## Quem chega agora, pelo ritmo do dia. Com a fila cheia, o próximo espera um
@@ -758,6 +771,8 @@ func _build_camera() -> void:
 	follow_camera = FollowCamera.new(player)
 	follow_camera.name = "FollowCamera"
 	add_child(follow_camera)
+	waiter_hands = WaiterHands.new(follow_camera)
+	add_child(waiter_hands)
 
 
 func _build_hud() -> void:
@@ -1180,6 +1195,7 @@ func _update_hud() -> void:
 
 
 ## O ícone do que cada mão carrega (o prato ou a louça suja), ou null se ela está livre.
+## Na ordem da tela: a mão esquerda (hands[1]) e a direita (hands[0]).
 func _hand_icons() -> Array:
 	var icons := []
 	for hand in hands:
@@ -1192,6 +1208,7 @@ func _hand_icons() -> Array:
 			icons.append(UiIcons.DIRTY)
 		else:
 			icons.append(null)
+	icons.reverse()
 	return icons
 
 
@@ -1644,6 +1661,7 @@ func _interact_with_table(table: Table) -> void:
 			table.take_order(chosen, randf() < OrderOdds.new(menu, plan).beer_chance())
 			table.order.unit_price = plan.price_of(chosen)
 			Sfx.play("anotar")
+			waiter_hands.reach(0)
 		Table.State.WAITING_FOR_FOOD:
 			var hand := _hand_holding(table.order)
 			if hand < 0:

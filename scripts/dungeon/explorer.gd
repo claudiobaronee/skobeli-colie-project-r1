@@ -153,7 +153,8 @@ static func make_torch(placed: bool) -> Node3D:
 	var torch := Node3D.new()
 	torch.name = "Torch"
 	var stick := 1.1 if placed else 0.5
-	_box_part(torch, Vector3(0.05, stick, 0.05), Vector3(0.0, stick * 0.5, 0.0), Vector3.ZERO, Color("7a4a2a"), 0.0)
+	var thick := 0.05 if placed else 0.036
+	_box_part(torch, Vector3(thick, stick, thick), Vector3(0.0, stick * 0.5, 0.0), Vector3.ZERO, Color("7a4a2a"), 0.0)
 	_box_part(torch, Vector3(0.08, 0.1, 0.08), Vector3(0.0, stick, 0.0), Vector3.ZERO, Color("3a2a22"), 0.0)
 	var flame := MeshInstance3D.new()
 	var flame_mesh := SphereMesh.new()
