@@ -176,6 +176,9 @@ func _ready() -> void:
 	_apply_camera_settings()
 	follow_camera.snap()
 
+	Sfx.music("musica_masmorra", -3.0)
+	Sfx.music_speed(1.0)
+	Sfx.crowd(0.0)
 	_spawn_enemies()
 	select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
 	hud.set_health(explorer.health, int(explorer.max_health))
@@ -318,6 +321,7 @@ func level_id() -> int:
 ## O mago lançou (a bola de gelo) ou o ranger atirou (a flecha): o tiro sai
 ## dele em direção ao explorador.
 func _on_enemy_cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3) -> void:
+	Sfx.play_at("flecha" if enemy.arrow else "gelo", from, 3.0)
 	add_child(IceBolt.make(from, direction, enemy.damage, explorer, layout, enemy.arrow))
 
 
@@ -326,6 +330,7 @@ func light_spare_torch() -> bool:
 		return false
 	spare_torch = false
 	torch_left = torch_time
+	Sfx.play("tocha")
 	difficulty += DIFFICULTY_PER_TORCH
 	for enemy in enemies:
 		if is_instance_valid(enemy):
@@ -436,6 +441,8 @@ func _collect_loot() -> void:
 
 func collect(pickup: LootPickup) -> void:
 	loot.erase(pickup)
+	var special := pickup.is_torch() or pickup.is_recipe() or pickup.is_armor()
+	Sfx.play("achado" if special else "item", -2.0 if special else -6.0)
 	if pickup.is_torch():
 		spare_torch = true
 		hud.flash("Uma tocha! %s acende e renova a luz, mas a masmorra fica mais difícil." % GameSettings.key_text("use_torch"))
@@ -474,6 +481,7 @@ func drop(item: String, amount: int, from: Vector3) -> LootPickup:
 func _on_enemy_died(enemy: SkeletonEnemy) -> void:
 	enemies.erase(enemy)
 	var spot := enemy.global_position
+	Sfx.play_at("ossos", spot, 4.0)
 	if enemy == torch_carrier:
 		torch_carrier = null
 		drop(LootPickup.TORCH_ITEM, 1, spot)
@@ -525,6 +533,7 @@ func open_chest() -> void:
 	if chest_opened:
 		return
 	chest_opened = true
+	Sfx.play("bau")
 	explorer.play_interact()
 	if dungeon_floor.chest_lid != null:
 		var tween := create_tween()
@@ -584,6 +593,7 @@ func _on_rock_opened(tile: Vector2i) -> void:
 		var room := layout.room_at(next)
 		if room >= 0 and not _found_places.has("room_%d" % room):
 			_found_places["room_%d" % room] = true
+			Sfx.play("sala")
 			hud.flash("O baú do fundo está nesta sala!" if room == layout.treasure else "Você abriu uma sala!")
 			return
 		if layout.in_pocket(next) and not _found_places.has("pocket_%s" % next):
@@ -591,6 +601,7 @@ func _on_rock_opened(tile: Vector2i) -> void:
 				if (layout.pockets[index]["rect"] as Rect2i).has_point(next):
 					if not _found_places.has("pocket_%d" % index):
 						_found_places["pocket_%d" % index] = true
+						Sfx.play("sala")
 						hud.flash("Um bolsão escondido na rocha!")
 						return
 
@@ -672,6 +683,7 @@ func place_torch() -> Node3D:
 	torch.position = spot
 	add_child(torch)
 	placed_torches.append(torch)
+	Sfx.play("tocha")
 	explorer.tool = GameState.hotbar_tool(selected_slot)
 	if explorer.tool == null:
 		_build_first_person_sword()
@@ -688,6 +700,7 @@ func open_cache(index: int) -> void:
 	if bool(cache["opened"]):
 		return
 	cache["opened"] = true
+	Sfx.play("bau")
 	explorer.play_interact()
 	var lid: Node3D = cache["lid"]
 	if lid != null:
@@ -709,6 +722,7 @@ func _on_explorer_hurt(health: float) -> void:
 
 
 func _on_explorer_died() -> void:
+	Sfx.play("desmaiou")
 	hud.set_health(0)
 	# Deixa a animação de cair terminar antes do cartão.
 	var tween := create_tween()
@@ -724,6 +738,8 @@ func finish(reason: String) -> void:
 	finished = true
 	end_reason = reason
 	explorer.controls_enabled = false
+	if reason != "fainted":
+		Sfx.play("fim_do_turno" if reason == "stairs" else "desmaiou", -2.0)
 	kept = GameState.bring_home(backpack, reason == "fainted", found_recipes, found_armor)
 	var lost := {}
 	for ingredient_id in backpack:
@@ -781,6 +797,13 @@ func _swing_first_person_sword() -> void:
 
 ## O golpe chegou ao alvo: a mão reage e a vista dá um tranco.
 func _on_explorer_struck(what: String) -> void:
+	match what:
+		"enemy":
+			Sfx.play("acertou")
+		"rock":
+			Sfx.play_any("rocha", 2, -3.0)
+		"hard":
+			Sfx.play("rocha_dura", -3.0)
 	if held != null:
 		held.impact(what)
 	var kick := {"rock": 0.3, "hard": 0.45, "enemy": 0.28}

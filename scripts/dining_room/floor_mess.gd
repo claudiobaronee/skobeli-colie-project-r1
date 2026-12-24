@@ -7,7 +7,7 @@ extends Node3D
 
 enum Kind { CRUMBS, SPILL }
 
-const SCRUB_TIME := 1.0
+const SCRUB_TIME := 0.8
 ## Até onde a sujeira incomoda quem está sentado à mesa.
 const TABLE_REACH := 2.2
 ## Até onde o garçom anda devagar em cima da poça.

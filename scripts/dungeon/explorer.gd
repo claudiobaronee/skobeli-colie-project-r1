@@ -96,6 +96,7 @@ var _swing_left := 0.0
 var _combo := 0
 var _invulnerable := 0.0
 var _knock := Vector3.ZERO
+var _steps := Sfx.Steps.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -283,7 +284,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	else:
 		velocity.y -= _gravity * delta
+	var before := global_position
 	move_and_slide()
+	if _dash_left <= 0.0:
+		var walked := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+		_steps.walk(walked if moving else 0.0, running, "terra")
 
 	if _action_lock > 0.0:
 		_action_lock = maxf(_action_lock - delta, 0.0)
@@ -313,6 +318,7 @@ func attack() -> bool:
 	_swing_left = ATTACK_COOLDOWN
 	_attack_cooldown = ATTACK_COOLDOWN
 	_hit_in = ATTACK_HIT_DELAY
+	Sfx.play("golpe", -3.0, 1.0, 0.1)
 	_warn_enemies()
 	return true
 
@@ -400,6 +406,7 @@ func dash() -> bool:
 	_swing_left = 0.0
 	_hit_in = -1.0
 	_play("dash")
+	Sfx.play("dash", -4.0)
 	_action_lock = DASH_TIME + 0.12
 	return true
 
@@ -419,6 +426,7 @@ func take_hit(damage: float, from_direction: Vector3) -> bool:
 	health = maxf(health - damage_taken(damage, blocked), 0.0)
 	_invulnerable = INVULNERABLE_TIME * (0.5 if blocked else 1.0)
 	_hit_in = -1.0
+	Sfx.play("bloqueio" if blocked else "dano")
 	hurt.emit(health)
 	if health <= 0.001:
 		health = 0.0

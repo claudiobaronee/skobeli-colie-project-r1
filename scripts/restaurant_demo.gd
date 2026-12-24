@@ -111,7 +111,7 @@ const MUG_RACK_SPACING := 0.45
 const MAX_READY_MUGS := 4
 ## A ponta direita do balcão; do barril até ela, R devolve a cerveja da mão.
 const COUNTER_RIGHT_X := ROOM_SIZE * 0.5 + 4.0
-const FILL_TIME := 1.5
+const FILL_TIME := 1.0
 ## As canecas aparecem maiores que o natural, como os pratos.
 const MUG_DISPLAY_SCALE := 1.6
 const MUG_IN_HAND_SCALE := 1.2
@@ -131,7 +131,14 @@ const NOISE_PATIENCE_RATE := 0.5
 ## Velocidade do garçom em cima de uma poça.
 const SPILL_SLOWDOWN := 0.55
 ## Seconds of washing for each hand that brings dirty dishes to the sink.
-const WASH_TIME_PER_LOAD := 2.0
+const WASH_TIME_PER_LOAD := 1.4
+## O aperto na hora certa: a partir desta parte da tarefa, por estes segundos,
+## E termina na hora. Só há uma chance por tarefa.
+const TIMING_START := 0.4
+const TIMING_WINDOW := 0.3
+## Com menos tempo de turno que isso, a música vai acelerando até MUSIC_RUSH.
+const RUSH_TIME := 30.0
+const MUSIC_RUSH := 1.22
 ## Space a bubble keeps from the screen edges when its table is off screen.
 const BUBBLE_EDGE_MARGIN := 70.0
 ## Height of the bottom panel with the hands, which bubbles stay above.
@@ -200,6 +207,12 @@ var task_time_left := 0.0
 var task_total := 0.0
 ## "wash", "fill" or "scrub".
 var task_kind := ""
+## A chance do aperto na hora certa desta tarefa ainda está valendo.
+var task_chance := false
+## E apertado no meio de uma tarefa, guardado para quando ela acabar.
+var interact_buffered := false
+## O combo de servir depressa.
+var streak := ServingStreak.new()
 var scrub_target: FloorMess
 ## Canecas cheias na ponta do balcão, da primeira à última vaga.
 var ready_mugs: Array[Node3D] = []
@@ -209,6 +222,7 @@ var messes_cleaned := 0
 var sink_splash: CPUParticles3D
 var _sink_water: ShaderMaterial
 var _sink_foam: Node3D
+var _steps := Sfx.Steps.new()
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -234,9 +248,11 @@ func _ready() -> void:
 	_build_tavern_panels()
 	_arrive_from_dungeon()
 	_update_hud()
+	_update_sound()
 
 
 func _process(delta: float) -> void:
+	_update_sound()
 	if shift_finished or planning:
 		_update_hud()
 		return
@@ -261,13 +277,19 @@ func _process(delta: float) -> void:
 		shift_finished = true
 		# O turno acabou: a porta fecha junto com o resumo.
 		tavern_scene.set_door_open(false)
+		Sfx.play("fim_do_turno")
 		GameState.finish_day(cash, Reputation.day_stars(shift_scores))
 	_update_hud()
 
 
 ## Grupos que desistiram: cada um conta como perdido e deixa a nota mais baixa.
 func _count_lost(count: int) -> void:
+	if count <= 0:
+		return
 	lost_groups += count
+	Sfx.play("desistiu")
+	if streak.lose():
+		Sfx.play("combo_perdido")
 	for _index in range(count):
 		shift_scores.append(Reputation.GAVE_UP_SCORE)
 
@@ -277,6 +299,7 @@ func _count_lost(count: int) -> void:
 func _start_closing() -> void:
 	closing = true
 	closing_time = 0.0
+	Sfx.play("fechando", -3.0)
 	sent_home_groups = guest_queue.size()
 	if escorted != null:
 		# Quem o garçom levava para a mesa também vai para casa.
@@ -388,10 +411,38 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y -= gravity * delta
 	else:
 		player.velocity.y = 0.0
+	var before := player.global_position
 	player.move_and_slide()
 	_keep_player_in_room()
+	if dash_time_left <= 0.0:
+		var walked := Vector2(player.global_position.x - before.x, player.global_position.z - before.z).length()
+		_steps.walk(walked if moving else 0.0, running, _ground_under_player())
 	if not placing.is_empty():
 		_update_placement()
+
+
+## O chão que ele pisa, para o som dos passos.
+func _ground_under_player() -> String:
+	var spot := player.global_position
+	var inside := spot.x > 0.0 and spot.x < room_width and spot.z > 0.0 and spot.z < ROOM_SIZE
+	return "madeira" if inside else "terra"
+
+
+## A música e o burburinho seguem o turno: mais baixos antes de abrir, o
+## salão enchendo conforme as mesas, e a música correndo nos últimos segundos.
+func _update_sound() -> void:
+	var open := not planning and not shift_finished
+	Sfx.music("musica_taverna", 0.0 if open else -6.0)
+	var rush := 0.0
+	if open and not closing:
+		rush = clampf(1.0 - shift_time_left / RUSH_TIME, 0.0, 1.0)
+	Sfx.music_speed(lerpf(1.0, MUSIC_RUSH, rush))
+	var people := 0
+	if open:
+		for table in tables:
+			if table.group != null:
+				people += table.group.size
+	Sfx.crowd(float(people) / 10.0)
 
 
 ## As paredes da taverna param o garçom, e pela porta ele sai para o
@@ -973,6 +1024,8 @@ func _open_restaurant() -> void:
 	menu = Menu.from_board(GameState.board_recipes())
 	planning = false
 	spawn_timer = 2.0
+	streak.reset()
+	Sfx.play("abrir_salao", -2.0)
 
 
 ## As teclas que valem agora, para a dica no alto da tela.
@@ -1030,11 +1083,13 @@ func _update_hud() -> void:
 			"cleaned": cleaned_tables,
 			"beers": beers_served,
 			"messes": messes_cleaned,
+			"best_streak": streak.best,
 			"closing_time": closing_time,
 			"scores": shift_scores,
 		})
 		return
 	hud.update_stats(shift_time_left, shift_time_left / SHIFT_DURATION, closing, closing_time, cash, tips, served_groups, lost_groups)
+	hud.update_combo(streak.count, streak.bonus())
 	hud.update_hands(_hand_icons())
 	hud.update_menu_stock(_menu_stock())
 	hud.set_hint(_hint_parts())
@@ -1052,6 +1107,7 @@ func _update_hud() -> void:
 		hud.show_action(head, null)
 		var washing := hud.bubble("washing")
 		var task_icon: Texture2D = {"wash": UiIcons.SINK, "fill": UiIcons.BEER, "scrub": UiIcons.MOP}.get(task_kind, UiIcons.SINK)
+		washing.sweet = _timing_range() if task_chance else Vector2.ZERO
 		washing.show_state(task_icon, null, 1.0 - task_time_left / maxf(task_total, 0.01))
 		washing.visible = true
 		washing.place_at(head)
@@ -1396,6 +1452,7 @@ func _find_ready_table() -> Table:
 
 func _perform_interaction() -> void:
 	if task_time_left > 0.0:
+		_press_during_task()
 		return
 	var action := _get_available_action()
 	if action.is_empty():
@@ -1413,11 +1470,13 @@ func _perform_interaction() -> void:
 			_start_washing()
 		"fill":
 			_start_task("fill", FILL_TIME, KEG_SPOT + Vector3(0.0, 0.0, 1.2))
+			Sfx.start_chore("encher")
 		"take_beer":
 			_take_beer()
 		"scrub":
 			scrub_target = action["mess"]
 			_start_task("scrub", FloorMess.SCRUB_TIME, scrub_target.global_position)
+			Sfx.start_chore("esfregar")
 		"table":
 			_interact_with_table(action["mesa"])
 		"menu_board":
@@ -1444,6 +1503,7 @@ func _lead_group(group: GuestGroup) -> void:
 		return
 	guest_queue.admit(group)
 	escorted = group
+	Sfx.play("pegar", -8.0, 0.8)
 
 
 ## E numa mesa livre em que o grupo levado cabe: ele senta ali.
@@ -1454,6 +1514,7 @@ func _seat_escorted(table: Table) -> void:
 	escorted = null
 	group.sit_at(self, table.position_3d())
 	table.seat(group)
+	Sfx.play("sentar", -3.0)
 
 
 ## E na porta com o grupo atrás: ele volta para o começo da fila.
@@ -1501,6 +1562,7 @@ func _pick_up_order(table: Table) -> void:
 		return
 	hands[hand]["order"] = table.order
 	_play_waiter_action("pick_up")
+	Sfx.play("pegar", -3.0)
 	_move_counter_food_to_hand(hand, table.order)
 	table.pick_up_order()
 	_refresh_counter_food()
@@ -1518,6 +1580,7 @@ func _interact_with_table(table: Table) -> void:
 					hud.flash("Faltam ingredientes para este grupo.")
 				return
 			table.take_order(chosen, randf() < Table.BEER_CHANCE)
+			Sfx.play("anotar")
 		Table.State.WAITING_FOR_FOOD:
 			var hand := _hand_holding(table.order)
 			if hand < 0:
@@ -1528,13 +1591,22 @@ func _interact_with_table(table: Table) -> void:
 			var meal := _create_table_meal(table.position)
 			_play_waiter_action("interact")
 			_deliver_held_food(hand, meal, table.position, dish)
-			var tip := table.serve(meal, _tip_factor(table))
+			var had_streak := streak.count > 1
+			var fast := streak.serve(table.group.patience_fraction())
+			var tip := table.serve(meal, _tip_factor(table) * (1.0 + streak.bonus()))
+			Sfx.play("servir")
+			Sfx.play("moeda", -3.0)
+			if streak.count > 1:
+				# Cada prato do combo soa um tom acima do anterior.
+				Sfx.play("combo", -5.0, pow(2.0, float(mini(streak.count, 6) - 2) * 2.0 / 12.0), 0.0)
+			elif had_streak and not fast:
+				Sfx.play("combo_perdido", -4.0)
 			cash += bill + tip
 			tips += tip
 			served_groups += 1
 			var camera := get_viewport().get_camera_3d()
 			if hud != null and camera != null:
-				hud.pop_money(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)), bill, tip)
+				hud.pop_money(camera.unproject_position(table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)), bill, tip, streak.count)
 		Table.State.EATING:
 			_serve_beer(table)
 		Table.State.DIRTY:
@@ -1556,6 +1628,7 @@ func _interact_with_table(table: Table) -> void:
 			cleaned_tables += 1
 			hands[hand]["dishes"] = true
 			_play_waiter_action("pick_up")
+			Sfx.play("pegar", -2.0, 0.85)
 			if dishes != null and is_instance_valid(dishes):
 				# The plate sits at table height inside the meal; bring it down to the hand.
 				for part in dishes.get_children():
@@ -1574,6 +1647,7 @@ func _on_table_group_gave_up(table: Table) -> void:
 
 
 func _on_table_order_ready(_table: Table) -> void:
+	Sfx.play_at("prato_pronto", COUNTER_FOOD_CENTER, 2.0)
 	_refresh_counter_food()
 
 
@@ -1617,9 +1691,11 @@ func _start_dash() -> void:
 	if beer_hand >= 0:
 		_empty_hand(beer_hand)
 		_spawn_mess(player.global_position + dash_direction * 0.6, FloorMess.Kind.SPILL)
+		Sfx.play("derramar")
 	dash_time_left = DASH_TIME
 	dash_cooldown = DASH_TIME + DASH_COOLDOWN
 	_play_waiter_action("dash")
+	Sfx.play("dash", -4.0)
 	waiter_action_lock = minf(waiter_action_lock, DASH_TIME + 0.15)
 
 
@@ -1630,6 +1706,7 @@ func _start_washing() -> void:
 	if loads <= 0:
 		return
 	_start_task("wash", WASH_TIME_PER_LOAD * float(loads), SINK_SPOT + Vector3(0.0, 0.0, 1.9))
+	Sfx.start_chore("lavar")
 	if sink_splash != null:
 		sink_splash.emitting = true
 	if _sink_foam != null:
@@ -1643,11 +1720,33 @@ func _start_task(kind: String, duration: float, look_at_point: Vector3) -> void:
 	task_kind = kind
 	task_total = duration
 	task_time_left = duration
+	task_chance = true
+	interact_buffered = false
 	dash_time_left = 0.0
 	player.velocity = Vector3.ZERO
 	var facing := look_at_point - player.global_position
 	if Vector2(facing.x, facing.z).length_squared() > 0.01:
 		player.rotation.y = atan2(facing.x, facing.z)
+
+
+## Quando, na tarefa de agora, o aperto conta como na hora certa: começo e
+## fim, de 0 a 1.
+func _timing_range() -> Vector2:
+	return Vector2(TIMING_START, minf(TIMING_START + TIMING_WINDOW / maxf(task_total, 0.01), 1.0))
+
+
+## E no meio de uma tarefa: na hora certa ela termina já; fora dela, a chance
+## se perde e o aperto fica guardado para a próxima ação.
+func _press_during_task() -> void:
+	var done := 1.0 - task_time_left / maxf(task_total, 0.01)
+	var timing := _timing_range()
+	if task_chance and done >= timing.x and done <= timing.y:
+		task_chance = false
+		Sfx.play("perfeito")
+		_update_task(task_time_left)
+		return
+	task_chance = false
+	interact_buffered = true
 
 
 func _update_task(delta: float) -> void:
@@ -1667,6 +1766,11 @@ func _update_task(delta: float) -> void:
 		"scrub":
 			_finish_scrub()
 	task_kind = ""
+	Sfx.stop_chore()
+	if interact_buffered:
+		interact_buffered = false
+		if not _panel_open():
+			_perform_interaction()
 
 
 func _add_ready_mug() -> void:
@@ -1689,6 +1793,7 @@ func _take_beer() -> void:
 		return
 	var mug: Node3D = ready_mugs.pop_back()
 	hands[hand]["beer"] = true
+	Sfx.play("pegar", -4.0, 0.75)
 	_play_waiter_action("pick_up")
 	_put_in_hand(hand, mug, MUG_IN_HAND_SCALE)
 
@@ -1711,6 +1816,7 @@ func _return_beer() -> void:
 	var mug: Node3D = hands[hand]["food"]
 	hands[hand]["food"] = null
 	hands[hand]["beer"] = false
+	Sfx.play("servir", -6.0, 0.8)
 	_play_waiter_action("pick_up")
 	if mug == null or not is_instance_valid(mug):
 		_add_ready_mug()
@@ -1742,6 +1848,8 @@ func _serve_beer(table: Table) -> void:
 	_play_waiter_action("interact")
 	var bill := table.beer_bill()
 	table.serve_beer(mug)
+	Sfx.play("servir", -2.0, 0.8)
+	Sfx.play("moeda", -3.0)
 	cash += bill
 	beers_served += 1
 	var camera := get_viewport().get_camera_3d()
@@ -1948,6 +2056,7 @@ func _spawn_waiting_group() -> void:
 	group.enter_queue(self)
 	next_group_id += 1
 	guest_queue.join(group)
+	Sfx.play_at("chegou", Vector3(0.0, 1.4, ENTRANCE_Z), 2.0)
 
 
 func _random_party_size() -> int:
@@ -2007,6 +2116,10 @@ func _restart_shift() -> void:
 	messes.clear()
 	scrub_target = null
 	task_kind = ""
+	task_chance = false
+	interact_buffered = false
+	Sfx.stop_chore()
+	streak.reset()
 	beers_served = 0
 	messes_cleaned = 0
 	guest_queue.clear()

@@ -68,6 +68,9 @@ const FOV_MAX := 100.0
 var mouse_sensitivity := 1.0
 var invert_y := false
 var fov := 60.0
+## Os volumes, de 0 a 1.
+var music_volume := 0.6
+var effects_volume := 0.9
 
 var _default_keys := {}
 
@@ -77,6 +80,7 @@ func capture_defaults_and_load() -> void:
 	for action in rebindable_actions():
 		_default_keys[action] = _keys_of(action)
 	load_file()
+	apply_volumes()
 
 
 ## As ações que o menu mostra: primeiro as de ACTION_LABELS, na ordem dela, e
@@ -145,6 +149,17 @@ func restore_default_camera() -> void:
 	save_file()
 
 
+func restore_default_sound() -> void:
+	music_volume = 0.6
+	effects_volume = 0.9
+	apply_volumes()
+	save_file()
+
+
+func apply_volumes() -> void:
+	Sfx.set_volumes(music_volume, effects_volume)
+
+
 func save_file() -> void:
 	var file := ConfigFile.new()
 	for action in rebindable_actions():
@@ -152,6 +167,8 @@ func save_file() -> void:
 	file.set_value("camera", "sensibilidade", mouse_sensitivity)
 	file.set_value("camera", "inverter_y", invert_y)
 	file.set_value("camera", "campo_de_visao", fov)
+	file.set_value("som", "musica", music_volume)
+	file.set_value("som", "efeitos", effects_volume)
 	var error := file.save(PATH)
 	if error != OK:
 		push_warning("Não deu para salvar as configurações em %s (erro %d)." % [PATH, error])
@@ -170,6 +187,8 @@ func load_file() -> void:
 	mouse_sensitivity = clampf(float(file.get_value("camera", "sensibilidade", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	invert_y = bool(file.get_value("camera", "inverter_y", invert_y))
 	fov = clampf(float(file.get_value("camera", "campo_de_visao", fov)), FOV_MIN, FOV_MAX)
+	music_volume = clampf(float(file.get_value("som", "musica", music_volume)), 0.0, 1.0)
+	effects_volume = clampf(float(file.get_value("som", "efeitos", effects_volume)), 0.0, 1.0)
 
 
 ## Uma ação que entrou no jogo depois do arquivo salvo fica com a tecla padrão

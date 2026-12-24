@@ -9,6 +9,7 @@
 - Trees, bushes, grass, flowers, ferns and rocks: Stylized Nature MegaKit (Standard, free version) by Quaternius (quaternius.com). CC0 1.0; license copy: `assets/quaternius_nature/License.txt`. Textures shrunk to 1024 px.
 - Spider (the spiders of the dungeon's Spider Nest, with its Idle, Walk and Attack animations): "Spider" by br-n518 (opengameart.org/content/spider-2). CC0 1.0; license note: `assets/opengameart_spider/License.txt`. Converted from .blend to .glb, with its texture packed in.
 - Ground and rock textures (`assets/polyhaven/`: leafy_grass, forest_floor, dirt_floor, cobblestone_floor_001, rock_face_03, 1K): Poly Haven (polyhaven.com). CC0 1.0.
+- Sounds and music (`assets/audio/`): synthesized for this project by `tools/gerar_sons.js`, with no recordings or samples. CC0 1.0, like the rest of the repository.
 - Interface icons (`assets/ui_icons/`): drawn for this project as SVG. CC0 1.0, like the rest of the repository.
 - Waiter character: the Knight from KayKit Adventurers by Kay Lousberg, shown without helmet and cape. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Adventurers_2.0_FREE_License.txt`.
 - Fonts (`assets/fonts/`), from the google/fonts repository (github.com/google/fonts), SIL Open Font License 1.1, not CC0:

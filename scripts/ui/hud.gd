@@ -29,6 +29,8 @@ var _tips_pill: Control
 var _served_label: Label
 var _lost_label: Label
 var _score_pill: Control
+var _combo_label: Label
+var _combo_pill: Control
 var _hand_slots: Array[Dictionary] = []
 var _prompt: PanelContainer
 var _prompt_icon: TextureRect
@@ -122,6 +124,14 @@ func _build_top_bar() -> void:
 	row.add_child(_lost_label)
 	bar.add_child(_score_pill)
 
+	# O combo só aparece quando há um.
+	var combo_parts := _make_pill(UiIcons.STAR)
+	_combo_pill = combo_parts[0]
+	_combo_label = combo_parts[1]
+	_combo_label.add_theme_color_override("font_color", UiIcons.ACCENT)
+	_combo_pill.visible = false
+	bar.add_child(_combo_pill)
+
 
 ## Devolve [pílula, rótulo, linha] para quem quiser pôr mais coisas na linha.
 ## As pílulas são plaquinhas de madeira com cravos (ou couro, se `style` vier),
@@ -158,6 +168,13 @@ func update_stats(time_left: float, time_fraction: float, closing: bool, closing
 	_set_value(_tips_label, _tips_pill, "tips", tips)
 	_set_value(_served_label, _score_pill, "served", served)
 	_set_value(_lost_label, _score_pill, "lost", lost)
+
+
+## O combo de servir depressa: quantos pratos seguidos e quanto a gorjeta sobe.
+func update_combo(count: int, bonus: float) -> void:
+	_combo_pill.visible = count > 1
+	_set_value(_combo_label, _combo_pill, "combo", count)
+	_combo_label.text = "x%d  +%d%%" % [count, roundi(bonus * 100.0)]
 
 
 # --- Dica e aviso -------------------------------------------------------
@@ -428,7 +445,7 @@ func prune_bubbles(prefix: String, keep: Array[String]) -> void:
 
 
 ## "+$26" com uma moeda subindo de onde o grupo pagou.
-func pop_money(point: Vector2, amount: int, tip: int) -> void:
+func pop_money(point: Vector2, amount: int, tip: int, combo := 0) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
@@ -443,6 +460,10 @@ func pop_money(point: Vector2, amount: int, tip: int) -> void:
 		tip_label.text = "+%d" % tip
 		tip_label.add_theme_color_override("font_color", Color("ff9aa8"))
 		row.add_child(tip_label)
+	if combo > 1:
+		var combo_label := _make_label(34, UiIcons.ACCENT)
+		combo_label.text = "x%d" % combo
+		row.add_child(combo_label)
 	add_child(row)
 	row.reset_size()
 	row.position = point - Vector2(row.size.x * 0.5, row.size.y)
@@ -556,6 +577,8 @@ func show_summary(stats: Dictionary) -> void:
 		[UiIcons.MOP, str(stats.get("messes", 0))],
 		[UiIcons.CLOCK, "+%ds" % roundi(float(stats["closing_time"]))],
 	]
+	if int(stats.get("best_streak", 0)) > 1:
+		rows.append([UiIcons.STAR, "combo x%d" % int(stats["best_streak"])])
 	if int(stats["sent_home"]) > 0:
 		rows.insert(4, [UiIcons.PERSON, "%d para casa" % int(stats["sent_home"])])
 	for item in rows:

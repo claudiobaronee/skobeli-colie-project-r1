@@ -650,6 +650,7 @@ func _dodge(direction: Vector3, attacker: Vector3) -> void:
 	state = State.DODGE
 	_timer = DODGE_TIME
 	_dodge_cooldown = EnemyStats.DODGE_COOLDOWN
+	Sfx.play_at("esquiva", global_position, 2.0)
 	_dodge_velocity = direction * (DODGE_DISTANCE / DODGE_TIME)
 	_knock = Vector3.ZERO
 	# Encara quem golpeia, para o pulo de lado sair de lado.
