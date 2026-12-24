@@ -1,7 +1,7 @@
 class_name DungeonGate
 extends Node3D
 ## O portal da masmorra, na encosta do morro da borda oeste: um arco de pedra
-## talhada com uma caveira na pedra do meio, uma grade de ferro levantada,
+## talhada com a pedra do meio mais alta, uma grade de ferro levantada,
 ## duas pilastras com tochas e uma escadaria que desce por um túnel de pedra
 ## até uma luz fria lá embaixo. Em volta, um paredão de rocha inteiriço, com
 ## trepadeiras, cogumelos e ossos. A frente olha para +x (a taverna) e a
@@ -45,7 +45,6 @@ func _ready() -> void:
 		_stones.append(_stone_material(color))
 	_build_cliff()
 	_build_portal()
-	_build_skull()
 	_build_portcullis()
 	_build_tunnel()
 	_build_dressing()
@@ -228,34 +227,6 @@ func _build_flame(spot: Vector3) -> void:
 	flame.mesh = drop
 	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(flame)
-
-
-## A caveira presa na pedra do meio do arco (a cabeça do esqueleto KayKit), com a luz fria nos olhos.
-func _build_skull() -> void:
-	var source := (load("res://assets/kaykit_skeletons/Skeleton_Minion.glb") as PackedScene).instantiate()
-	var skull := Node3D.new()
-	skull.name = "Skull"
-	skull.position = Vector3(0.56, SPRING + HALF_WIDTH + 0.4, 0.0)
-	skull.rotation = Vector3(0.0, PI * 0.5, 0.0)
-	skull.scale = Vector3.ONE * 0.8
-	add_child(skull)
-	var eyes := CaveDressing.plain(GLOW_COLOR, 0.5)
-	eyes.emission_enabled = true
-	eyes.emission = GLOW_COLOR
-	eyes.emission_energy_multiplier = 1.1
-	for part: String in ["Head", "Jaw", "Eyes"]:
-		var original := source.find_child("Skeleton_Minion_" + part, true, false) as MeshInstance3D
-		if original == null:
-			push_error("Skull part not found: " + part)
-			continue
-		var piece := MeshInstance3D.new()
-		piece.mesh = original.mesh
-		if part == "Eyes":
-			piece.material_override = eyes
-		# As malhas estão na altura da cabeça do boneco: desce para a origem.
-		piece.position = Vector3(0.0, -1.65, 0.0)
-		skull.add_child(piece)
-	source.free()
 
 
 ## A grade de ferro levantada: só as pontas aparecem no alto do vão.
