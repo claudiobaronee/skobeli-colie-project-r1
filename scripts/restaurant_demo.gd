@@ -299,7 +299,7 @@ func _update_arrivals() -> void:
 	if rush and not in_rush:
 		Sfx.play("fechando", -6.0, 1.3)
 		if hud != null:
-			hud.flash("Hora do rush!")
+			hud.flash("Hora do rush: lá vem mais gente!")
 	in_rush = rush
 	if arrivals.is_empty() or now < arrivals[0]:
 		return

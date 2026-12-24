@@ -29,7 +29,7 @@ const EVENTS := {
 	},
 	"critico": {
 		"name": "Crítico gastronômico",
-		"text": "Um mago vem sozinho na hora do rush. A nota dele vale por três.",
+		"text": "Um mago vem sozinho no meio do turno. A nota dele vale por três.",
 	},
 	"feira": {
 		"name": "Dia de feira",

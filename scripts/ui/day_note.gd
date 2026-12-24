@@ -59,7 +59,7 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 	for item in list:
 		_ingredient(item)
 	if not in_dungeon:
-		_text("Uns %d grupos, com hora do rush." % groups, 21, UiIcons.PERSON)
+		_text("Hoje devem vir cerca de %d grupos de clientes. No meio do turno, eles chegam mais juntos." % groups, 21, UiIcons.PERSON)
 		if capped:
 			_text("Viria mais gente se houvesse mais mesas.", 21)
 	reset_size.call_deferred()
