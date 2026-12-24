@@ -8,7 +8,7 @@ extends RefCounted
 ## ir embora sem pagar (volta a FREE). Em WAITING_FOR_FOOD o andamento fica
 ## no Pedido (preparando, pronto, em mãos).
 ##
-## Junto com o prato, o grupo pode pedir uma rodada de cerveja, que o
+## Junto com o prato, o grupo pode pedir uma rodada de bebida (Drink), que o
 ## atendente leva à parte, antes ou depois da comida, até o grupo se levantar.
 
 signal group_gave_up(table: Table)
@@ -23,14 +23,12 @@ enum State { FREE, WAITING_TO_ORDER, WAITING_FOR_FOOD, EATING, LEAVING, DIRTY }
 const TOP := 0.75
 const EATING_TIME := 8.0
 const LEAVING_TIME := 0.8
-## Quanto o grupo fica depois de comer se a cerveja pedida ainda não chegou.
-const BEER_WAIT_TIME := 3.0
-## Chance de o grupo pedir uma rodada de cerveja junto com o prato.
-const BEER_CHANCE := 0.55
-## Preço da cerveja por pessoa.
-const BEER_PRICE := 3
-## Quanto da paciência cheia a cerveja devolve a quem espera.
-const BEER_PATIENCE := 0.4
+## Quanto o grupo fica depois de comer se a bebida pedida ainda não chegou.
+const DRINK_WAIT_TIME := 3.0
+## Chance de o grupo pedir uma rodada de bebida junto com o prato.
+const DRINK_CHANCE := 0.55
+## Quanto da paciência cheia a bebida devolve a quem espera.
+const DRINK_PATIENCE := 0.4
 const TRANSITIONS := {
 	State.FREE: [State.WAITING_TO_ORDER],
 	State.WAITING_TO_ORDER: [State.WAITING_FOR_FOOD, State.FREE],
@@ -48,16 +46,16 @@ var state: State = State.FREE
 var group: GuestGroup
 var order: Order
 var meal_visual: Node3D
-## A rodada de cerveja: pedida ao anotar o pedido e servida à parte.
-var wants_beer := false
-var beer_served := false
-var beer_visual: Node3D
+## A rodada de bebida: pedida ao anotar o pedido e servida à parte.
+var wanted_drink := Drink.NONE
+var drink_served := false
+var drink_visual: Node3D
 ## Quanto mais rápido que o normal o grupo perde a paciência (sujeira por perto).
 var patience_rate := 1.0
 
 var _time_left := 0.0
-## Já terminou de comer e está nos segundos a mais, esperando a cerveja.
-var _staying_for_beer := false
+## Já terminou de comer e está nos segundos a mais, esperando a bebida.
+var _staying_for_drink := false
 
 
 func _init(p_index: int, p_position: Vector2, p_capacity: int) -> void:
@@ -92,10 +90,10 @@ func seat(new_group: GuestGroup) -> void:
 	_change_state(State.WAITING_TO_ORDER)
 
 
-func take_order(dish: RecipeData, with_beer := false) -> Order:
+func take_order(dish: RecipeData, drink := Drink.NONE) -> Order:
 	order = Order.new(number(), dish, group.size)
-	wants_beer = with_beer
-	beer_served = false
+	wanted_drink = drink
+	drink_served = false
 	group.wait_for_food(order.prep_total)
 	_change_state(State.WAITING_FOR_FOOD)
 	return order
@@ -105,21 +103,21 @@ func pick_up_order() -> void:
 	order.pick_up()
 
 
-## Se a mesa ainda espera a cerveja (o grupo está sentado e não foi servido).
-func waiting_for_beer() -> bool:
-	return wants_beer and not beer_served and state in [State.WAITING_FOR_FOOD, State.EATING]
+## Se a mesa ainda espera a bebida (o grupo está sentado e não foi servido).
+func waiting_for_drink() -> bool:
+	return wanted_drink != Drink.NONE and not drink_served and state in [State.WAITING_FOR_FOOD, State.EATING]
 
 
-func beer_bill() -> int:
-	return BEER_PRICE * group.size
+func drink_bill() -> int:
+	return Drink.price(wanted_drink) * group.size
 
 
 ## Serve a rodada: devolve um pouco de paciência a quem ainda espera a comida.
-func serve_beer(mug: Node3D) -> void:
-	beer_served = true
-	beer_visual = mug
+func serve_drink(cup: Node3D) -> void:
+	drink_served = true
+	drink_visual = cup
 	if state == State.WAITING_FOR_FOOD:
-		group.restore_patience(BEER_PATIENCE)
+		group.restore_patience(DRINK_PATIENCE)
 
 
 ## Entrega a comida e devolve a gorjeta, calculada com a paciência que
@@ -130,7 +128,7 @@ func serve(meal: Node3D, tip_factor := 1.0) -> int:
 	order.deliver()
 	meal_visual = meal
 	_time_left = EATING_TIME
-	_staying_for_beer = false
+	_staying_for_drink = false
 	_change_state(State.EATING)
 	return tip
 
@@ -138,7 +136,7 @@ func serve(meal: Node3D, tip_factor := 1.0) -> int:
 func clear() -> void:
 	_remove_meal()
 	order = null
-	_reset_beer()
+	_reset_drink()
 	_change_state(State.FREE)
 
 
@@ -156,13 +154,13 @@ func update(delta: float) -> void:
 				return
 		State.EATING:
 			_time_left -= delta
-			if not _staying_for_beer:
+			if not _staying_for_drink:
 				group.animate_meal(delta)
 				Leftovers.eat(meal_visual, _time_left / EATING_TIME)
 			if _time_left <= 0.0:
-				if waiting_for_beer() and not _staying_for_beer:
-					_staying_for_beer = true
-					_time_left = BEER_WAIT_TIME
+				if waiting_for_drink() and not _staying_for_drink:
+					_staying_for_drink = true
+					_time_left = DRINK_WAIT_TIME
 					return
 				_time_left = LEAVING_TIME
 				_change_state(State.LEAVING)
@@ -180,7 +178,7 @@ func reset() -> void:
 	_dismiss_group()
 	_remove_meal()
 	order = null
-	_reset_beer()
+	_reset_drink()
 	_time_left = 0.0
 	state = State.FREE
 
@@ -192,7 +190,7 @@ func _give_up(with_dust := true) -> void:
 	_change_state(State.FREE)
 	group_gave_up.emit(self)
 	order = null
-	_reset_beer()
+	_reset_drink()
 
 
 func _change_state(new_state: State) -> void:
@@ -217,7 +215,7 @@ func _on_enter_state(new_state: State) -> void:
 			group.play_animation("Sit_Chair_StandUp")
 			# Terminaram de comer: no prato fica só a sujeira.
 			Leftovers.dirty(meal_visual)
-			BeerMug.empty(beer_visual)
+			Drink.empty(drink_visual)
 
 
 func _dismiss_group(with_dust := false) -> void:
@@ -232,12 +230,12 @@ func _remove_meal() -> void:
 	meal_visual = null
 
 
-func _reset_beer() -> void:
-	if beer_visual != null and is_instance_valid(beer_visual):
-		beer_visual.queue_free()
-	beer_visual = null
-	wants_beer = false
-	beer_served = false
+func _reset_drink() -> void:
+	if drink_visual != null and is_instance_valid(drink_visual):
+		drink_visual.queue_free()
+	drink_visual = null
+	wanted_drink = Drink.NONE
+	drink_served = false
 
 
 ## Nada no cardápio dá para o grupo inteiro: ele vai embora sem pedir e conta

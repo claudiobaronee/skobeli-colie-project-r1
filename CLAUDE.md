@@ -11,7 +11,7 @@ descreve as regras, os controles e o cardápio.
 - `main.tscn` + `scripts/restaurant_demo.gd`: a cena e o script principal (montagem do
   salão, garçom, turno e interações).
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
-  paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio), `OrderOdds` (a chance de cada pedido, em regras que multiplicam o peso do prato), `ServingStreak` (o combo de servir depressa) e `DustCloud`.
+  paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio), `OrderOdds` (a chance de cada pedido, em regras que multiplicam o peso do prato), `ServingStreak` (o combo de servir depressa), `Drink` (cerveja e chá: `BeerMug` e `TeaCup`), `HerbPie`, `KingBanquet` e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
   reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), o plano do dia (`DayPlan`: o prato em alta, o evento e a hora do rush; `Traffic`, em regras, diz quantos grupos vêm e quando), despensa, minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
   `user://save_1.json` (pelo editor, F5 ou F6, sempre um jogo novo em `user://save_editor.json`); `RecipeData`, `IngredientData`, `UpgradeData`, `MineralData` e `ToolData` são os Resources de `data/`, que o
@@ -34,7 +34,7 @@ descreve as regras, os controles e o cardápio.
   rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`),
   `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço, `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
   KayKit e a aranha de `assets/opengameart_spider/`; vida, dano e velocidade de cada um ficam só em `EnemyStats`),
-  `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
+  `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.
 - `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);

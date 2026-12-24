@@ -114,6 +114,7 @@ func _groups(plan: DayPlan, rating: float, reputation: int, tables: int) -> int:
 
 
 func _test_odds() -> void:
+	_check(not DayPlan.can_ask(Drink.tea(), [Drink.TEA_RECIPE, "torta_de_ervas", "omelete_do_ninho"]), "bebida não entra em alta")
 	var board: Array[RecipeData] = [Catalog.recipe("prato_executivo"), Catalog.recipe("ensopado_de_cogumelo"), Catalog.recipe("peixe_cego_na_brasa")]
 	var menu := Menu.from_board(board)
 	var pantry := {}
@@ -133,7 +134,7 @@ func _test_odds() -> void:
 	pantry["peixe_cego"] = 2
 	var short := OrderOdds.new(menu, _plan("peixe_cego_na_brasa")).chances(GuestGroup.PROFILE_RELAXED, 2, pantry)
 	_check(short[menu.dishes.find(board[2])] == 0.0, "sem ingrediente, nem em alta é pedido")
-	_check(OrderOdds.new(menu, _plan("", "barbaros")).beer_chance() > normal.beer_chance(), "os bárbaros pedem mais cerveja")
+	_check(OrderOdds.new(menu, _plan("", "barbaros")).drink_chance() > normal.drink_chance(), "os bárbaros pedem mais cerveja")
 	# O sorteio segue as chances.
 	seed(5)
 	var picked := 0

@@ -43,9 +43,9 @@ func _press_e() -> void:
 
 
 func _clear_mugs() -> void:
-	for mug in _game.ready_mugs:
+	for mug in _game.ready_cups:
 		mug.queue_free()
-	_game.ready_mugs.clear()
+	_game.ready_cups.clear()
 
 
 func _test_timing() -> void:
@@ -54,7 +54,7 @@ func _test_timing() -> void:
 	_check(_game.task_kind == "fill" and _game.task_time_left > 0.0, "E no barril começa a encher")
 	_game._update_task(_game.FILL_TIME * (_game.TIMING_START + 0.05))
 	_press_e()
-	_check(_game.task_time_left <= 0.0 and _game.ready_mugs.size() == 1, "E na hora certa termina na hora")
+	_check(_game.task_time_left <= 0.0 and _game.ready_cups.size() == 1, "E na hora certa termina na hora")
 	_check(not _game.interact_buffered, "o aperto certo não fica guardado")
 	_press_e()
 	_game._update_task(_game.FILL_TIME * 0.1)
@@ -62,10 +62,10 @@ func _test_timing() -> void:
 	_check(_game.task_time_left > 0.0, "cedo demais não termina")
 	_game._update_task(_game.FILL_TIME * 0.35)
 	_press_e()
-	_check(_game.task_time_left > 0.0 and _game.ready_mugs.size() == 1, "só há uma chance por tarefa")
+	_check(_game.task_time_left > 0.0 and _game.ready_cups.size() == 1, "só há uma chance por tarefa")
 	_game.interact_buffered = false
 	_game._update_task(10.0)
-	_check(_game.ready_mugs.size() == 2 and _game.task_kind == "", "sem acertar, a tarefa acaba no tempo dela")
+	_check(_game.ready_cups.size() == 2 and _game.task_kind == "", "sem acertar, a tarefa acaba no tempo dela")
 	_clear_mugs()
 
 
@@ -76,10 +76,10 @@ func _test_buffer() -> void:
 	_press_e()
 	_check(_game.interact_buffered, "E durante a tarefa fica guardado")
 	_game._update_task(10.0)
-	_check(_game.ready_mugs.size() == 1 and _game.task_kind == "fill" and _game.task_time_left > 0.0, "o E guardado começa a caneca seguinte")
+	_check(_game.ready_cups.size() == 1 and _game.task_kind == "fill" and _game.task_time_left > 0.0, "o E guardado começa a caneca seguinte")
 	_check(not _game.interact_buffered, "o E guardado vale uma vez só")
 	_game._update_task(10.0)
-	_check(_game.ready_mugs.size() == 2 and _game.task_time_left <= 0.0, "depois dele a fila acaba")
+	_check(_game.ready_cups.size() == 2 and _game.task_time_left <= 0.0, "depois dele a fila acaba")
 	_clear_mugs()
 
 
@@ -126,7 +126,7 @@ func _serve(patience: float) -> int:
 	group.enter_queue(_game)
 	group.sit_at(_game, table.position_3d())
 	table.seat(group)
-	table.take_order(Catalog.recipes()[0], false)
+	table.take_order(Catalog.recipes()[0], Drink.NONE)
 	table.order.update(table.order.prep_total)
 	_game._pick_up_order(table)
 	group.patience = group.max_patience * patience

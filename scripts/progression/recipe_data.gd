@@ -18,6 +18,8 @@ extends Resource
 @export var ingredients: Dictionary[String, int] = {}
 ## 1 = começa sabendo; 2 ou mais = a receita vem da masmorra.
 @export var tier := 1
+## Uma bebida (o chá): não vai para a lousa, e uma porção serve o grupo todo.
+@export var drink := false
 
 
 ## Quantas porções a despensa dá para fazer.

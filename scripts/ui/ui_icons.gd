@@ -20,6 +20,8 @@ const STAR := preload("res://assets/ui_icons/star.svg")
 const RUN := preload("res://assets/ui_icons/run.svg")
 const DASH := preload("res://assets/ui_icons/dash.svg")
 const BEER := preload("res://assets/ui_icons/beer.svg")
+const TEA := preload("res://assets/ui_icons/tea.svg")
+const KETTLE := preload("res://assets/ui_icons/kettle.svg")
 const KEG := preload("res://assets/ui_icons/keg.svg")
 const MOP := preload("res://assets/ui_icons/mop.svg")
 const HAMMER := preload("res://assets/ui_icons/hammer.svg")
@@ -34,6 +36,8 @@ const FISH := preload("res://assets/ui_icons/fish.svg")
 const MOSS := preload("res://assets/ui_icons/moss.svg")
 const GAME_MEAT := preload("res://assets/ui_icons/game_meat.svg")
 const EGG := preload("res://assets/ui_icons/egg.svg")
+const HERB := preload("res://assets/ui_icons/herb.svg")
+const TRUFFLE := preload("res://assets/ui_icons/truffle.svg")
 const BACKPACK := preload("res://assets/ui_icons/backpack.svg")
 const TORCH := preload("res://assets/ui_icons/torch.svg")
 const STAIRS := preload("res://assets/ui_icons/stairs.svg")
@@ -86,6 +90,10 @@ static func ingredient(ingredient_id: String) -> Texture2D:
 			return GAME_MEAT
 		"ovo_de_aranha":
 			return EGG
+		"ervas_raras":
+			return HERB
+		"trufa_negra":
+			return TRUFFLE
 	var mineral := Catalog.mineral(ingredient_id)
 	if mineral != null and mineral.icon != null:
 		return mineral.icon

@@ -20,7 +20,7 @@ const ACTION_LABELS := {
 	"run": "Correr (segurar)",
 	"dash": "Dash",
 	"interact": "Interagir",
-	"drop_beer": "Devolver a cerveja ao balcão",
+	"drop_beer": "Devolver a bebida ao balcão",
 	"inventario": "Inventário e equipamento (abrir e fechar)",
 	"select_next_group": "Próximo grupo da fila",
 	"select_group_1": "Escolher grupo 1",

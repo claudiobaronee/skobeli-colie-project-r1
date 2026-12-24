@@ -35,6 +35,26 @@ var water: Array[Dictionary] = []
 var webbed := false
 ## As teias do chão: {"center": Vector3, "radius": float}.
 var webs: Array[Dictionary] = []
+## Biblioteca afundada: luz dourada fraca, estantes nas paredes, estantes
+## caídas que seguram tiros (on_shelf) e poças com livros boiando.
+var library := false
+## Salão do Rei Esqueleto: luz vermelha, braseiros e estandartes rasgados, e a
+## sala do baú vira a do trono, de teto alto.
+var royal := false
+## O meio do assento do trono e para onde ele olha (o meio da sala).
+var throne_spot := Vector3.ZERO
+var throne_forward := Vector3.BACK
+## As luzes dos braseiros da sala do trono, mais fortes na segunda fase.
+var throne_lights: Array[OmniLight3D] = []
+const ROYAL_LIGHT := Color("ff6a48")
+## O teto da sala do trono: o rei tem 2,8 m, e o resto do andar, 2,4 m de teto.
+const THRONE_CEILING := 4.6
+## Do meio da sala do trono até a parede, em metros.
+const SPECIAL_REACH := DungeonLayout.SPECIAL_ROOM * DungeonLayout.TILE * 0.5
+## As estantes caídas e o trono: {"center": Vector3, "yaw": float} e, no
+## trono, "size" (largura e fundo).
+var shelves: Array[Dictionary] = []
+const LIBRARY_LIGHT := Color("ffc061")
 const WEB_SHADER := preload("res://scripts/world/spider_web.gdshader")
 const WEB_LIGHT := Color("b9a6e8")
 ## Altura da teia do chão (acima do ladrilho e da poça).
@@ -55,12 +75,14 @@ var rock_mass: RockMass
 var caches: Array[Dictionary] = []
 
 
-## `floor_kind`: o chão especial do nível ("water", "webs" ou "").
+## `floor_kind`: o chão especial do nível ("water", "webs", "library", "throne" ou "").
 func _init(p_layout: DungeonLayout, floor_kind := "") -> void:
 	name = "DungeonFloor"
 	layout = p_layout
 	flooded = floor_kind == "water"
 	webbed = floor_kind == "webs"
+	library = floor_kind == "library"
+	royal = floor_kind == "throne"
 
 
 func _ready() -> void:
@@ -77,7 +99,11 @@ func _ready() -> void:
 	_build_stairs()
 	_build_chest()
 	_build_details()
-	if flooded:
+	if library:
+		_build_library()
+	if royal:
+		_build_royal_rooms()
+	if flooded or library:
 		_build_water()
 	if webbed:
 		_build_webs()
@@ -89,6 +115,12 @@ func _ready() -> void:
 	elif webbed:
 		grade.shadow_tint = Vector3(0.92, 0.86, 1.08)
 		grade.light_tint = Vector3(0.98, 0.96, 1.04)
+	elif library:
+		grade.shadow_tint = Vector3(1.06, 0.94, 0.8)
+		grade.light_tint = Vector3(1.05, 1.0, 0.88)
+	elif royal:
+		grade.shadow_tint = Vector3(1.1, 0.86, 0.88)
+		grade.light_tint = Vector3(1.05, 0.95, 0.92)
 	add_child(grade)
 
 
@@ -98,7 +130,7 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("0e0d1a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("3f9a94") if flooded else (Color("5a4a7a") if webbed else Color("4a5888"))
+	environment.ambient_light_color = Color("3f9a94") if flooded else (Color("5a4a7a") if webbed else (Color("8a6536") if library else Color("4a5888")))
 	# Escuro entre as tochas, para a tocha do explorador pesar (nas
 	# Catacumbas, um pouco mais de luz ambiente, que é azul-esverdeada).
 	environment.ambient_light_energy = 0.45 if flooded else 0.2
@@ -106,7 +138,7 @@ func _build_environment() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	# O fundo some numa névoa azul-escura, não num preto chapado.
-	environment.fog_light_color = Color("0f2224") if flooded else (Color("1a1222") if webbed else Color("121022"))
+	environment.fog_light_color = Color("0f2224") if flooded else (Color("1a1222") if webbed else (Color("1c140b") if library else Color("121022")))
 	environment.fog_depth_begin = 9.0
 	environment.fog_depth_end = 28.0
 	environment.glow_enabled = true
@@ -116,12 +148,17 @@ func _build_environment() -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.1
 	environment.adjustment_saturation = 0.92
-	CaveDressing.refine_environment(environment, Color("5fb3a8") if flooded else Color("6f8a86"), 0.04 if flooded else 0.02)
+	CaveDressing.refine_environment(environment, Color("5fb3a8") if flooded else (Color("8a744c") if library else Color("6f8a86")), 0.04 if flooded else 0.02)
+	if royal:
+		environment.ambient_light_color = Color("8a3a3c")
+		environment.fog_light_color = Color("1e0c0f")
 	world.environment = environment
 	add_child(world)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-60.0, -35.0, 0.0)
-	moon.light_color = Color("6fc8c0") if flooded else (Color("9a86c8") if webbed else Color("7f90c8"))
+	moon.light_color = Color("6fc8c0") if flooded else (Color("9a86c8") if webbed else (Color("c8a468") if library else Color("7f90c8")))
+	if royal:
+		moon.light_color = Color("c86a5a")
 	moon.light_energy = 0.22
 	moon.shadow_enabled = true
 	add_child(moon)
@@ -159,7 +196,7 @@ func _build_tiles() -> void:
 			piece = "floor_tile_large_rocks"
 		elif variant == 0:
 			piece = "floor_tile_large_rocks"
-		elif variant == 4 and not _is_corridor(tile):
+		elif variant == 4 and not _is_corridor(tile) and not in_throne_room(tile):
 			piece = "floor_tile_big_grate"
 		var model := _model(piece, DungeonLayout.tile_to_world(tile), 0.0, Vector3.ONE * SCALE)
 		if piece == "floor_tile_big_grate":
@@ -190,19 +227,57 @@ func _build_rock() -> void:
 			var key := Vector2i(floori(float(x) / CEILING_CHUNK), floori(float(y) / CEILING_CHUNK))
 			if not chunks.has(key):
 				chunks[key] = []
-			chunks[key].append(Vector2i(x, y))
+			if not in_throne_room(Vector2i(x, y)):
+				chunks[key].append(Vector2i(x, y))
 	var ceiling := Node3D.new()
 	ceiling.name = "StoneCeiling"
 	add_child(ceiling)
 	# A mesma rocha (textura e tom) das paredes que se cavam (RockMass).
 	var material := VillageKit.rock_material(0.0, CEILING_TINT, BaseMaterial3D.CULL_BACK)
 	for key: Vector2i in chunks:
+		if chunks[key].is_empty():
+			continue
 		var piece := MeshInstance3D.new()
 		piece.name = "Ceiling_%d_%d" % [key.x, key.y]
 		piece.mesh = CaveDressing.tile_surface(chunks[key], tile, origin, func(_x: float, _z: float) -> float: return WALL_HEIGHT, rock_noise, true, 1)
 		piece.material_override = material
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ceiling.add_child(piece)
+	if royal:
+		_raise_throne_ceiling(ceiling, material, rock_noise)
+
+
+## Se o ladrilho é da sala do trono (só no Salão do Rei).
+func in_throne_room(tile: Vector2i) -> bool:
+	return royal and (layout.rooms[layout.treasure]["rect"] as Rect2i).has_point(tile)
+
+
+## O teto alto da sala do trono e, entre ele e o do resto do andar, uma segunda
+## fileira de paredes, que fica no lugar quando se cava a de baixo.
+func _raise_throne_ceiling(ceiling: Node3D, material: Material, rock_noise: FastNoiseLite) -> void:
+	var rect: Rect2i = layout.rooms[layout.treasure]["rect"]
+	var tiles: Array = []
+	for x in range(rect.position.x - 1, rect.end.x + 1):
+		for y in range(rect.position.y - 1, rect.end.y + 1):
+			tiles.append(Vector2i(x, y))
+	var piece := MeshInstance3D.new()
+	piece.name = "ThroneCeiling"
+	piece.mesh = CaveDressing.tile_surface(tiles, DungeonLayout.TILE,
+			func(cell: Vector2i) -> Vector2: return Vector2(cell) * DungeonLayout.TILE,
+			func(_x: float, _z: float) -> float: return THRONE_CEILING, rock_noise, true, 1)
+	piece.material_override = material
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ceiling.add_child(piece)
+	var base := WALL_HEIGHT - 0.01
+	var tall := (THRONE_CEILING - base) / 4.0
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			var tile := Vector2i(x, y)
+			for step in DungeonLayout.DIRECTIONS:
+				if rect.has_point(tile + step):
+					continue
+				var offset := Vector3(step.x, 0.0, step.y) * (DungeonLayout.TILE * 0.5 + WALL_THICKNESS * 0.5) + Vector3(0.0, base, 0.0)
+				_model("wall_cracked" if (x + y) % 4 == 0 else "wall", DungeonLayout.tile_to_world(tile) + offset, _wall_yaw(step), Vector3(SCALE, tall, SCALE))
 
 
 ## Parede de tijolo em toda borda de sala que dá para a rocha, e um pilar em
@@ -264,8 +339,8 @@ func _dress_room(index: int) -> void:
 	var rect: Rect2i = room["rect"]
 	var center := layout.room_center(index)
 	var size := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE
-	var room_light := WATER_LIGHT if flooded else (TORCH_COLOR.lerp(WEB_LIGHT, 0.5) if webbed else TORCH_COLOR)
-	_light(center + Vector3(0.0, 2.8, 0.0), room_light, 1.6 if room["kind"] == "entrance" else 1.3, size * 0.9)
+	var room_light := WATER_LIGHT if flooded else (TORCH_COLOR.lerp(WEB_LIGHT, 0.5) if webbed else (LIBRARY_LIGHT if library else (ROYAL_LIGHT if royal else TORCH_COLOR)))
+	_light(center + Vector3(0.0, 3.8 if royal and index == layout.treasure else 2.8, 0.0), room_light, (1.6 if room["kind"] == "entrance" else 1.3) * (0.6 if royal else 1.0), size * 0.9)
 	# Tochas nas paredes de cima e de baixo, onde não há corredor.
 	for row in [rect.position.y, rect.end.y - 1]:
 		var outward := -1 if row == rect.position.y else 1
@@ -492,22 +567,167 @@ func _build_exit_hole(center: Vector3) -> void:
 ## O baú da sala mais funda, com uma luz dourada.
 func _build_chest() -> void:
 	chest_spot = layout.room_center(layout.treasure)
-	var chest := _model("chest", chest_spot, 0.0, Vector3.ONE * 0.6, 1)
+	var yaw := 0.0
+	if royal:
+		_place_throne()
+		yaw = atan2(throne_forward.x, throne_forward.z)
+	var chest := _model("chest", chest_spot, yaw, Vector3.ONE * 0.6, 1)
 	for node in chest.find_children("*", "Node3D", true, false):
 		if String(node.name) == "chest_lid":
 			chest_lid = node
-	_model("coin_stack_large", chest_spot + Vector3(1.0, 0.0, 0.5), 0.6, Vector3.ONE * 0.5)
+	_model("coin_stack_large", chest_spot + (Vector3(1.1, 0.0, 0.0) if royal else Vector3(1.0, 0.0, 0.5)).rotated(Vector3.UP, yaw), 0.6, Vector3.ONE * 0.5)
 	_light(chest_spot + Vector3(0.0, 1.6, 0.0), Color("ffd27a"), 1.3, 4.0)
 
 
+## O trono, encostado na parede mais longe da entrada, com o baú atrás dele,
+## quatro braseiros e os estandartes da sala.
+func _place_throne() -> void:
+	var center := layout.room_center(layout.treasure)
+	var away := center - layout.room_center(layout.entrance)
+	var out := Vector3(signf(away.x), 0.0, 0.0) if absf(away.x) >= absf(away.z) else Vector3(0.0, 0.0, signf(away.z))
+	throne_forward = -out
+	throne_spot = center + out * 2.5
+	chest_spot = center + out * 4.25
+	var yaw := atan2(throne_forward.x, throne_forward.z)
+	KingDressing.throne(self, throne_spot, yaw)
+	shelves.append({"center": throne_spot, "yaw": yaw, "size": Vector2(KingDressing.THRONE.x, KingDressing.THRONE.z)})
+	var side := Vector3(out.z, 0.0, -out.x)
+	for spot: Vector3 in [throne_spot + side * 1.7, throne_spot - side * 1.7, center - out * 3.9 + side * 2.6, center - out * 3.9 - side * 2.6]:
+		KingDressing.brazier(self, spot)
+		throne_lights.append(_light(spot + Vector3(0.0, 1.6, 0.0), ROYAL_LIGHT, 0.9, 5.0))
+	var half := SPECIAL_REACH
+	for wall: Vector3 in [out, -out, side, -side]:
+		var along := Vector3(wall.z, 0.0, -wall.x)
+		for shift: float in [-2.0, 2.0]:
+			KingDressing.banner(self, center + wall * (half - 0.08) + along * shift + Vector3(0.0, 4.2, 0.0), atan2(-wall.x, -wall.z), Vector2(1.15, 2.2), int(shift) + 2 + int(wall.x * 3.0 + wall.z))
+
+
+## A segunda fase do rei: os braseiros da sala dele ardem mais forte.
+func flare_throne() -> void:
+	for light in throne_lights:
+		for child in light.get_children():
+			if child is LightFlicker:
+				(child as LightFlicker).base_energy *= 1.9
+				(child as LightFlicker).amount = 0.3
+
+
+## As outras salas do Salão: um braseiro perto do meio e estandartes rasgados
+## nas paredes de cima e de baixo (caem com elas quando se cava atrás).
+func _build_royal_rooms() -> void:
+	for index in range(layout.rooms.size()):
+		if index == layout.treasure:
+			continue
+		var rect: Rect2i = layout.rooms[index]["rect"]
+		if index != layout.entrance:
+			var spot := layout.room_center(index) + Vector3(0.0, 0.0, -float(rect.size.y) * 0.5 * DungeonLayout.TILE + 0.7)
+			KingDressing.brazier(self, spot)
+			_light(spot + Vector3(0.0, 1.5, 0.0), ROYAL_LIGHT, 0.7, 4.0)
+		for row in [rect.position.y, rect.end.y - 1]:
+			var step := Vector2i(0, -1 if row == rect.position.y else 1)
+			for column in range(rect.position.x, rect.end.x):
+				var tile := Vector2i(column, row)
+				if column == rect.position.x + 1 or column == rect.end.x - 2 or _props.has(tile) or (column + row) % 2 != 0:
+					continue
+				var hook := DungeonLayout.tile_to_world(tile) + Vector3(0.0, 2.2, step.y * (DungeonLayout.TILE * 0.5 - 0.06))
+				var banner := KingDressing.banner(self, hook, _wall_yaw(step), Vector2(0.9, 1.5), column)
+				_cover(tile + step, banner, Rect2(Vector2(hook.x, hook.z) - Vector2(1.05, 0.45), Vector2(2.1, 0.9)))
+
+
+## A Biblioteca: estantes cheias encostadas nas paredes (caem com elas quando
+## se cava atrás), estantes caídas nas salas, livros espalhados e velas.
+func _build_library() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout.seed_value * 19 + 11
+	var parent := Node3D.new()
+	parent.name = "Library"
+	add_child(parent)
+	for index in range(layout.rooms.size()):
+		var rect: Rect2i = layout.rooms[index]["rect"]
+		_line_walls_with_books(parent, rect, rng)
+		if layout.rooms[index]["kind"] == "entrance":
+			continue
+		_drop_bookcases(parent, index, rng)
+		var center := layout.room_center(index)
+		var reach := Vector2(rect.size) * DungeonLayout.TILE * 0.5 - Vector2.ONE * 0.8
+		for i in range(rng.randi_range(5, 8)):
+			var spot := center + Vector3(rng.randf_range(-reach.x, reach.x), 0.025, rng.randf_range(-reach.y, reach.y))
+			LibraryDressing.piece(parent, LibraryDressing.book_mesh(rng.randi()), spot, Vector3(0.0, rng.randf() * TAU, 0.0))
+
+
+## Uma estante em metade dos ladrilhos das paredes de cima e de baixo, menos
+## onde fica uma tocha.
+func _line_walls_with_books(parent: Node3D, rect: Rect2i, rng: RandomNumberGenerator) -> void:
+	for row in [rect.position.y, rect.end.y - 1]:
+		var step := Vector2i(0, -1 if row == rect.position.y else 1)
+		for column in range(rect.position.x, rect.end.x):
+			var tile := Vector2i(column, row)
+			if column == rect.position.x + 1 or column == rect.end.x - 2 or _props.has(tile) or layout.is_floor(tile + step) or rng.randf() < 0.35:
+				continue
+			var spot := DungeonLayout.tile_to_world(tile) + Vector3(0.0, 0.0, step.y) * (DungeonLayout.TILE * 0.5 - 0.02)
+			var bookcase := LibraryDressing.piece(parent, LibraryDressing.bookcase_mesh(rng.randi()), spot, Vector3(0.0, _wall_yaw(step), 0.0))
+			_cover(tile + step, bookcase, Rect2(Vector2(spot.x, spot.z) - Vector2(1.05, 0.45), Vector2(2.1, 0.9)))
+			if rng.randf() < 0.5:
+				var candle := _model("candle_triple", spot + Vector3(rng.randf_range(-0.4, 0.4), LibraryDressing.CASE.y, -step.y * 0.2), 0.0, Vector3.ONE * 0.4)
+				_cover(tile + step, candle, Rect2(Vector2(spot.x, spot.z) - Vector2(1.05, 0.45), Vector2(2.1, 0.9)))
+
+
+## Uma ou duas estantes caídas por sala, nos cantos sem caixas, longe do meio
+## (onde fica o baú), com uma vela e livros em volta.
+func _drop_bookcases(parent: Node3D, index: int, rng: RandomNumberGenerator) -> void:
+	var rect: Rect2i = layout.rooms[index]["rect"]
+	var center := layout.room_center(index)
+	var size := Vector2(rect.size) * DungeonLayout.TILE
+	var wanted := 2 if mini(rect.size.x, rect.size.y) >= 5 else 1
+	var first := rng.randi_range(0, 3)
+	for i in range(4):
+		if wanted <= 0:
+			return
+		# Primeiro um canto, depois o oposto, depois os outros dois.
+		var corner: Vector2 = [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1)][(first + i) % 4]
+		var spot := center + Vector3(corner.x * size.x, 0.0, corner.y * size.y) * 0.3
+		var free := true
+		for prop: Vector2i in _props:
+			free = free and DungeonLayout.tile_to_world(prop).distance_to(spot) > 2.2
+		if not free:
+			continue
+		wanted -= 1
+		# Meio atravessada, com as prateleiras para o meio da sala.
+		var yaw := atan2(-corner.x, -corner.y) + rng.randf_range(-0.35, 0.35)
+		LibraryDressing.fallen_bookcase(parent, spot, yaw, rng.randi())
+		shelves.append({"center": spot, "yaw": yaw})
+		var outward := Vector3(corner.x, 0.0, corner.y).normalized()
+		var candle_spot := spot + outward * 0.75
+		_model("candle_triple", candle_spot, rng.randf() * TAU, Vector3.ONE * 0.5)
+		_light(candle_spot + Vector3(0.0, 0.7, 0.0), LIBRARY_LIGHT, 0.7, 3.2)
+		for book in range(4):
+			var fallen := spot - outward * rng.randf_range(0.5, 1.1) + Vector3(-outward.z, 0.0, outward.x) * rng.randf_range(-1.0, 1.0)
+			LibraryDressing.piece(parent, LibraryDressing.book_mesh(rng.randi()), fallen + Vector3(0.0, 0.025, 0.0), Vector3(0.0, rng.randf() * TAU, 0.0))
+
+
+## Se o ponto está numa estante caída ou no trono (com `margin` metros de folga).
+func on_shelf(point: Vector3, margin := 0.0) -> bool:
+	for shelf in shelves:
+		var offset: Vector3 = (point - shelf["center"]).rotated(Vector3.UP, -float(shelf["yaw"]))
+		var size: Vector2 = shelf.get("size", Vector2(LibraryDressing.CASE.y, LibraryDressing.CASE.z))
+		if absf(offset.x) <= size.x * 0.5 + margin and absf(offset.z) <= size.y * 0.5 + margin:
+			return true
+	return false
+
+
 ## As poças das Catacumbas: duas ou três grandes em cada sala (menos na de
-## entrada) e algumas nos corredores. Cada uma entra em `water`.
+## entrada) e algumas nos corredores. Cada uma entra em `water`. As da
+## Biblioteca são iguais, com livros boiando.
 func _build_water() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = layout.seed_value * 13 + 5
 	var pools := Node3D.new()
 	pools.name = "Water"
 	add_child(pools)
+	var books: FloatingBooks = null
+	if library:
+		books = FloatingBooks.new()
+		books.name = "FloatingBooks"
+		add_child(books)
 	for index in range(layout.rooms.size()):
 		var room := layout.rooms[index]
 		if room["kind"] == "entrance":
@@ -516,13 +736,23 @@ func _build_water() -> void:
 		var inner := Rect2(Vector2(rect.position) * DungeonLayout.TILE + Vector2.ONE, Vector2(rect.size) * DungeonLayout.TILE - Vector2.ONE * 2.0)
 		for i in range(rng.randi_range(2, 3)):
 			var spot := Vector3(rng.randf_range(inner.position.x, inner.end.x), 0.0, rng.randf_range(inner.position.y, inner.end.y))
-			_add_pool(pools, spot, Vector2(rng.randf_range(2.0, 3.4), rng.randf_range(1.6, 2.6)), rng.randf() * TAU, i % 3)
+			var size := Vector2(rng.randf_range(2.0, 3.4), rng.randf_range(1.6, 2.6))
+			_add_pool(pools, spot, size, rng.randf() * TAU, i % 3)
+			if books != null:
+				for book in range(rng.randi_range(2, 3)):
+					var drift := Vector3(rng.randf_range(-0.28, 0.28) * size.y, WATER_HEIGHT * 2.0, rng.randf_range(-0.28, 0.28) * size.y)
+					if not on_shelf(spot + drift, 0.3):
+						books.add_book(spot + drift, rng.randf() * TAU, rng.randi())
 	for tile: Vector2i in layout.floor_tiles:
 		if _is_corridor(tile) and rng.randf() < 0.2:
 			_add_pool(pools, DungeonLayout.tile_to_world(tile), Vector2(1.8, 1.4), rng.randf() * TAU, 1)
 
 
 func _add_pool(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, variant: int) -> void:
+	water.append({"center": spot, "size": size, "yaw": yaw})
+	if library:
+		LibraryDressing.pool(parent, spot + Vector3(0.0, WATER_HEIGHT * 2.0, 0.0), size, yaw)
+		return
 	# O ladrilho do chão tem 2,5 cm de altura: a água fica por cima dele.
 	var pool := CaveDressing.puddle(parent, spot + Vector3(0.0, WATER_HEIGHT, 0.0), size, yaw, variant)
 	var material := pool.material_override as StandardMaterial3D
@@ -530,7 +760,6 @@ func _add_pool(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, variant
 		material.albedo_color = Color(0.14, 0.42, 0.44, 0.92)
 		material.emission_enabled = true
 		material.emission = Color(0.06, 0.22, 0.24)
-	water.append({"center": spot, "size": size, "yaw": yaw})
 
 
 ## As teias do Ninho: duas ou três no chão de cada sala (menos na de
@@ -616,7 +845,7 @@ func _torch(position: Vector3, yaw: float) -> void:
 	CaveDressing.embers(self, position + forward * 0.32 + Vector3(0.0, 0.42, 0.0))
 
 
-func _light(position: Vector3, color: Color, energy: float, light_range: float) -> void:
+func _light(position: Vector3, color: Color, energy: float, light_range: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = position
 	light.light_color = color
@@ -625,6 +854,7 @@ func _light(position: Vector3, color: Color, energy: float, light_range: float) 
 	light.omni_attenuation = 1.2
 	add_child(light)
 	LightFlicker.add(light, 0.14)
+	return light
 
 
 func _box(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> void:

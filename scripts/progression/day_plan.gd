@@ -19,7 +19,7 @@ const EVENT_CHANCE := 0.6
 
 ## Os eventos. O que cada um pode mudar: traffic (multiplica os grupos), noisy
 ## (chance de um grupo ser barulhento), models (só estes clientes entre os
-## barulhentos), sizes (chance de 1 a 4 pessoas), beer (chance de pedir cerveja).
+## barulhentos), sizes (chance de 1 a 4 pessoas), beer (chance de pedir bebida, que nesse dia é só cerveja).
 const EVENTS := {
 	"barbaros": {
 		"name": "Festa dos bárbaros",
@@ -89,9 +89,10 @@ static func make(day: int, seed_value: int, known: Array[String], previous: DayP
 
 # --- O que dá para pedir --------------------------------------------------------
 
-## A receita é conhecida e todo ingrediente dela tem de onde vir.
+## A receita é um prato (as bebidas não vão para o quadro) conhecido, e todo
+## ingrediente dela tem de onde vir.
 static func can_ask(recipe: RecipeData, known: Array[String]) -> bool:
-	if not known.has(recipe.id):
+	if recipe.drink or not known.has(recipe.id):
 		return false
 	for ingredient_id in recipe.ingredients:
 		if not _is_sold(ingredient_id) and source_level(ingredient_id, known) == 0:

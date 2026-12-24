@@ -77,6 +77,8 @@ func _refresh() -> void:
 	var board := GameState.board_recipes()
 	var odds := OrderOdds.new(Menu.from_board(board), GameState.day_plan)
 	for recipe in Catalog.recipes():
+		if recipe.drink:
+			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		_recipe_list.add_child(row)
@@ -109,6 +111,10 @@ func _refresh() -> void:
 			check.disabled = true
 			icon.modulate = Color(1, 1, 1, 0.3)
 		row.add_child(check)
+	if GameState.knows(Drink.TEA_RECIPE):
+		var tea := _label(24, Color(_text_color(), 0.75))
+		tea.text = "%s: $%d por pessoa, %d rodadas. Sai da chaleira, perto do barril." % [Drink.tea().name, Drink.tea().price, GameState.portions_available(Drink.tea())]
+		_recipe_list.add_child(tea)
 
 	_clear(_pantry_list)
 	for ingredient in Catalog.ingredients():
@@ -116,14 +122,17 @@ func _refresh() -> void:
 		amount.text = "%s: %d" % [ingredient.name, GameState.stock(ingredient.id)]
 		amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_pantry_list.add_child(amount)
+		if not ingredient.sold_by_supplier():
+			# Só um texto, mais baixo que o botão: são muitos, e a lousa tem de caber na tela.
+			var source := _label(FONT_SIZE, Color(_text_color(), 0.55))
+			source.text = "só na masmorra"
+			source.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_pantry_list.add_child(source)
+			continue
 		var buy := Button.new()
-		if ingredient.sold_by_supplier():
-			buy.text = "+%d por $%d" % [GameState.SUPPLIER_PACK, GameState.pack_price(ingredient)]
-			buy.disabled = not GameState.can_afford(GameState.pack_price(ingredient))
-			buy.pressed.connect(func() -> void:
-				GameState.buy_pack(ingredient)
-				_refresh_all.call_deferred())
-		else:
-			buy.text = "só na masmorra"
-			buy.disabled = true
+		buy.text = "+%d por $%d" % [GameState.SUPPLIER_PACK, GameState.pack_price(ingredient)]
+		buy.disabled = not GameState.can_afford(GameState.pack_price(ingredient))
+		buy.pressed.connect(func() -> void:
+			GameState.buy_pack(ingredient)
+			_refresh_all.call_deferred())
 		_pantry_list.add_child(buy)

@@ -25,6 +25,16 @@ var _hint_pill: PanelContainer
 var _hint_row: HBoxContainer
 var _hint_text := ""
 var _notice: Label
+## O bloco da dica e do aviso, que desce quando aparece a barra do chefe.
+var _hint_holder: VBoxContainer
+## A vida do chefe (o Rei Esqueleto), embaixo da bússola.
+var _boss: VBoxContainer
+var _boss_name: Label
+var _boss_bar: ProgressBar
+var _boss_fill: StyleBoxFlat
+const BOSS_WIDTH := 720.0
+const HINT_TOP := 186.0
+const BOSS_ROOM := 92.0
 var _notice_tween: Tween
 var _damage: ColorRect
 var _card: Control
@@ -59,6 +69,7 @@ func _ready() -> void:
 	_day_note = DayNote.new(true)
 	_day_note.position = Vector2(MARGIN, 250.0)
 	add_child(_day_note)
+	_build_boss()
 
 
 func _build_top() -> void:
@@ -123,7 +134,8 @@ func _build_top() -> void:
 func _build_hint() -> void:
 	var holder := VBoxContainer.new()
 	holder.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	holder.position.y = 110.0 + COMPASS_SIZE.y + 14.0
+	_hint_holder = holder
+	holder.position.y = HINT_TOP
 	holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	holder.alignment = BoxContainer.ALIGNMENT_CENTER
 	holder.add_theme_constant_override("separation", 10)
@@ -268,6 +280,56 @@ func flash(text: String) -> void:
 	_notice_tween.tween_interval(2.2)
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.5)
 	_notice_tween.tween_callback(func() -> void: _notice.visible = false)
+
+
+## O nome do chefe e a barra de vida, com um risco na metade, onde começa a
+## segunda fase.
+func _build_boss() -> void:
+	_boss = VBoxContainer.new()
+	_boss.name = "BossBar"
+	_boss.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_boss.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_boss.position.y = 176.0
+	_boss.add_theme_constant_override("separation", 2)
+	_boss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_boss)
+	_boss_name = _label(34, UiIcons.ACCENT)
+	_boss_name.add_theme_font_override("font", UiTheme.title_font())
+	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss.add_child(_boss_name)
+	_boss_bar = ProgressBar.new()
+	_boss_bar.custom_minimum_size = Vector2(BOSS_WIDTH, 26)
+	_boss_bar.max_value = 1.0
+	_boss_bar.step = 0.0
+	_boss_bar.show_percentage = false
+	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var background := StyleBoxFlat.new()
+	background.bg_color = UiTheme.WOOD_EDGE
+	background.border_color = UiTheme.BRASS
+	background.set_border_width_all(3)
+	background.set_corner_radius_all(4)
+	_boss_fill = StyleBoxFlat.new()
+	_boss_fill.set_corner_radius_all(2)
+	_boss_fill.set_expand_margin_all(-3.0)
+	_boss_bar.add_theme_stylebox_override("background", background)
+	_boss_bar.add_theme_stylebox_override("fill", _boss_fill)
+	_boss.add_child(_boss_bar)
+	var half := ColorRect.new()
+	half.color = UiTheme.BRASS_LIGHT
+	half.position = Vector2(BOSS_WIDTH * 0.5 - 1.5, 3)
+	half.size = Vector2(3, 20)
+	half.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar.add_child(half)
+	_boss.visible = false
+
+
+## A vida do chefe (0 a 1); sem nome, a barra some.
+func set_boss(boss_name: String, fraction: float) -> void:
+	_boss.visible = not boss_name.is_empty()
+	_hint_holder.position.y = HINT_TOP + (BOSS_ROOM if _boss.visible else 0.0)
+	_boss_name.text = boss_name
+	_boss_bar.value = fraction
+	_boss_fill.bg_color = Color("c8202e") if fraction > 0.5 else Color("ff6a1f")
 
 
 ## A bússola: uma faixa de madeira no alto, no meio, com N, L, S e O, um
@@ -521,6 +583,8 @@ func show_result(title: String, line: String, kept: Dictionary, lost: Dictionary
 		var recipe := Catalog.recipe(recipe_id)
 		var learned := _label(28, UiIcons.INK)
 		learned.text = "Receita nova na lousa: %s" % (recipe.name if recipe != null else recipe_id)
+		if recipe != null and recipe.drink:
+			learned.text = "Bebida nova no salão: %s" % recipe.name
 		learned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(learned)
 	for armor_id in armor:

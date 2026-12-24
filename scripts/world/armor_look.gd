@@ -20,6 +20,9 @@ const BASE_PARTS := {
 	"legs": ["Ranger/Ranger_LegLeft", "Ranger/Ranger_LegRight"],
 }
 const PART_META := "armor_part"
+## Onde a coroa fica na cabeça do garçom, a partir do osso dela.
+const CROWN_SPOT := Vector3(0.0, 0.85, -0.02)
+const CROWN_SCALE := 1.05
 
 ## "Personagem/Malha" -> {mesh, skin, materials}, lido uma vez de cada personagem.
 static var _meshes: Dictionary = {}
@@ -43,12 +46,17 @@ static func apply(model: Node3D, pieces: Array[ArmorData], shield_in_hand := fal
 	var covered: Array[String] = []
 	var extra: Array[String] = []
 	var shield: ArmorData = null
+	var tints := {}
+	var crowned := false
 	for piece in pieces:
 		if piece == null:
 			continue
 		if piece.slot == ArmorData.Slot.SHIELD:
 			shield = piece
 			continue
+		crowned = crowned or piece.crown
+		for path in piece.parts:
+			tints[path] = piece.tint
 		covered.append_array(piece.hides)
 		extra.append_array(piece.parts)
 	var wanted: Array[String] = []
@@ -58,13 +66,27 @@ static func apply(model: Node3D, pieces: Array[ArmorData], shield_in_hand := fal
 				wanted.append(path)
 	wanted.append_array(extra)
 	for path in wanted:
-		var mesh := _copy_mesh(path)
+		var mesh := copy_mesh(path)
 		if mesh == null:
 			continue
+		if tints.get(path, Color.WHITE) != Color.WHITE:
+			_tint(mesh, tints[path])
 		mesh.layers = layers
 		mesh.set_meta(PART_META, true)
 		skeleton.add_child(mesh)
 		mesh.skeleton = NodePath("..")
+	if crowned:
+		var head := BoneAttachment3D.new()
+		head.name = "CrownHolder"
+		head.bone_name = "head"
+		head.set_meta(PART_META, true)
+		skeleton.add_child(head)
+		var crown := KingDressing.crown()
+		crown.position = CROWN_SPOT
+		crown.scale = Vector3.ONE * CROWN_SCALE
+		head.add_child(crown)
+		for node in crown.find_children("*", "MeshInstance3D", true, false):
+			(node as MeshInstance3D).layers = layers
 	if shield != null:
 		var holder := BoneAttachment3D.new()
 		holder.name = "ShieldHolder"
@@ -160,6 +182,17 @@ static func _part(parent: Node3D, mesh: Mesh, material: Material, position: Vect
 	parent.add_child(instance)
 
 
+## Tinge uma malha copiada (a textura dela vezes `color`).
+static func _tint(mesh: MeshInstance3D, color: Color) -> void:
+	for index in range(mesh.mesh.get_surface_count()):
+		var source := mesh.get_active_material(index) as StandardMaterial3D
+		if source == null:
+			continue
+		var material := source.duplicate() as StandardMaterial3D
+		material.albedo_color = source.albedo_color * color
+		mesh.set_surface_override_material(index, material)
+
+
 static func _material(color: Color, roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
@@ -174,7 +207,7 @@ static func _skeleton(model: Node) -> Skeleton3D:
 
 ## Uma cópia da malha "Personagem/Malha", com a pele (skin) dela, pronta para
 ## entrar em outro Skeleton3D do mesmo rig.
-static func _copy_mesh(path: String) -> MeshInstance3D:
+static func copy_mesh(path: String) -> MeshInstance3D:
 	var split := path.split("/")
 	if split.size() != 2:
 		return null

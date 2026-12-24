@@ -89,6 +89,6 @@ func chance_today(recipe_id: String, pantry: Dictionary) -> float:
 	return 0.0
 
 
-## A chance de um grupo pedir cerveja também.
-func beer_chance() -> float:
-	return float(plan.event().get("beer", Table.BEER_CHANCE)) if plan != null else Table.BEER_CHANCE
+## A chance de um grupo pedir uma bebida também.
+func drink_chance() -> float:
+	return float(plan.event().get("beer", Table.DRINK_CHANCE)) if plan != null else Table.DRINK_CHANCE
