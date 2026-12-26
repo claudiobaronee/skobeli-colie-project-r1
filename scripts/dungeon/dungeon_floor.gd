@@ -191,7 +191,7 @@ func _build_ground() -> void:
 	floor_mesh.name = "CaveGround"
 	floor_mesh.mesh = plane
 	floor_mesh.position = Vector3(span.x * 0.5, 0.0, span.y * 0.5)
-	floor_mesh.material_override = VillageKit.rock_material(0.0, Color(0.58, 0.53, 0.5))
+	floor_mesh.material_override = VillageKit.rock_material(0.0, Color(0.58, 0.53, 0.5), BaseMaterial3D.CULL_BACK, false)
 	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor_mesh)
 
@@ -516,7 +516,7 @@ func _build_exit_hole(center: Vector3) -> void:
 	glow.omni_range = 3.2
 	hole.add_child(glow)
 	# A borda de rocha quebrada.
-	var rock := VillageKit.rock_material(0.0, CEILING_TINT, BaseMaterial3D.CULL_BACK)
+	var rock := VillageKit.rock_material(0.0, CEILING_TINT, BaseMaterial3D.CULL_BACK, false)
 	for i in range(points):
 		if rng.randf() < 0.35:
 			continue

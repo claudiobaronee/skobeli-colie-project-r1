@@ -411,6 +411,7 @@ func _build_land() -> void:
 				var spot := area.position + Vector2(rng.randf_range(0.7, area.size.x - 0.7), rng.randf_range(0.7, area.size.y - 0.7))
 				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(sizes[piece][0], sizes[piece][1]))
 				(weeds[piece] as Array[Transform3D]).append(Transform3D(basis, Vector3(spot.x, 0.0, spot.y)))
+		Meadow.carpet(_land, area.grow(-0.3), Rect2(Vector2.ZERO, PLOT), 940 + index, func(_spot: Vector2) -> float: return 1.0)
 		for corner: Vector2 in [area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)]:
 			var inner := corner.move_toward(area.get_center(), 0.35)
 			PieceModels._box(_land, Vector3(0.09, 0.7, 0.09), Vector3(inner.x, 0.35, inner.y), wood)

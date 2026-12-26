@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_fishing_rules()
 
 	_test_wood()
+	_test_meadow()
 	await _test_scene()
 	print("lado de fora: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
@@ -69,6 +70,24 @@ func _test_fish_of_the_day() -> void:
 			_check(Catalog.ingredient(id) != null and Catalog.ingredient(id).place == "rio", id + " é um ingrediente do rio")
 	_check(seen.size() == WildsMap.FISH.size(), "todos os peixes aparecem em algum dia")
 	_check(lists.size() >= 4, "os peixes mudam conforme o dia")
+
+
+## A grama só nasce onde pode, cabe nos blocos e se apaga com a densidade em zero.
+func _test_meadow() -> void:
+	var holder := Node3D.new()
+	var area := Rect2(0.0, 0.0, 12.0, 12.0)
+	Meadow.carpet(holder, area, area, 1, func(spot: Vector2) -> float: return 1.0 if spot.x < 6.0 else 0.0)
+	var count := 0
+	for node in holder.get_children():
+		var buffer := (node as MultiMeshInstance3D).multimesh.buffer
+		for at in range(0, buffer.size(), 16):
+			count += 1
+			_check(buffer[at + 3] <= 6.0, "a grama não nasce onde não pode")
+	_check(count > 200, "o tapete de grama nasce (%d plantas)" % count)
+	holder.free()
+	for path: String in ["grass", "bark", "painted_surface", "floating_motes", "drifting_leaves"]:
+		var shader := load("res://shaders/stylized/%s.gdshader" % path) as Shader
+		_check(not shader.get_shader_uniform_list().is_empty(), "o shader %s compila" % path)
 
 
 func _test_state() -> void:

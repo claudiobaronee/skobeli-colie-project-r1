@@ -21,7 +21,7 @@ func _init(p_floor: DungeonFloor) -> void:
 	_floor = p_floor
 	_layout = p_floor.layout
 	_rng.seed = _layout.seed_value * 23 + 13
-	_rock = VillageKit.rock_material(0.0, DungeonFloor.CEILING_TINT)
+	_rock = VillageKit.rock_material(0.0, DungeonFloor.CEILING_TINT, BaseMaterial3D.CULL_BACK, false)
 
 
 func build() -> void:

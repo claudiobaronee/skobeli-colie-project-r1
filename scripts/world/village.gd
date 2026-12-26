@@ -78,6 +78,7 @@ func _ready() -> void:
 	_build_forest()
 	_build_ground_cover()
 	_build_undergrowth()
+	_build_meadow()
 
 
 # --- Chão e caminhos -------------------------------------------------------------
@@ -735,6 +736,32 @@ func _build_undergrowth() -> void:
 	var stone := VillageKit.rock_material(0.0, Color("b0a69a"))
 	for piece: String in placed:
 		VillageKit.scatter(self, piece, placed[piece], false, 28.0, stone if piece.begins_with("Pebble") else null)
+
+
+## O tapete de grama com as florzinhas e o que flutua no ar (Meadow), no vilarejo, no
+## lado de fora e na beira da floresta. O terreno do restaurante é do BuildSite.
+func _build_meadow() -> void:
+	var area := WildsMap.whole(room_width, room_size).grow(UNDERGROWTH_DEPTH)
+	var village := bounds(room_width, room_size)
+	var tavern := Rect2(Vector2.ZERO, Vector2(room_width, room_size))
+	var hill := Rect2(Vector2(cave.x - 24.0, cave.z - 13.0), Vector2(24.0, 26.0))
+	var gathered: Array[Vector2] = []
+	for spec: Dictionary in WildsMap.plants(GameState.world_seed, room_width):
+		gathered.append(Vector2(spec["spot"].x, spec["spot"].z))
+	var grows := func(spot: Vector2) -> float:
+		if tavern.has_point(spot) or hill.has_point(spot) or _is_blocked(spot) or WildsMap.river_distance(room_width, spot) < 0.5:
+			return 0.0
+		var paved := _paved(spot)
+		if paved > 0.35:
+			return 0.0
+		# Baixa na beira dos caminhos e em volta do que se colhe, para não esconder.
+		var tall := 1.0 - paved * 1.4
+		for plant in gathered:
+			if plant.distance_squared_to(spot) < 0.8:
+				return tall * 0.5
+		return tall
+	Meadow.carpet(self, area, village, 6301, grows)
+	Meadow.air(self, area, 88, func(spot: Vector2) -> float: return 0.0 if tavern.grow(1.6).has_point(spot) or _is_blocked(spot) else 1.0)
 
 
 func _is_blocked(point: Vector2) -> bool:

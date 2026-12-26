@@ -4,7 +4,7 @@ extends RefCounted
 ## contorno claro onde a luz pega de raspão, para se destacarem do cenário.
 
 const ROUGHNESS := 0.8
-const RIM := 0.2
+const RIM := 0.3
 ## Quanto o contorno puxa a cor do próprio boneco (0 = a cor da luz).
 const RIM_TINT := 0.55
 

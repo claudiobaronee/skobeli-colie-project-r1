@@ -5,6 +5,8 @@ shader_type spatial;
 // morro da caverna). O relevo da textura entra no mapa de normais com a
 // mistura "whiteout".
 
+#include "res://shaders/stylized/stylized_common.gdshaderinc"
+
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -16,6 +18,9 @@ uniform float grass_amount = 0.0;
 uniform float sharpness = 4.0;
 // Relevo da pedra (1 = o da textura).
 uniform float relief : hint_range(0.0, 1.0) = 0.6;
+// Pintada à mão (0 = a foto): a cor alisada, com pinceladas, o alto claro e quente, o
+// pé frio, e a grama do campo por cima.
+uniform float painted : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -39,6 +44,11 @@ void fragment() {
 	vec3 albedo = texture(rock_albedo, p.zy).rgb * w.x
 		+ texture(rock_albedo, p.xz).rgb * w.y
 		+ texture(rock_albedo, p.xy).rgb * w.z;
+	if (painted > 0.0) {
+		vec3 smooth_rock = textureLod(rock_albedo, vec2(0.5), 12.0).rgb * 1.7;
+		smooth_rock *= style_strokes_3d(world_position * 0.9, w) * mix(vec3(0.68, 0.68, 0.88), vec3(1.12, 1.06, 0.96), smoothstep(-0.5, 0.9, n.y));
+		albedo = mix(albedo, smooth_rock, painted);
+	}
 	// COLOR é a cor de cada pedrinha espalhada (instance_color); sem ela, branco.
 	albedo *= rock_tint * COLOR.rgb;
 
@@ -52,10 +62,11 @@ void fragment() {
 
 	float top = smoothstep(0.55, 0.85, n.y) * grass_amount;
 	vec3 grass = texture(grass_albedo, world_position.xz * grass_tile).rgb * grass_tint;
+	grass = mix(grass, style_meadow(world_position.xz, 0.3) * style_strokes(world_position.xz), painted);
 	albedo = mix(albedo, grass, top);
 	bumped = normalize(mix(bumped, n, top * 0.6));
 
-	ALBEDO = albedo;
+	ALBEDO = painted > 0.0 ? style_far(albedo, length(VERTEX)) : albedo;
 	NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.2;
