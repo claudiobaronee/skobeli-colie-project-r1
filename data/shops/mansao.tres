@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ShopData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/shop_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "mansao"
+name = "Coleção do Barão"
+place = "mansao"
+owner_name = "Barão Valdemar"
+where = "na mansão"
+owner_model = "Knight.glb"
+greeting = "Não preciso vender nada. Mas um colecionador sempre tem peças repetidas."
+goods = [{"item":"ferro","amount":2,"price":64,"daily":1}, {"item":"granito","amount":2,"price":40,"daily":1}, {"item":"prata","amount":1,"price":85,"daily":1}]

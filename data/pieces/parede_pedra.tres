@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "parede_pedra"
+name = "Parede de cantaria"
+description = "Igual às da taverna. Segura o barulho entre as mesas."
+kind = 0
+look = "wall_stone"
+size = Vector2i(1, 1)
+height = 2.4
+cost = 35
+materials = {"pedra":4}
+comfort = 0
+low = false
+role = ""

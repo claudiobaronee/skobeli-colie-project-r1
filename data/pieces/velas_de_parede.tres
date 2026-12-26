@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "velas_de_parede"
+name = "Prateleira de velas"
+description = "Luz baixa e quente numa parede inteira."
+kind = 6
+look = "candle_shelf"
+size = Vector2i(1, 1)
+height = 0.0
+cost = 40
+materials = {"madeira":1}
+comfort = 2
+low = false
+role = ""

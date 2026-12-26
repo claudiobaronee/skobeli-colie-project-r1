@@ -560,7 +560,7 @@ func _build_props() -> void:
 	for prop in [
 		["barrel_small_stack", Vector3(w - 2.5, 0.0, d + 1.2), 0.3, 0.5],
 		["barrel_large", Vector3(w - 4.0, 0.0, d + 1.1), 0.0, 0.45],
-		["crates_stacked", Vector3(w + 1.4, 0.0, 5.0), 0.4, 0.45],
+		["crates_stacked", Vector3(w + 1.6, 0.0, 5.0), 0.4, 0.45],
 		["box_stacked", Vector3(w + 1.2, 0.0, 7.0), 0.0, 0.45],
 		["keg_decorated", Vector3(-1.4, 0.0, entrance_z - 2.4), 0.6, 0.5],
 	]:
@@ -627,7 +627,8 @@ func _build_forest() -> void:
 ## caminhos, da praça, das casas e da taverna. Somem com a distância.
 func _build_ground_cover() -> void:
 	var area := bounds(room_width, room_size).grow(1.0)
-	var tavern := Rect2(Vector2(-1.6, -1.6), Vector2(room_width + 3.2, room_size + 3.2))
+	# O mato do terreno do restaurante é do BuildSite, que o tira a cada pedaço comprado.
+	var tavern := Rect2(Vector2(-0.6, -0.6), Vector2(room_width + 1.2, room_size + 1.2))
 	var pieces := {
 		"Grass_Common_Short": [0.26, 0.36, 0.0],
 		"Grass_Wispy_Tall": [0.22, 0.3, 0.0],

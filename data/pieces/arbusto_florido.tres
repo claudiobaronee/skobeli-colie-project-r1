@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "arbusto_florido"
+name = "Arbusto florido"
+description = "Um canto verde."
+kind = 4
+look = "bush"
+size = Vector2i(1, 1)
+height = 0.80
+cost = 15
+materials = {}
+comfort = 1
+low = false
+role = ""
+place = 2
+unique = false
+seats = 0
+min_reputation = 0
+prep_multiplier = 1.0

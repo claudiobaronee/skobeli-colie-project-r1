@@ -45,12 +45,64 @@ const RECIPE_PATHS: Array[String] = [
 	"res://data/recipes/cha_de_ervas.tres",
 ]
 
-const UPGRADE_PATHS: Array[String] = [
-	"res://data/upgrades/mesa_2_lugares.tres",
-	"res://data/upgrades/mesa_4_lugares.tres",
-	"res://data/upgrades/fogao_a_lenha.tres",
-	"res://data/upgrades/ampliacao_1.tres",
-	"res://data/upgrades/ampliacao_2.tres",
+## As peças do modo de construir (PieceData), na ordem do catálogo.
+const PIECE_PATHS: Array[String] = [
+	"res://data/pieces/parede_trelica.tres",
+	"res://data/pieces/parede_reboco.tres",
+	"res://data/pieces/parede_rustica.tres",
+	"res://data/pieces/janela_venezianas.tres",
+	"res://data/pieces/janela_arco.tres",
+	"res://data/pieces/porta_madeira.tres",
+	"res://data/pieces/porta_arco.tres",
+	"res://data/pieces/parede_pedra.tres",
+	"res://data/pieces/passagem_pedra.tres",
+	"res://data/pieces/meia_parede.tres",
+	"res://data/pieces/piso_tabuas.tres",
+	"res://data/pieces/piso_pedra.tres",
+	"res://data/pieces/balcao.tres",
+	"res://data/pieces/prateleira.tres",
+	"res://data/pieces/caixotes.tres",
+	"res://data/pieces/barril.tres",
+	"res://data/pieces/bau.tres",
+	"res://data/pieces/candelabro.tres",
+	"res://data/pieces/vaso_de_flores.tres",
+	"res://data/pieces/tapete_vermelho.tres",
+	"res://data/pieces/tapete_azul.tres",
+	"res://data/pieces/estandarte_vermelho.tres",
+	"res://data/pieces/estandarte_xadrez.tres",
+	"res://data/pieces/tocha_de_parede.tres",
+	"res://data/pieces/velas_de_parede.tres",
+	"res://data/pieces/armas_cruzadas.tres",
+	"res://data/pieces/mesa_2_lugares.tres",
+	"res://data/pieces/mesa_4_lugares.tres",
+	"res://data/pieces/mesa_de_quintal.tres",
+	"res://data/pieces/mesa_de_quintal_grande.tres",
+	"res://data/pieces/fogao_a_lenha.tres",
+	"res://data/pieces/cerca.tres",
+	"res://data/pieces/portao.tres",
+	"res://data/pieces/piso_de_lajes.tres",
+	"res://data/pieces/lampiao.tres",
+	"res://data/pieces/arbusto_florido.tres",
+	"res://data/pieces/balcao_da_cozinha.tres",
+	"res://data/pieces/pia.tres",
+	"res://data/pieces/barril_de_cerveja.tres",
+	"res://data/pieces/chaleira.tres",
+	"res://data/pieces/manequim.tres",
+	"res://data/pieces/lousa.tres",
+]
+
+## As lojas dos moradores do vilarejo (ShopData).
+const SHOP_PATHS: Array[String] = [
+	"res://data/shops/barraca.tres",
+	"res://data/shops/horta.tres",
+	"res://data/shops/celeiro.tres",
+	"res://data/shops/ferraria.tres",
+	"res://data/shops/armazem.tres",
+	"res://data/shops/peixaria.tres",
+	"res://data/shops/beco.tres",
+	"res://data/shops/hospedaria.tres",
+	"res://data/shops/madeireira.tres",
+	"res://data/shops/mansao.tres",
 ]
 
 ## As peças de armadura, set por set, na ordem dos espaços (elmo, peitoral,
@@ -150,9 +202,10 @@ const ARMOR_SETS := {
 static var _ingredients: Dictionary = {}
 static var _minerals: Dictionary = {}
 static var _tools: Dictionary = {}
-static var _upgrades: Dictionary = {}
 static var _recipes: Dictionary = {}
 static var _armor: Dictionary = {}
+static var _shops: Dictionary = {}
+static var _pieces: Dictionary = {}
 
 
 static func ingredients() -> Array[IngredientData]:
@@ -175,21 +228,45 @@ static func recipes() -> Array[RecipeData]:
 	return list
 
 
-static func upgrades() -> Array[UpgradeData]:
+static func shops() -> Array[ShopData]:
 	_load()
-	var list: Array[UpgradeData] = []
-	for path in UPGRADE_PATHS:
-		var item: UpgradeData = _upgrades.get(path)
+	var list: Array[ShopData] = []
+	for path in SHOP_PATHS:
+		var item: ShopData = _shops.get(path)
 		if item != null:
 			list.append(item)
 	return list
 
 
-static func upgrade(id: String) -> UpgradeData:
-	for item in upgrades():
-		if item.id == id:
+## A loja do morador que fica em `place` (a chave de Town.spots).
+static func shop_at(place: String) -> ShopData:
+	for item in shops():
+		if item.place == place:
 			return item
 	return null
+
+
+## Quem vende isto no vilarejo, ou null.
+static func shop_selling(item_id: String) -> ShopData:
+	for item in shops():
+		if item.goods.any(func(good: Dictionary) -> bool: return good["item"] == item_id):
+			return item
+	return null
+
+
+static func pieces() -> Array[PieceData]:
+	_load()
+	var list: Array[PieceData] = []
+	for path in PIECE_PATHS:
+		var item: PieceData = _pieces.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func piece(id: String) -> PieceData:
+	_load()
+	return _pieces.get("res://data/pieces/%s.tres" % id)
 
 
 static func armors() -> Array[ArmorData]:
@@ -294,7 +371,9 @@ static func item_name(id: String) -> String:
 	if mineral_item != null:
 		return mineral_item.name
 	var tool_item := tool(id)
-	return tool_item.name if tool_item != null else id
+	if tool_item != null:
+		return tool_item.name
+	return recipe(id).name if recipe(id) != null else id
 
 
 static func recipe(id: String) -> RecipeData:
@@ -331,12 +410,18 @@ static func _load() -> void:
 			push_error("Receita não encontrada: " + path)
 			continue
 		_recipes[path] = item
-	for path in UPGRADE_PATHS:
-		var item := load(path) as UpgradeData
+	for path in SHOP_PATHS:
+		var item := load(path) as ShopData
 		if item == null:
-			push_error("Melhoria não encontrada: " + path)
+			push_error("Loja não encontrada: " + path)
 			continue
-		_upgrades[path] = item
+		_shops[path] = item
+	for path in PIECE_PATHS:
+		var item := load(path) as PieceData
+		if item == null:
+			push_error("Peça não encontrada: " + path)
+			continue
+		_pieces[path] = item
 	for path in ARMOR_PATHS:
 		var item := load(path) as ArmorData
 		if item == null:

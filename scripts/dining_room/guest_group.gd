@@ -60,6 +60,8 @@ var size: int
 var patience: float
 ## Paciência no começo da espera atual; serve de régua para a gorjeta.
 var max_patience: float
+## Quanto da paciência normal ele traz (menos num restaurante famoso; Reputation.FAME).
+var patience_scale := 1.0
 var state: State = State.ARRIVING
 ## A paciência (0 a 1) que sobrou ao fim de cada etapa já vencida: a fila, o
 ## pedido e a comida. A média vira a nota do grupo (Reputation.group_score).
@@ -74,7 +76,8 @@ var _animations: Dictionary
 var _members: Array[Dictionary] = []
 
 
-func _init(p_id: int, p_profile: String, p_size: int, character_paths: Array[String], animations: Dictionary) -> void:
+func _init(p_id: int, p_profile: String, p_size: int, character_paths: Array[String], animations: Dictionary, p_patience_scale := 1.0) -> void:
+	patience_scale = p_patience_scale
 	id = p_id
 	profile = p_profile
 	size = p_size
@@ -142,12 +145,13 @@ func follow(leader: Vector3, delta: float) -> void:
 
 ## Troca os personagens da fila por personagens sentados à mesa e
 ## recomeça a paciência para esperar o pedido.
-func sit_at(parent: Node3D, table_position: Vector3) -> void:
+func sit_at(parent: Node3D, table_position: Vector3, table_yaw := 0.0) -> void:
 	_change_state(State.AT_TABLE)
 	_remove_visual()
 	finish_stage()
 	_reset_patience(0.0)
 	_create_visual(parent, table_position, true)
+	visual.rotation.y = table_yaw
 
 
 ## Depois de pedir, o grupo espera a comida com a paciência cheia, mais
@@ -196,8 +200,22 @@ func restore_patience(fraction: float) -> void:
 	patience = minf(patience + max_patience * fraction, max_patience)
 
 
+## Trouxeram a coisa errada: perde uma fração da paciência cheia e balança o corpo,
+## dizendo que não. Se ela acabar, ele vai embora como qualquer um que desiste.
+func refuse(fraction: float) -> void:
+	patience = maxf(patience - max_patience * fraction, 0.0)
+	if not _has_visual():
+		return
+	for member in _members:
+		var character: Node3D = member["character"]
+		var yaw := character.rotation.y
+		var tween := character.create_tween()
+		for side: float in [0.4, -0.4, 0.3, -0.3, 0.0]:
+			tween.tween_property(character, "rotation:y", yaw + side, 0.1)
+
+
 func _reset_patience(extra: float) -> void:
-	max_patience = patience_for_profile(profile) + extra
+	max_patience = patience_for_profile(profile) * patience_scale + extra
 	patience = max_patience
 
 

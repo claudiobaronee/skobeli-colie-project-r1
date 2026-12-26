@@ -12,6 +12,10 @@ var _failures := 0
 func _initialize() -> void:
 	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
 	GameState.save_path = "user://save_teste.json"
+	Story.quiet = true
+	# Aqui se contam passos da física; a parada do tempo tem o teste dela (test_feel).
+	GameFeel.config.hitstop_critical = 0.0
+	GameFeel.config.hitstop_heavy = 0.0
 	await process_frame
 	_test_layout()
 	_test_bring_home()
@@ -321,10 +325,10 @@ func _test_tavern_cave() -> void:
 	var cave := DungeonTavern.cave_center(scene.ENTRANCE_Z)
 	_check(absf(scene.DUNGEON_CAVE_SPOT.z - cave.z) < 0.01 and scene.DUNGEON_CAVE_SPOT.x > cave.x, "o garçom desce na frente da boca de caverna")
 	_check(scene.tavern_scene.find_child("DungeonCave", false, false) != null, "a boca de caverna fica no salão de fora")
-	await create_timer(DungeonTavern.DOOR_SWING_TIME + 0.2).timeout
-	_check(scene.tavern_scene._door_leaf != null and scene.tavern_scene.is_door_open(), "a porta fica aberta no começo do dia")
-	if scene.tavern_scene._door_leaf != null:
-		var leaf_mesh := scene.tavern_scene._door_leaf.get_child(0) as MeshInstance3D
+	await create_timer(BuildSite.DOOR_SWING_TIME + 0.2).timeout
+	_check(scene.site._door_leaf() != null and scene.site.is_door_open(), "a porta fica aberta no começo do dia")
+	if scene.site._door_leaf() != null:
+		var leaf_mesh := scene.site._door_leaf().get_child(0) as MeshInstance3D
 		var leaf_center: Vector3 = leaf_mesh.global_transform * leaf_mesh.get_aabb().get_center()
 		_check(leaf_center.x < -0.5, "a folha abre para fora da taverna (x = %.2f)" % leaf_center.x)
 	# O garçom sai pela porta e anda lá fora até a caverna.

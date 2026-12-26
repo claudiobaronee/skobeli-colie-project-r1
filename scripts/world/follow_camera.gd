@@ -51,8 +51,14 @@ var _bob_amount := 0.0
 ## Tremor da câmera (0 a 1), que cai sozinho; o quadrado dele dá o tamanho.
 var _trauma := 0.0
 var _shake_time := 0.0
-const SHAKE_ANGLE := 0.035
-const SHAKE_DECAY := 3.2
+## Quando o tremor foi atualizado: ele cai no tempo do relógio, para não ficar
+## preso numa parada de impacto (GameFeel.hit_stop).
+var _shake_clock := 0
+## Quanto do tremor o jogador quer (0 a 1, do menu).
+var shake_scale := 1.0
+## Quanto a vista ainda está abaixada (o pouso do dash).
+var _dip := 0.0
+const DIP_EASE := 11.0
 
 
 func _init(p_target: Node3D) -> void:
@@ -81,6 +87,7 @@ func _ready() -> void:
 		_camera.add_child(anchor)
 		_hand_anchors.append(anchor)
 	_put_body_on_hidden_layer()
+	_shake_clock = Time.get_ticks_usec()
 	snap()
 
 
@@ -146,6 +153,16 @@ func kick(amount: float) -> void:
 	_trauma = clampf(_trauma + amount, 0.0, 1.0)
 
 
+## Como kick, mas sem somar: vários acertos juntos tremem como o mais forte.
+func kick_to(amount: float) -> void:
+	_trauma = clampf(maxf(_trauma, amount), 0.0, 1.0)
+
+
+## A vista desce `depth` metros e volta. Só o desenho: a mira não muda.
+func dip(depth: float) -> void:
+	_dip = maxf(_dip, depth)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -167,16 +184,20 @@ func _process(delta: float) -> void:
 	rotation.y = wrapf(rotation.y + _key_turn_velocity * delta, -PI, PI)
 	# Nos olhos: sem atraso, senão a vista balança atrás do corpo.
 	global_position = _target_position()
-	_trauma = maxf(_trauma - SHAKE_DECAY * delta, 0.0)
-	_shake_time += delta
+	var now := Time.get_ticks_usec()
+	var passed := float(now - _shake_clock) / 1_000_000.0
+	_shake_clock = now
+	_trauma = maxf(_trauma - GameFeel.config.shake_decay * passed, 0.0)
+	_shake_time += passed
+	_dip *= exp(-DIP_EASE * delta)
 	_place_camera()
 	_bob_hands(delta)
 
 
 func _place_camera() -> void:
-	var shake := _trauma * _trauma
-	var wobble := Vector3(sin(_shake_time * 61.0), sin(_shake_time * 47.0 + 1.3), sin(_shake_time * 53.0 + 2.1)) * shake * SHAKE_ANGLE
-	_camera.transform = Transform3D(Basis.from_euler(Vector3(_pitch + wobble.x, wobble.y, wobble.z)), Vector3(0.0, 0.0, -EYE_FORWARD))
+	var shake := _trauma * _trauma * GameFeel.config.shake_strength * shake_scale
+	var wobble := Vector3(sin(_shake_time * 61.0), sin(_shake_time * 47.0 + 1.3), sin(_shake_time * 53.0 + 2.1)) * shake * deg_to_rad(GameFeel.config.shake_angle)
+	_camera.transform = Transform3D(Basis.from_euler(Vector3(_pitch + wobble.x, wobble.y, wobble.z)), Vector3(0.0, -_dip, -EYE_FORWARD))
 
 
 ## As mãos sobem e descem a cada passo e balançam de leve para os lados,

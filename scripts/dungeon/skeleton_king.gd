@@ -271,10 +271,11 @@ func sear(amount: int) -> void:
 
 
 ## Tira vida, sem empurrão nem interrupção. Sentado, um golpe o acorda.
-func take_hit(amount: int, _direction: Vector3, _knock_scale := 1.0) -> bool:
+func take_hit(amount: int, direction: Vector3, knock_scale := 1.0) -> bool:
 	if state == State.DEAD:
 		return false
 	health -= amount
+	_react(amount, direction, knock_scale)
 	_flash = 0.12
 	if health <= 0:
 		if is_instance_valid(_warning):

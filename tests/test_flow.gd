@@ -11,7 +11,12 @@ var _game: Node
 func _initialize() -> void:
 	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
 	GameState.save_path = "user://save_teste.json"
+	Story.quiet = true
 	await process_frame
+	# Os testes servem um grupo de quatro.
+	for entry in GameState.building:
+		if entry["piece"] == "mesa_2_lugares":
+			entry["piece"] = "mesa_4_lugares"
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
 	for _index in range(3):
@@ -23,6 +28,9 @@ func _initialize() -> void:
 	_test_buffer()
 	_test_streak()
 	_test_streak_tip()
+	_test_wrong_food()
+	_test_same_dish()
+	_test_closing()
 	_test_sounds()
 	await _test_music()
 	print("ritmo: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
@@ -49,7 +57,7 @@ func _clear_mugs() -> void:
 
 
 func _test_timing() -> void:
-	_game.player.global_position = _game.KEG_SPOT
+	_game.player.global_position = _game._role_spot("barril")
 	_press_e()
 	_check(_game.task_kind == "fill" and _game.task_time_left > 0.0, "E no barril começa a encher")
 	_game._update_task(_game.FILL_TIME * (_game.TIMING_START + 0.05))
@@ -70,7 +78,7 @@ func _test_timing() -> void:
 
 
 func _test_buffer() -> void:
-	_game.player.global_position = _game.KEG_SPOT
+	_game.player.global_position = _game._role_spot("barril")
 	_press_e()
 	_game._update_task(_game.FILL_TIME * 0.9)
 	_press_e()
@@ -134,6 +142,107 @@ func _serve(patience: float) -> int:
 	_game._interact_with_table(table)
 	table.reset()
 	return _game.tips - before
+
+
+## Senta um grupo na mesa e anota este prato.
+func _order_at(table: Table, dish: RecipeData, drink := Drink.NONE) -> Order:
+	var profile := GuestGroup.PROFILE_RELAXED
+	var group := GuestGroup.new(99, profile, 2, GuestGroup.models_for(profile), _game.customer_animations)
+	group.enter_queue(_game)
+	group.sit_at(_game, table.position_3d())
+	table.seat(group)
+	return table.take_order(dish, drink)
+
+
+func _stand_at(table: Table) -> void:
+	_game.player.global_position = table.position_3d() + Vector3(-1.8, 0.0, 0.0)
+
+
+## A mesa recusa o prato de outra: ele fica na mão e a paciência cai.
+func _test_wrong_food() -> void:
+	var one: Table = _game.tables[0]
+	var two: Table = _game.tables[1]
+	_order_at(one, Catalog.recipe("prato_executivo"))
+	_order_at(two, Catalog.recipe("ensopado_de_cogumelo"), Drink.TEA)
+	one.order.update(one.order.prep_total)
+	_game._pick_up_order(one)
+	_stand_at(two)
+	_check(_game._get_available_action().get("kind") == "wrong" and _game._get_available_action()["mesa"] == two, "dá para oferecer à mesa errada: %s" % [_game._get_available_action()])
+	_game.streak.count = 3
+	_game._perform_interaction()
+	_check(is_equal_approx(two.group.patience_fraction(), 1.0 - _game.WRONG_FOOD_PATIENCE), "ela perde paciência")
+	_check(two.state == Table.State.WAITING_FOR_FOOD and _game._hand_holding(one.order) >= 0 and _game.streak.count == 0, "recusa, o prato fica na mão e o combo acaba")
+	_game._perform_interaction()
+	_check(is_equal_approx(two.group.patience_fraction(), 1.0 - _game.WRONG_FOOD_PATIENCE), "um aperto repetido não conta duas vezes")
+	_stand_at(one)
+	_check(_game._get_available_action().get("kind") == "table", "na mesa certa, E entrega")
+	_game._perform_interaction()
+	_check(one.state == Table.State.EATING, "e ela come")
+	_stand_at(two)
+	_game.hands[0]["drink"] = Drink.BEER
+	_check(_game._get_available_action().get("kind") == "wrong", "a bebida errada também se recusa")
+	_game._refuse_time = 0.0
+	for _index in range(3):
+		_game._refuse_time = 0.0
+		_game._perform_interaction()
+	var lost: int = _game.lost_groups
+	two.update(0.01)
+	_check(two.state == Table.State.FREE and _game.lost_groups == lost + 1, "insistindo, o grupo vai embora")
+	_game._empty_hand(0)
+	_check(_game._get_available_action().get("kind") != "wrong", "sem nada na mão não há o que recusar")
+	one.reset()
+
+
+## O mesmo prato serve para qualquer mesa que o pediu, e a outra continua esperando.
+func _test_same_dish() -> void:
+	var one: Table = _game.tables[0]
+	var two: Table = _game.tables[1]
+	for table: Table in [one, two]:
+		_order_at(table, Catalog.recipe("prato_executivo"))
+	one.order.update(one.order.prep_total)
+	_game._pick_up_order(one)
+	_stand_at(two)
+	_check(_game._get_available_action().get("kind") == "table", "o mesmo prato serve para a outra mesa")
+	_game._perform_interaction()
+	_check(two.state == Table.State.EATING and one.state == Table.State.WAITING_FOR_FOOD, "uma come e a outra espera")
+	_check(one.order.state == Order.State.PREPARING and _game._hand_holding(one.order) < 0, "e a cozinha termina o que falta para ela")
+	one.order.update(one.order.prep_total)
+	_game._pick_up_order(one)
+	_game._interact_with_table(one)
+	_check(one.state == Table.State.EATING, "que também come")
+	one.reset()
+	two.reset()
+
+
+## Com o tempo esgotado: a dica diz o que falta, e Enter fecha assim mesmo.
+func _test_closing() -> void:
+	_game._restart_shift()
+	_game.planning = false
+	_game._start_closing()
+	_order_at(_game.tables[0], Catalog.recipe("prato_executivo"))
+	_order_at(_game.tables[1], Catalog.recipe("prato_executivo"))
+	_game.tables[1].order.update(100.0)
+	_game._pick_up_order(_game.tables[1])
+	_game._interact_with_table(_game.tables[1])
+	_game._spawn_mess(Vector3(2.0, 0.0, 3.0), FloorMess.Kind.CRUMBS)
+	_game.hands[0]["dishes"] = true
+	var hint := str(_game._hint_parts())
+	_check(hint.contains("2 mesas com gente") and hint.contains("1 sujeira") and hint.contains("louça") and hint.contains("fechar"), "a dica diz o que falta: " + hint)
+	_game._update_hud()
+	_check(_game.hud._bubbles.keys().any(func(key: String) -> bool: return key.begins_with("mess_")), "um balão mostra a sujeira")
+	_check(not _game._service_done(), "e o dia espera")
+	_game.cash = 100
+	var scores: int = _game.shift_scores.size()
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_ENTER
+	event.pressed = true
+	_game._unhandled_input(event)
+	_check(_game._service_done() and _game.chores_left == 3, "Enter fecha com o que ficou por arrumar: %d" % _game.chores_left)
+	_check(_game.cash == 100 - 3 * _game.CHORE_PRICE and _game.shift_scores.size() == scores + 2, "a arrumação se paga, e os dois grupos dão nota")
+	_game._process(0.01)
+	_check(_game.shift_finished and _game.day_notes[0].contains("arrumação") or _game.day_notes.size() > 1, "o resumo aparece e conta")
+	_game._restart_shift()
+	_game.planning = false
 
 
 ## Todo som pedido no código existe na pasta.

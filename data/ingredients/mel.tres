@@ -6,5 +6,4 @@
 script = ExtResource("1_script")
 id = "mel"
 name = "Mel silvestre"
-supplier_price = 0
 place = "floresta"

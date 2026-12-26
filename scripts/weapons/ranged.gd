@@ -39,6 +39,8 @@ var _cooldown := 0.0
 var _cast_in := -1.0
 var _casting: ToolData
 var _holding := false
+## O clique dado antes de a recarga acabar.
+var _buffer := InputBuffer.new()
 
 
 func _init(p_camera: FollowCamera, p_held: HeldItem, p_aim: AimHud, p_shooter: Node3D) -> void:
@@ -54,6 +56,8 @@ func _init(p_camera: FollowCamera, p_held: HeldItem, p_aim: AimHud, p_shooter: N
 func press(tool: ToolData) -> void:
 	if tool.kind == ToolData.Kind.STAFF:
 		_holding = true
+		if _cooldown > 0.0:
+			_buffer.press(&"attack")
 		cast(tool)
 		return
 	if GameState.arrow() == null:
@@ -62,6 +66,8 @@ func press(tool: ToolData) -> void:
 		drawing = true
 		_draw_time = 0.0
 		Sfx.play("arco", -6.0)
+	else:
+		_buffer.press(&"attack")
 
 
 ## Soltou o clique: a flecha sai com a força da corda.
@@ -80,6 +86,16 @@ func update(delta: float, tool: ToolData) -> void:
 	if not pressed or tool == null:
 		drawing = false
 		_holding = false
+	if tool == null:
+		_buffer.clear()
+	elif _buffer.wants(&"attack") and _cooldown <= 0.0 and _cast_in < 0.0:
+		_buffer.clear()
+		# A corda só se puxa com o botão ainda apertado; a magia sai com o toque.
+		if tool.kind == ToolData.Kind.STAFF:
+			cast(tool)
+		elif pressed and tool.kind == ToolData.Kind.BOW:
+			press(tool)
+	_buffer.update(delta)
 	if drawing:
 		_draw_time += delta
 	if _cast_in >= 0.0:

@@ -35,7 +35,7 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 	var list := plan.ingredients(backpack)
 	if in_dungeon:
 		list = list.filter(func(item: Dictionary) -> bool: return int(item["level"]) > 0)
-	var state := str(plan.to_dict(), list, groups, capped)
+	var state := str(plan.to_dict(), list, groups, capped, GameState.reputation, Story.goal(), GameState.pantry)
 	if state == _shown:
 		return
 	_shown = state
@@ -49,7 +49,8 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 	if in_dungeon:
 		_text("Em alta: %s" % dish.name.to_lower(), 24, dish.icon)
 	else:
-		_column.add_child(UiTheme.title_label("Hoje na taverna", 32, UiIcons.INK, null, false))
+		_column.add_child(UiTheme.title_label("Hoje no restaurante", 32, UiIcons.INK, null, false))
+		_text(Story.goal(), 23, UiIcons.SCROLL)
 		if not plan.event_id.is_empty():
 			_text(String(plan.event()["name"]), 28, UiIcons.STAR)
 			_text(String(plan.event()["text"]), 21)
@@ -60,19 +61,32 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 		_ingredient(item)
 	if not in_dungeon:
 		_text("Hoje devem vir cerca de %d grupos de clientes. No meio do turno, eles chegam mais juntos." % groups, 21, UiIcons.PERSON)
-		if capped:
+		var fame := Reputation.fame(GameState.reputation)
+		if Reputation.fame_level(GameState.reputation) > 0:
+			var dishes := int(fame["dishes"])
+			_text("Fama: %s. Os clientes têm mais pressa%s." % [fame["name"], " e esperam %d pratos na lousa" % dishes if dishes > 1 else ""], 21, UiIcons.STAR)
+		var spoiling := {}
+		for ingredient_id: String in GameState.pantry:
+			if GameState.spoiling_today(ingredient_id) > 0:
+				spoiling[ingredient_id] = GameState.spoiling_today(ingredient_id)
+		if not spoiling.is_empty():
+			_text("Estraga no fim do dia: %s." % GameState.items_text(spoiling), 21, UiIcons.CLOCK)
+		if capped and FirstDays.is_open("construir"):
 			_text("Viria mais gente se houvesse mais mesas.", 21)
 	reset_size.call_deferred()
 
 
 func _ingredient(item: Dictionary) -> void:
 	var text := "%s: tem %d" % [Catalog.item_name(String(item["id"])), int(item["have"])]
-	if not in_dungeon:
+	if not in_dungeon and FirstDays.is_open("lojas"):
 		var level := int(item["level"])
 		var place := String(item["place"])
-		var source := String(DungeonLevels.get_level(level)["name"]) if level > 0 else ("fornecedor" if place.is_empty() else "")
+		var source := String(DungeonLevels.get_level(level)["name"]) if level > 0 else ""
 		if not place.is_empty():
 			source += (" ou " if level > 0 else "") + place
+		var shop := Catalog.shop_selling(String(item["id"]))
+		if shop != null:
+			source += (" ou " if not source.is_empty() else "") + "com %s, %s" % [shop.owner_name, shop.where]
 		text += " (%s)" % source
 	_text(text, 21, UiIcons.ingredient(String(item["id"])))
 

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "tapete_azul"
+name = "Tapete azul"
+description = "Dá para pôr móveis em cima."
+kind = 5
+look = "rug_blue"
+size = Vector2i(2, 3)
+height = 0.0
+cost = 80
+materials = {}
+comfort = 2
+low = false
+role = ""

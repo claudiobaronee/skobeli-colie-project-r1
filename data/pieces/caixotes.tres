@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "caixotes"
+name = "Caixotes"
+description = "Uma pilha de caixas de feira."
+kind = 4
+look = "crates"
+size = Vector2i(1, 1)
+height = 1.0
+cost = 25
+materials = {"madeira":2}
+comfort = 1
+low = false
+role = ""

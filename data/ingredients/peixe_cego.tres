@@ -6,4 +6,4 @@
 script = ExtResource("1_script")
 id = "peixe_cego"
 name = "Peixe cego"
-supplier_price = 0
+keeps = 3

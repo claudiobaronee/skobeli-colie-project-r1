@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "mesa_de_quintal_grande"
+name = "Mesa grande de quintal"
+description = "Quatro lugares ao ar livre."
+kind = 4
+look = "yard_4"
+size = Vector2i(3, 3)
+height = 1.00
+cost = 60
+materials = {"madeira":6}
+comfort = 0
+low = false
+role = "mesa"
+place = 2
+unique = false
+seats = 4
+min_reputation = 3
+prep_multiplier = 1.0

@@ -30,7 +30,10 @@ const ACTION_LABELS := {
 	"camera_right": "Girar câmera para a direita",
 	"restart_shift": "Próximo dia (no resumo)",
 	"start_day": "Abrir o salão (antes do turno)",
-	"build_cancel": "Cancelar ao posicionar uma mesa",
+	"build_cancel": "Cancelar ao posicionar, ou sair da construção",
+	"build_mode": "Construir (no seu terreno ou na sua taverna)",
+	"build_turn": "Construção: girar a peça",
+	"build_remove": "Construção: desmontar a peça",
 	"block": "Bloquear com o escudo (segurar; na masmorra; também o botão direito)",
 	"use_torch": "Acender a tocha de reserva (na masmorra)",
 	"next_arrow": "Trocar de flecha (com o arco na mão)",
@@ -71,6 +74,8 @@ const FOV_MAX := 100.0
 var mouse_sensitivity := 1.0
 var invert_y := false
 var fov := 60.0
+## Quanto a câmera treme nos golpes, de 0 (nada) a 1.
+var camera_shake := 1.0
 ## Os volumes, de 0 a 1.
 var music_volume := 0.6
 var effects_volume := 0.9
@@ -149,6 +154,7 @@ func restore_default_camera() -> void:
 	mouse_sensitivity = 1.0
 	invert_y = false
 	fov = 60.0
+	camera_shake = 1.0
 	save_file()
 
 
@@ -170,6 +176,7 @@ func save_file() -> void:
 	file.set_value("camera", "sensibilidade", mouse_sensitivity)
 	file.set_value("camera", "inverter_y", invert_y)
 	file.set_value("camera", "campo_de_visao", fov)
+	file.set_value("camera", "tremor", camera_shake)
 	file.set_value("som", "musica", music_volume)
 	file.set_value("som", "efeitos", effects_volume)
 	var error := file.save(PATH)
@@ -191,6 +198,7 @@ func load_file() -> void:
 	mouse_sensitivity = clampf(float(file.get_value("camera", "sensibilidade", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	invert_y = bool(file.get_value("camera", "inverter_y", invert_y))
 	fov = clampf(float(file.get_value("camera", "campo_de_visao", fov)), FOV_MIN, FOV_MAX)
+	camera_shake = clampf(float(file.get_value("camera", "tremor", camera_shake)), 0.0, 1.0)
 	music_volume = clampf(float(file.get_value("som", "musica", music_volume)), 0.0, 1.0)
 	effects_volume = clampf(float(file.get_value("som", "efeitos", effects_volume)), 0.0, 1.0)
 
@@ -250,6 +258,10 @@ const DEFAULT_KEYS := {
 	"drop_beer": [KEY_R],
 	"start_day": [KEY_ENTER],
 	"build_cancel": [KEY_X],
+	"build_mode": [KEY_B],
+	# Também R: só vale construindo, antes de abrir o salão.
+	"build_turn": [KEY_R],
+	"build_remove": [KEY_G],
 	"debug_mode": [KEY_F1],
 	"debug_damage": [KEY_F2],
 	"select_next_group": [KEY_Q],

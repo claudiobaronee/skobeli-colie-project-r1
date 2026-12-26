@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "piso_de_lajes"
+name = "Lajes de jardim"
+description = "Pedras chatas no meio da grama."
+kind = 3
+look = "floor_path"
+size = Vector2i(2, 2)
+height = 0.10
+cost = 8
+materials = {"pedra":1}
+comfort = 0
+low = false
+role = ""
+place = 0
+unique = false
+seats = 0
+min_reputation = 0
+prep_multiplier = 1.0

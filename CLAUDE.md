@@ -13,12 +13,16 @@ descreve as regras, os controles e o cardápio.
 - `scripts/dining_room/`: as regras do salão em classes pequenas: `GuestQueue` (fila e
   paciência), `GuestGroup`, `Table`, `Order`, `Menu` e `Dish` (cardápio), `OrderOdds` (a chance de cada pedido, em regras que multiplicam o peso do prato), `Drink` (cerveja e chá: `BeerMug` e `TeaCup`), `HerbPie`, `KingBanquet`, `ServingStreak` (o combo de servir depressa) e `DustCloud`.
 - `scripts/progression/`: o progresso entre dias. `GameState` (estático, sem autoload) guarda cofre,
-  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`), o plano do dia (`DayPlan`: o prato em alta, o evento e a hora do rush; `Traffic`, em regras, diz quantos grupos vêm e quando), despensa, minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, melhorias e onde fica cada mesa, e salva em
-  `user://save_1.json` (pelo editor, F5 ou F6, sempre um jogo novo em `user://save_editor.json`); `RecipeData`, `IngredientData`, `UpgradeData`, `MineralData` e `ToolData` são os Resources de `data/`, que o
+  reputação (soma das estrelas e as dos últimos dias, que dão a avaliação calculada por `Reputation`; a soma é a fama, `Reputation.FAME`, que deixa os clientes mais exigentes), o plano do dia (`DayPlan`: o prato em alta, o evento e a hora do rush; `Traffic`, em regras, diz quantos grupos vêm e quando), despensa (o que chega entra por `store`, que guarda o dia; o que passa de `IngredientData.keeps` dias estraga no `finish_day`), minerais (pedra e minérios), ferramentas e a barra de 1 a 9, receitas conhecidas, quadro do cardápio, os pedaços do terreno e o que está construído, e salva em
+  `user://save_1.json` (pelo editor, F5 ou F6, sempre um jogo novo em `user://save_editor.json`); `RecipeData`, `IngredientData`, `ShopData`, `MineralData` e `ToolData` são os Resources de `data/`, que o
   `Catalog` carrega.
+- As lojas: `ShopData` (Resources em `data/shops/`, listados no `Catalog`) é o que cada morador vende e quanto por dia; `GameState` guarda o que já se comprou hoje (`shop_sold`, `buy_good`); `Story` (`scripts/progression/`) tem as cartas e o objetivo, e `FirstDays` o que abre em cada um dos primeiros dias (`is_open`, `complete`);
+  `Town` (`scripts/world/`) põe os vendedores na frente dos lugares do `Village` (mudou uma casa de lugar, mude em `Town.spots`); `ShopPanel` é a banca e `LetterPanel` a carta (`scripts/ui/`). Não há mais compra da cidade, aluguel nem dívida.
+- `scripts/building/`: o restaurante é todo feito de peças, num terreno de 24 por 24 m em nove pedaços (`GameState.parcels`, `buy_parcel`). `PieceData` (Resources em `data/pieces/`, listados no `Catalog`) é a peça: `role` diz para que serve no turno (cozinha, pia, barril, mesa...), `place` se fica dentro ou fora e `unique` se vem com o restaurante. `BuildRules` são as regras puras (encaixe na grade, arrasto, o que não cabe, salas fechadas, caminho livre, o que falta para abrir), `PieceModels` os modelos, `RoofShape` o telhado de qualquer formato, `BuildSite` o terreno montado (`refresh`, o sinal `rebuilt`, `find_role`, a porta da rua) e `BuildMode` o jogador construindo visto de cima, com a barra `BuildPanel` (`scripts/ui/`). O que está construído é a lista `GameState.building`, que começa em `START_BUILDING`;
+  `restaurant_demo.gd` refaz as mesas do turno a partir dela (`_sync_tables`) e acha o balcão, a pia e o resto pelo papel (`_distance_to_role`, `_counter_spot`), nunca por posição fixa.
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
   (`UiIcons`) o menu do Esc (`PauseMenu`) e os painéis da taverna antes do turno (`TavernPanel`, com a
-  lousa do cardápio `MenuPanel` e o baú de melhorias `UpgradePanel`).
+  lousa do cardápio `MenuPanel`).
 - `scripts/audio/sfx.gd` (`Sfx`): todos os sons, por nome de arquivo (`Sfx.play("moeda")`), a música e o burburinho; os `.wav` de
   `assets/audio/` saem de `tools/gerar_sons.js` e som novo entra lá.
 - `scripts/settings/`: `GameSettings`, as teclas, a câmera e os volumes que o jogador escolhe no menu,
@@ -41,11 +45,12 @@ descreve as regras, os controles e o cardápio.
 - `scripts/weapons/`: o que se usa na mão, igual em todo lugar. `ToolBelt` é a barra de 1 a 9 fora da masmorra (na masmorra é o `DungeonRun`), as duas com `GameState.hotbar` e `GameState.hand_slot`;
   `Ranged` o arco e os cajados na mão (puxar a corda, mana, lançar), `Shot` o que voa e o que ele acerta (`SkeletonEnemy` e `WildAnimal`, pelos grupos), `Magic` os números de cada magia, `SpellFx` os efeitos em partículas (com `Ribbon`, os rastros, e `magic_orb.gdshader`)
   e `Ailments` o fogo e o gelo que ficam no inimigo. Arma nova é uma `ToolData` em `data/tools/` listada no `Catalog`; as flechas (`Kind.ARROW`) ficam fora da barra, em `GameState.arrows()`. `Hotbar` e `AimHud` (`scripts/ui/`) são a barra e a mira na tela.
+- `scripts/feel/`: as reações aos impactos, iguais em todo lugar. `GameFeelConfig` são os números, que se ajustam no inspetor em `data/game_feel.tres`; `GameFeel` a parada do tempo (só ele mexe em `Engine.time_scale`), o achatar dos modelos, a poeira e as lascas; `InputBuffer` guarda o botão apertado cedo. O tremor é da `FollowCamera` (`kick`, `kick_to`, `dip`). Só mexe em nó de desenho, nunca em corpo de colisão, e o que soma velocidade por passo tem de multiplicar por `delta`, senão a parada do tempo o aumenta.
 - `scripts/wilds/`: a floresta e o rio a leste do vilarejo, para antes de abrir o salão. `WildsMap` é o mapa e as regras puras (onde nasce o quê, a trilha, a água, os peixes do dia e quanto cada coisa demora a voltar);
-  `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, o corte, a caça e a pesca com a ferramenta que o jogador pôs na mão), refeita quando o salão cresce; `WildTree`, `WildPlant` e `WildAnimal` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
+  `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, o corte, a caça e a pesca com a ferramenta que o jogador pôs na mão); `WildTree`, `WildPlant` e `WildAnimal` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
   `Fishing` as regras da pesca, `WildModels` e `WildBow` os modelos em código. O que já se tirou fica em `GameState.wilds_taken` (chave e dia, `wild_ready` e `take_wild`).
   Ingrediente de fora tem `place` ("floresta" ou "rio"); a receita se aprende por `learned_from`.
-- `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
+- `scripts/world/dungeon_tavern.gd` monta o ambiente em volta do restaurante (luz, chão, vilarejo) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
   e a floresta que fecha o mapa); `WildsMap.whole()` é até onde o garçom anda lá fora.
   `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e
@@ -69,7 +74,7 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
   Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` e da masmorra:
-  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` do lado de fora: `-s tests/test_wilds.gd` e das armas e da mochila: `-s tests/test_weapons.gd` (saem com código 1 se algo falhar).
+  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` do lado de fora: `-s tests/test_wilds.gd` das lojas e das cartas: `-s tests/test_town.gd` da construção: `-s tests/test_build.gd` dos primeiros dias, da comida que estraga e da fama: `-s tests/test_first_days.gd` das armas e da mochila: `-s tests/test_weapons.gd` e do game feel: `-s tests/test_feel.gd` (saem com código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo

@@ -9,13 +9,13 @@ extends RefCounted
 
 ## Grupos num turno de uma taverna nova, com avaliação neutra.
 const BASE_GROUPS := 10.0
-const MIN_GROUPS := 6
+const MIN_GROUPS := 5
 ## Quanto o movimento muda por estrela de avaliação acima ou abaixo da neutra.
 const PER_RATING_STAR := 0.15
 ## A cada tantas estrelas de reputação vem mais um grupo por turno.
 const STARS_PER_GROUP := 12.0
 ## Não vem mais gente do que isto por mesa: para crescer, é preciso ter mesas.
-const PER_TABLE := 2.0
+const PER_TABLE := 3.0
 ## Chance de um grupo ser barulhento e com pressa, num dia comum.
 const NOISY_CHANCE := 0.5
 ## A parte do turno que a hora do rush dura.

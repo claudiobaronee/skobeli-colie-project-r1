@@ -147,6 +147,8 @@ var _found_places: Dictionary = {}
 var placed_torches: Array[Node3D] = []
 ## O clique do golpe continua apertado: ele golpeia sem parar até soltar.
 var _holding_attack := false
+## O dash ou o golpe apertado um pouco cedo demais.
+var _buffer := InputBuffer.new()
 
 
 func _ready() -> void:
@@ -239,6 +241,7 @@ func _apply_camera_settings() -> void:
 	follow_camera.mouse_sensitivity = settings.mouse_sensitivity
 	follow_camera.invert_y = settings.invert_y
 	follow_camera.set_fov(settings.fov)
+	follow_camera.shake_scale = settings.camera_shake
 
 
 ## Esqueletos em toda sala que não é a de entrada; mais nas salas fundas, e
@@ -361,6 +364,7 @@ func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
 	enemy.rotation.y = _rng.randf() * TAU
 	add_child(enemy)
 	enemy.died.connect(_on_enemy_died)
+	enemy.hit_taken.connect(_on_enemy_hit)
 	enemy.cast.connect(_on_enemy_cast)
 	if enemy.summons:
 		enemy.can_summon = _can_summon.bind(enemy)
@@ -382,7 +386,9 @@ func _crown_king(new_king: SkeletonKing) -> void:
 		hud.flash("O Rei Esqueleto se levanta do trono!"))
 	king.slammed.connect(func() -> void:
 		Sfx.play_at("acertou", king.global_position, 6.0, 0.5)
-		follow_camera.kick(0.35))
+		# De perto o chão treme mais.
+		var near := 1.0 - clampf(_flat_distance(king.global_position) / (SkeletonKing.SLAM_RADIUS * 3.0), 0.0, 1.0)
+		follow_camera.kick_to(lerpf(0.35, 0.75, near)))
 	king.phase_changed.connect(func() -> void:
 		Sfx.play_at("ossos", king.global_position, 6.0, 0.55)
 		hud.flash("O rei está furioso!")
@@ -425,7 +431,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				ranged.press(explorer.tool)
 		else:
 			_holding_attack = true
-			_swing()
+			if not _swing():
+				_buffer.press(&"attack")
 		return
 	if event.is_action_released("attack"):
 		ranged.release(explorer.tool)
@@ -442,7 +449,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo:
 		return
 	if key.is_action_pressed("dash"):
-		explorer.dash()
+		if not explorer.dash():
+			_buffer.press(&"dash")
 	elif key.is_action_pressed("interact"):
 		_interact()
 	elif key.is_action_pressed("use_torch"):
@@ -466,9 +474,22 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Um golpe com o que está na mão, se o anterior já acabou.
-func _swing() -> void:
-	if explorer.attack():
-		_swing_first_person_sword()
+func _swing() -> bool:
+	if not explorer.attack():
+		return false
+	_buffer.clear()
+	_swing_first_person_sword()
+	return true
+
+
+## O botão apertado cedo sai assim que der.
+func _use_buffer(delta: float) -> void:
+	if _buffer.wants(&"dash"):
+		if explorer.dash():
+			_buffer.clear()
+	elif _buffer.wants(&"attack") and not (explorer.tool != null and (explorer.tool.kind == ToolData.Kind.TORCH or explorer.tool.is_ranged())):
+		_swing()
+	_buffer.update(delta)
 
 
 ## Segurando o clique, um golpe sai atrás do outro. A tocha fica de fora: ela
@@ -602,6 +623,7 @@ func _physics_process(delta: float) -> void:
 		_end_wait = maxf(_end_wait - delta, 0.0)
 		return
 	_keep_swinging()
+	_use_buffer(delta)
 	if not GameState.debug_mode and not in_king_fight():
 		torch_left = maxf(torch_left - delta, 0.0)
 	# A chama enfraquece no fim.
@@ -1011,7 +1033,26 @@ func open_cache(index: int) -> void:
 func _on_explorer_hurt(health: float) -> void:
 	hud.set_health(health)
 	hud.show_damage()
-	follow_camera.kick(0.55)
+	var feel := GameFeel.config
+	var strength := clampf(explorer.last_hurt / feel.hurt_critical_fraction, 0.0, 1.0)
+	follow_camera.kick(lerpf(feel.shake_hurt_min, feel.shake_hurt_max, strength))
+	if explorer.last_hurt >= feel.hurt_critical_fraction and not explorer.last_blocked:
+		GameFeel.hit_stop(self, feel.hitstop_critical)
+
+
+## Um inimigo levou um golpe (da espada, de uma flecha ou de uma magia): a vista
+## treme conforme a força, e o tempo para um instante se foi crítico. O fogo que
+## queima aos poucos não conta.
+func _on_enemy_hit(enemy: SkeletonEnemy, amount: int, knock: float, direction: Vector3) -> void:
+	if direction.is_zero_approx():
+		return
+	var feel := GameFeel.config
+	follow_camera.kick_to(lerpf(feel.shake_hit_min, feel.shake_hit_max, GameFeel.force(amount, knock)))
+	var killed := enemy.health <= 0
+	if killed and (enemy == king or HEAVY_KINDS.has(enemy.kind)):
+		GameFeel.hit_stop(self, feel.hitstop_heavy)
+	elif killed or float(amount) >= float(enemy.max_health) * feel.critical_fraction:
+		GameFeel.hit_stop(self, feel.hitstop_critical)
 
 
 func _on_explorer_died() -> void:
@@ -1108,9 +1149,11 @@ func _on_explorer_struck(what: String) -> void:
 			Sfx.play("rocha_dura", -3.0)
 	if held != null:
 		held.impact(what)
-	var kick := {"rock": 0.3, "hard": 0.45, "enemy": 0.28}
-	if kick.has(what):
-		follow_camera.kick(float(kick[what]))
+	# O tremor de acertar um inimigo vem da força do golpe (_on_enemy_hit).
+	if what == "rock":
+		follow_camera.kick(GameFeel.config.shake_rock)
+	elif what == "hard":
+		follow_camera.kick(GameFeel.config.shake_hard_rock)
 
 
 ## O escudo (se vestido) fica no canto de baixo à

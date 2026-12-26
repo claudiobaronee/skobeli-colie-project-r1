@@ -13,6 +13,7 @@ var _failures := 0
 func _initialize() -> void:
 	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
 	GameState.save_path = "user://save_teste.json"
+	Story.quiet = true
 	await process_frame
 	_test_catalog()
 	_test_stats()
@@ -194,7 +195,7 @@ func _test_mannequin() -> void:
 	var scene: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	await physics_frame
-	scene.player.global_position = scene.MANNEQUIN_SPOT
+	scene.player.global_position = scene._role_spot("manequim")
 	_check(scene._get_available_action().get("kind") == "armor", "perto do manequim, E abre a armadura")
 	_check(not _wears(scene.waiter_model, "Knight_Helmet"), "o garçom começa sem elmo")
 	GameState.equip_armor("ferro_elmo")

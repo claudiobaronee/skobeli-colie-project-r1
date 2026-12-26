@@ -1,6 +1,6 @@
 extends SceneTree
 ## Testes do lado de fora: o mapa (onde se pisa, o que nasce onde), a lenha, a
-## colheita, a caça, a pesca, a madeira nas ampliações e na bancada, e o garçom indo até lá na cena principal.
+## colheita, a caça, a pesca, a madeira nas paredes e na bancada, e o garçom indo até lá na cena principal.
 ## Rodar: godot --headless --path . -s tests/test_wilds.gd
 ## Sai com código 1 se algum teste falhar.
 
@@ -12,6 +12,7 @@ var _game: Node3D
 
 func _initialize() -> void:
 	GameState.save_path = "user://save_teste.json"
+	Story.quiet = true
 	await process_frame
 	_test_map()
 	_test_fish_of_the_day()
@@ -150,12 +151,11 @@ func _test_fishing_rules() -> void:
 
 func _test_wood() -> void:
 	GameState.new_game()
-	var bigger := Catalog.upgrade("ampliacao_1")
+	var wall := Catalog.piece("parede_reboco")
 	GameState.coins = 1000
-	GameState.reputation = 100
-	_check(GameState.why_not_buy(bigger).begins_with("Falta") and not GameState.buy_upgrade(bigger), "sem madeira não se amplia o salão")
-	GameState.minerals["madeira"] = 28
-	_check(GameState.buy_upgrade(bigger) and GameState.mineral_stock("madeira") == 8, "a ampliação gasta 20 de madeira")
+	_check(GameState.why_not_build(wall).begins_with("Falta") and not GameState.build_piece({"piece": wall.id, "x": 3.0, "z": 4.0, "turn": 0}), "sem madeira não se levanta parede")
+	GameState.minerals["madeira"] = 10
+	_check(GameState.build_piece({"piece": wall.id, "x": 3.0, "z": 4.0, "turn": 0}) and GameState.mineral_stock("madeira") == 8, "a parede gasta 2 de madeira")
 	_check(GameState.best_tool(ToolData.Kind.AXE) == null and GameState.best_tool(ToolData.Kind.BOW) == null, "ele começa sem machado e sem arco")
 	_check(GameState.craft(Catalog.tool("arco_de_caca")) and GameState.best_tool(ToolData.Kind.BOW) != null, "o arco se fabrica com madeira")
 	_check(GameState.hotbar.has("arco_de_caca") and GameState.tool_count("flecha_de_pedra") == 10, "o arco vai para a barra e vem com flechas")
@@ -252,7 +252,7 @@ func _test_scene() -> void:
 	_check(not deer.hit(1, Vector3.ZERO) and deer.hit(1, Vector3.ZERO), "o veado aguenta uma flechada fraca")
 
 	# Pesca, do trapiche.
-	var dock := WildsMap.dock_end(16.0) - Vector3(0.5, 0.0, 0.0)
+	var dock := WildsMap.dock_end(GameState.PLOT) - Vector3(0.5, 0.0, 0.0)
 	await _stand(dock, dock + Vector3(3.0, 0.0, 0.0))
 	_check(String(wilds.find_target().get("kind", "")) == "water", "do trapiche dá para pescar")
 	wilds.interact()

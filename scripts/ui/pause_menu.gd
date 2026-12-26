@@ -9,6 +9,8 @@ extends CanvasLayer
 
 ## A câmera mudou (sensibilidade, campo de visão ou eixo Y).
 signal camera_changed
+## Pediu para pular os primeiros dias (FirstDays).
+signal first_days_skipped
 ## Alguma tecla mudou.
 signal keys_changed
 
@@ -23,9 +25,12 @@ var _key_buttons := {}
 var _waiting_action := StringName()
 var _hint: Label
 var _resume_button: Button
+var _skip_button: Button
 var _sensitivity_slider: HSlider
 var _sensitivity_label: Label
 var _fov_slider: HSlider
+var _shake_slider: HSlider
+var _shake_label: Label
 var _fov_label: Label
 var _invert_check: CheckButton
 var _music_slider: HSlider
@@ -53,6 +58,7 @@ func is_open() -> bool:
 func open() -> void:
 	_cancel_rebind()
 	_refresh()
+	_skip_button.visible = FirstDays.is_active()
 	_root.visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -151,6 +157,13 @@ func _build() -> void:
 	defaults.text = "Restaurar padrões"
 	defaults.pressed.connect(_on_restore_defaults)
 	buttons.add_child(defaults)
+	_skip_button = Button.new()
+	_skip_button.text = "Pular os primeiros dias"
+	_skip_button.tooltip_text = "Abre já as lojas, a construção, a floresta e a masmorra."
+	_skip_button.pressed.connect(func() -> void:
+		close()
+		first_days_skipped.emit())
+	buttons.add_child(_skip_button)
 	_resume_button = Button.new()
 	_resume_button.text = "Continuar"
 	# O botão principal é a placa de madeira mais clara, com letras douradas.
@@ -220,6 +233,13 @@ func _build_camera_tab() -> Control:
 		settings.fov = value
 		_camera_setting_changed())
 	box.add_child(_setting_row("Campo de visão", _fov_slider, _fov_label))
+
+	_shake_slider = _make_slider(0.0, 1.0, 0.05)
+	_shake_label = Label.new()
+	_shake_slider.value_changed.connect(func(value: float) -> void:
+		settings.camera_shake = value
+		_camera_setting_changed())
+	box.add_child(_setting_row("Tremor da câmera", _shake_slider, _shake_label))
 
 	_invert_check = CheckButton.new()
 	_invert_check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -338,6 +358,8 @@ func _refresh() -> void:
 	_sensitivity_label.text = "%.2fx" % settings.mouse_sensitivity
 	_fov_slider.value = settings.fov
 	_fov_label.text = "%d°" % roundi(settings.fov)
+	_shake_slider.value = settings.camera_shake
+	_shake_label.text = "%d%%" % roundi(settings.camera_shake * 100.0)
 	_invert_check.button_pressed = settings.invert_y
 	_music_slider.value = settings.music_volume
 	_music_label.text = "%d%%" % roundi(settings.music_volume * 100.0)

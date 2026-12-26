@@ -30,6 +30,8 @@ var locked: Callable
 var _cooldown := 0.0
 var _land_in := -1.0
 var _holding := false
+## O golpe apertado um pouco cedo demais.
+var _buffer := InputBuffer.new()
 
 
 func _init(p_player: CharacterBody3D, p_camera: FollowCamera, p_hud: Hud, p_hands: WaiterHands) -> void:
@@ -69,6 +71,9 @@ func update(delta: float, p_active: bool, p_usable := true) -> void:
 			held.impact("")
 	elif active and _holding:
 		swing()
+	elif usable and _buffer.wants(&"attack"):
+		swing()
+	_buffer.update(delta)
 	ranged.bonus = int(GameState.armor_stats()["damage"])
 	ranged.update(delta, tool if usable else null)
 	if hud != null and active:
@@ -84,6 +89,7 @@ func refresh() -> void:
 	tool = wanted
 	_land_in = -1.0
 	_holding = false
+	_buffer.clear()
 	held.set_tool(tool)
 	if hands != null:
 		hands.show_hand(0, tool == null)
@@ -134,13 +140,15 @@ func _click() -> void:
 		_say("Guarde as tochas para a masmorra: lá elas iluminam o túnel.")
 	elif tool.kind != ToolData.Kind.ROD:
 		_holding = true
-		swing()
+		if not swing():
+			_buffer.press(&"attack")
 
 
 ## Um golpe com o que está na mão. Devolve false se ainda não dá.
 func swing() -> bool:
 	if tool == null or tool.is_ranged() or _cooldown > 0.0 or _land_in >= 0.0:
 		return false
+	_buffer.clear()
 	_cooldown = tool.swing_time()
 	_land_in = tool.hit_delay()
 	held.swing()

@@ -2,7 +2,7 @@ class_name MenuPanel
 extends TavernPanel
 ## A lousa do cardápio, na parede da taverna: o jogador escolhe até três
 ## pratos para o turno entre as receitas que conhece, vê quantas porções a
-## despensa dá de cada um e compra ingredientes do fornecedor.
+## despensa dá de cada um, o que estraga hoje e quem vende cada ingrediente.
 
 var _recipe_list: VBoxContainer
 var _pantry_list: GridContainer
@@ -60,7 +60,7 @@ func _build_content() -> void:
 	pantry_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pantry_column.add_theme_constant_override("separation", 10)
 	columns.add_child(pantry_column)
-	pantry_column.add_child(_section("Despensa e fornecedor"))
+	pantry_column.add_child(_section("Despensa"))
 	_pantry_list = _grid()
 	_pantry_list.add_theme_constant_override("v_separation", 2)
 	pantry_column.add_child(_pantry_list)
@@ -111,6 +111,12 @@ func _refresh() -> void:
 			GameState.toggle_on_board(recipe_id)
 			_refresh_all.call_deferred())
 		row.add_child(check)
+	var expected := int(Reputation.fame(GameState.reputation)["dishes"])
+	if expected > 1:
+		var fame := _label(24, _accent_color())
+		fame.text = "Com a sua fama, os clientes esperam %d pratos na lousa." % expected
+		fame.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_recipe_list.add_child(fame)
 	if hidden > 0:
 		var more := _label(24, Color(_text_color(), 0.6))
 		more.text = "Mais %d receitas por descobrir: na masmorra, na floresta e no rio." % hidden
@@ -123,23 +129,18 @@ func _refresh() -> void:
 
 	_clear(_pantry_list)
 	for ingredient in Catalog.ingredients():
-		if not ingredient.sold_by_supplier() and GameState.stock(ingredient.id) <= 0:
+		if not ingredient.common and GameState.stock(ingredient.id) <= 0:
 			continue
 		var amount := _label(FONT_SIZE)
 		amount.text = "%s: %d" % [ingredient.name, GameState.stock(ingredient.id)]
+		var spoiling := GameState.spoiling_today(ingredient.id)
+		if spoiling > 0:
+			amount.text += " (%d %s hoje)" % [spoiling, "estragam" if spoiling > 1 else "estraga"]
 		amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_pantry_list.add_child(amount)
-		if not ingredient.sold_by_supplier():
-			# Só um texto, mais baixo que o botão: são muitos, e a lousa tem de caber na tela.
-			var source := _label(FONT_SIZE, Color(_text_color(), 0.55))
-			source.text = ingredient.origin()
-			source.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_pantry_list.add_child(source)
-			continue
-		var buy := Button.new()
-		buy.text = "+%d por $%d" % [GameState.SUPPLIER_PACK, GameState.pack_price(ingredient)]
-		buy.disabled = not GameState.can_afford(GameState.pack_price(ingredient))
-		buy.pressed.connect(func() -> void:
-			GameState.buy_pack(ingredient)
-			_refresh_all.call_deferred())
-		_pantry_list.add_child(buy)
+		var source := _label(FONT_SIZE, Color(_text_color(), 0.55))
+		var shop := Catalog.shop_selling(ingredient.id)
+		source.text = shop.owner_name if ingredient.common and shop != null else ingredient.origin()
+		source.visible = FirstDays.is_open("lojas")
+		source.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_pantry_list.add_child(source)

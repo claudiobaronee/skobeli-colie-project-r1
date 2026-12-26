@@ -6,4 +6,4 @@
 script = ExtResource("1_script")
 id = "cogumelo_das_cavernas"
 name = "Cogumelo das cavernas"
-supplier_price = 0
+keeps = 4

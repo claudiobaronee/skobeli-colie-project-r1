@@ -12,6 +12,7 @@ var _game: Node
 func _initialize() -> void:
 	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
 	GameState.save_path = "user://save_teste.json"
+	Story.quiet = true
 	GameState.new_game()
 	await process_frame
 	_test_hot_dish()
@@ -79,10 +80,10 @@ func _test_events() -> void:
 	var previous: DayPlan = null
 	for day in range(1, 200):
 		var plan := DayPlan.make(day, 11, known, previous)
-		if day == 1:
-			_check(plan.event_id.is_empty(), "o primeiro dia não tem evento")
-		if day == 2:
-			_check(not plan.event_id.is_empty(), "o segundo dia sempre tem")
+		if day < DayPlan.FIRST_EVENT_DAY:
+			_check(plan.event_id.is_empty(), "os primeiros dias não têm evento")
+		if day == DayPlan.FIRST_EVENT_DAY:
+			_check(not plan.event_id.is_empty(), "o terceiro dia sempre tem")
 		if previous != null and not plan.event_id.is_empty():
 			_check(plan.event_id != previous.event_id, "evento não se repete em seguida")
 		seen[plan.event_id] = true
@@ -97,7 +98,7 @@ func _test_traffic() -> void:
 	_check(_groups(plan, 5.0, 100, 14) > _groups(plan, 5.0, 0, 14), "a reputação também")
 	_check(_groups(plan, 5.0, 100, 10) > _groups(plan, 5.0, 100, 6), "mais mesas, mais gente")
 	_check(Traffic.new(plan, 5.0, 100, 6).needs_tables() and not Traffic.new(plan, 3.0, 0, 6).needs_tables(), "avisa quando faltam mesas")
-	_check(_groups(plan, 0.0, 0, 6) == Traffic.MIN_GROUPS, "mesmo mal avaliada, vem alguém")
+	_check(_groups(plan, 0.0, 0, 1) == Traffic.MIN_GROUPS, "mesmo mal avaliada, vem alguém")
 	_check(_groups(_plan("", "feira"), 3.0, 0, 6) == 13, "a feira traz mais gente")
 	for strength in [1.4, 1.8]:
 		plan.rush_strength = strength
@@ -179,7 +180,7 @@ func _test_note() -> void:
 	_game._open_restaurant()
 	_game._update_hud()
 	_check(not hud._day_note.visible, "aberto o salão, o bilhete some")
-	_check(_game.arrivals.size() == 10 and _game.critic_in > 0, "os grupos do dia estão marcados, com o crítico no meio")
+	_check(_game.arrivals.size() == 6 and _game.critic_in > 0, "os grupos do dia estão marcados, com o crítico no meio")
 
 
 func _test_paying() -> void:
@@ -187,7 +188,7 @@ func _test_paying() -> void:
 	var basic := Catalog.recipe("prato_executivo")
 	var plan: DayPlan = _game.plan
 	_check(plan.price_of(stew) == stew.price * 2 and plan.price_of(basic) == basic.price, "o prato da masmorra em alta vale o dobro")
-	_check(_plan("prato_executivo").price_of(basic) == 24, "o do fornecedor, metade a mais")
+	_check(_plan("prato_executivo").price_of(basic) == 24, "o que a vila vende, metade a mais")
 	var portions := 0
 	for _index in range(60):
 		var table: Table = _game.tables[0]
@@ -259,4 +260,4 @@ func _test_next_day() -> void:
 	_game.shift_finished = true
 	_game._update_hud()
 	_game._restart_shift()
-	_check(_game.plan == GameState.day_plan and _game.hot_served == 0 and not _game.plan.event_id.is_empty(), "o dia seguinte traz o plano novo")
+	_check(_game.plan == GameState.day_plan and _game.hot_served == 0, "o dia seguinte traz o plano novo")
