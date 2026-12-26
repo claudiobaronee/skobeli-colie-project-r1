@@ -88,6 +88,10 @@ static var tools: Dictionary = {}
 ## A barra de 1 a 9 da masmorra: o id da ferramenta em cada espaço, "" vazio.
 static var hotbar: Array[String] = []
 const HOTBAR_SIZE := 9
+## O que já foi tirado da floresta, do rio e das ruínas (WildsMap): a chave
+## da árvore, planta, bicho ou peixe -> o dia. Cada coisa volta depois de uns
+## dias (wild_ready).
+static var wilds_taken: Dictionary = {}
 ## O que a última expedição trouxe, para a taverna avisar ao voltar. Não
 ## vai para o save.
 static var expedition_note := ""
@@ -126,6 +130,7 @@ static func new_game() -> void:
 	upgrades.clear()
 	table_layout = START_TABLES.duplicate(true)
 	dungeon_day = 0
+	wilds_taken = {}
 	world_seed = randi()
 	armor_owned.clear()
 	armor_equipped.clear()
@@ -294,7 +299,7 @@ static func why_not_buy(upgrade: UpgradeData) -> String:
 		return "Precisa de %d estrelas" % upgrade.min_reputation
 	if not can_afford(upgrade.cost):
 		return "Faltam $%d" % (upgrade.cost - coins)
-	return ""
+	return _missing_materials(upgrade.materials, {}).trim_suffix(".")
 
 
 static func can_buy(upgrade: UpgradeData) -> bool:
@@ -306,6 +311,8 @@ static func buy_upgrade(upgrade: UpgradeData) -> bool:
 	if upgrade.kind == UpgradeData.Kind.TABLE or not can_buy(upgrade):
 		return false
 	_spend(upgrade.cost)
+	if not debug_mode:
+		_spend_materials(upgrade.materials, {})
 	upgrades.append(upgrade.id)
 	save_game()
 	return true
@@ -424,6 +431,54 @@ static func bring_home(backpack: Dictionary, fainted: bool, recipes: Array[Strin
 	return kept
 
 
+# --- Floresta, rio e ruínas -----------------------------------------------------
+
+## Se dá para tirar a coisa `key` hoje: nunca foi tirada, ou já se passaram
+## `rest_days` dias.
+static func wild_ready(key: String, rest_days: int) -> bool:
+	return not wilds_taken.has(key) or day - int(wilds_taken[key]) >= rest_days
+
+
+## Tira a coisa `key` e guarda o que ela deu: a madeira junto com os minerais, o
+## resto na despensa. Devolve as receitas aprendidas agora, por achar pela
+## primeira vez o ingrediente que as ensina.
+static func take_wild(key: String, items: Dictionary) -> Array[RecipeData]:
+	wilds_taken[key] = day
+	var learned: Array[RecipeData] = []
+	for item_id in items:
+		if Catalog.mineral(item_id) != null:
+			minerals[item_id] = int(minerals.get(item_id, 0)) + int(items[item_id])
+			continue
+		pantry[item_id] = int(pantry.get(item_id, 0)) + int(items[item_id])
+		for recipe in Catalog.recipes():
+			if recipe.learned_from == String(item_id) and not known_recipes.has(recipe.id):
+				known_recipes.append(recipe.id)
+				learned.append(recipe)
+	save_game()
+	return learned
+
+
+## Guarda o que saiu do baú das ruínas (RuinPuzzle.reward).
+static func take_ruin_prize(prize: Dictionary) -> void:
+	coins += int(prize["coins"])
+	take_wild("ruinas", prize["items"])
+	if Catalog.recipe(prize["recipe"]) != null and not known_recipes.has(prize["recipe"]):
+		known_recipes.append(prize["recipe"])
+	if Catalog.armor(prize["armor"]) != null and not armor_owned.has(prize["armor"]):
+		armor_owned.append(prize["armor"])
+	save_game()
+
+
+## A melhor ferramenta de um tipo que ele tem (a que mais corta, ou a única), ou
+## null.
+static func best_tool(kind: ToolData.Kind) -> ToolData:
+	var best: ToolData = null
+	for item in Catalog.tools():
+		if item.kind == kind and tool_count(item.id) > 0 and (best == null or item.chop_power > best.chop_power):
+			best = item
+	return best
+
+
 # --- Armadura -----------------------------------------------------------------
 
 ## Corações do explorador sem armadura.
@@ -522,7 +577,8 @@ static func missing_armor(from_boss := false) -> Array[ArmorData]:
 
 ## A espada velha está sempre na barra, e a barra tem os 9 espaços.
 static func _ensure_tools() -> void:
-	tools[Catalog.STARTER_TOOL] = maxi(int(tools.get(Catalog.STARTER_TOOL, 0)), 1)
+	for starter in [Catalog.STARTER_TOOL, Catalog.STARTER_AXE]:
+		tools[starter] = maxi(int(tools.get(starter, 0)), 1)
 	hotbar.resize(HOTBAR_SIZE)
 	for i in range(HOTBAR_SIZE):
 		if hotbar[i] != "" and tool_count(hotbar[i]) <= 0:
@@ -549,7 +605,7 @@ static func hotbar_tool(slot: int) -> ToolData:
 ## No primeiro espaço vazio da barra (se ela ainda não tem a ferramenta). Com a
 ## barra cheia, fica no lugar da mais antiga do mesmo tipo.
 static func _put_on_hotbar(tool_id: String) -> void:
-	if hotbar.has(tool_id):
+	if hotbar.has(tool_id) or not Catalog.tool(tool_id).for_dungeon():
 		return
 	var free := hotbar.find("")
 	if free < 0:
@@ -669,6 +725,7 @@ static func to_dict() -> Dictionary:
 		"upgrades": upgrades,
 		"table_layout": table_layout,
 		"dungeon_day": dungeon_day,
+		"wilds_taken": wilds_taken,
 		"world_seed": world_seed,
 		"day_plan": day_plan.to_dict(),
 		"armor_owned": armor_owned,
@@ -683,6 +740,10 @@ static func from_dict(data: Dictionary) -> void:
 	day = int(data.get("day", 1))
 	dungeon_day = int(data.get("dungeon_day", 0))
 	world_seed = int(data.get("world_seed", 0))
+	wilds_taken = {}
+	var saved_wilds: Dictionary = data.get("wilds_taken", {})
+	for key in saved_wilds:
+		wilds_taken[String(key)] = int(saved_wilds[key])
 	armor_owned.clear()
 	for armor_id in data.get("armor_owned", []):
 		if Catalog.armor(String(armor_id)) != null and not armor_owned.has(String(armor_id)):

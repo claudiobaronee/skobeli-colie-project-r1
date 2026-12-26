@@ -23,7 +23,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `X`: desistir de posicionar uma mesa.
 - `F1`: modo debug, só para testar: dinheiro, ingredientes, minérios e ferramentas sem limite, todas as receitas, armaduras e níveis da masmorra, melhorias sem pedir reputação nem ordem, e a caverna abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita. Não fica salvo: ao desligar, volta o que você tinha (as melhorias compradas ficam).
 - `F2`: com o `F1` ligado, dentro da masmorra, liga e desliga o dano dos mobs (começa desligado).
-- Clique do mouse: golpe com o que está na mão (espada, picareta), só na masmorra. Segurando, os golpes saem sem parar, no mesmo ritmo; a tocha se finca uma por clique.
+- Clique do mouse: golpe com o que está na mão (espada, picareta) na masmorra; na floresta, machadada, vara ou arco (segurar puxa a corda, soltar atira). Segurando, os golpes saem sem parar, no mesmo ritmo; a tocha se finca uma por clique.
 - `1` a `9` ou rodinha do mouse: escolher o espaço da barra (o que vai na mão), só na masmorra.
 - `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
 - `R`: durante o turno, perto do balcão, devolver a ele uma bebida (cerveja ou chá) da mão; depois do resumo final, passar para o próximo dia.
@@ -48,6 +48,18 @@ Cada dia traz um plano (`scripts/progression/day_plan.gd`), sorteado com a semen
 - **Chance de cada pedido** (`scripts/dining_room/order_odds.gd`): cada prato do cardápio tem um peso, que passa por uma lista de regras: a despensa (sem porções para o grupo, peso zero), o gosto do cliente (o apressado prefere o rápido, o tranquilo prefere o demorado) e o prato em alta. A chance é o peso dividido pela soma, e a lousa a mostra em cada prato escolhido. Uma regra nova entra na lista `rules()`.
 - **Movimento** (`scripts/progression/traffic.gd`, também em regras: avaliação, reputação, mesas e evento): uma taverna nova recebe 10 grupos por turno. Cada estrela de avaliação acima de 3 traz 15% a mais (abaixo, a menos), e cada 12 estrelas somadas, mais um grupo, até o limite de 2 grupos por mesa: comprar mesas e ampliar o salão abre espaço para mais gente. Vêm no mínimo 6.
 - **Hora do rush**: em 30% do turno, mais ou menos no meio, os grupos chegam de 1,4 (primeiro dia) a 1,8 vez mais depressa; no resto do tempo há calmaria. Quem encontra a fila cheia espera 6 segundos por uma vaga antes de ir embora.
+
+## Floresta, rio e ruínas
+
+A leste do vilarejo, seguindo a trilha depois da placa, fica o lado de fora (`scripts/wilds/`). Vai-se até lá antes de abrir o salão, quantas vezes quiser, sem relógio; apertar `Enter` lá longe já começa o turno dentro da taverna. A ferramenta certa aparece sozinha na mão: o machado perto de uma árvore, a vara de frente para o rio e o arco no resto. O que se pega vai direto para a despensa e o baú de casa.
+
+- **Lenha**: `E` (ou o clique) dá machadadas, e segurando elas saem em sequência. Uma árvore cai com 6 golpes do machado velho, que o garçom já tem, 3 do **machado de pedra** e 2 do **de ferro**, dá 2 ou 3 madeiras e volta em 4 dias. A madeira é o que amplia o restaurante (20 para **Ampliar o salão**, 45 para o **Salão grande**, além das moedas) e fabrica o arco (8), a vara (5) e os machados na bancada.
+- **Colheita**: amoras, mel e ervas do mato, que voltam em 2 dias.
+- **Caça**: com o arco de caça, segure o clique para puxar a corda (o anel da mira fecha) e solte. O coelho cai com uma flecha; o veado, com uma bem puxada ou duas fracas. Os bichos fogem de quem chega perto, e de bem mais longe de quem corre. Vá até o bicho e aperte `E` para recolher.
+- **Pesca**: com a vara, `E` de frente para o rio (o trapiche é o melhor lugar) lança a linha. Quando a boia afundar, aperte de novo para fisgar, segure para puxar e solte antes de a barra da linha chegar ao fim. Todo dia há lambari e mais dois ou três peixes, sorteados com a semente do save (o dourado é o mais raro e o mais bravo), e se pega até 8 por dia.
+- **Ruínas**, do outro lado da ponte: um enigma por dia, em rodízio (tocar as runas na ordem, virar os guardiões para os símbolos ou acender os nove braseiros), explicado na laje da entrada. Resolvido, o baú abre, com moedas e materiais; os dois primeiros trazem as receitas da moqueca do rio e da torta de amora, e depois, às vezes, uma peça de armadura.
+
+A primeira vez que se pega um ingrediente novo ensina a receita dele. Se um prato desses está em alta, os peixes dele estão no rio naquele dia.
 
 ## Masmorra
 
@@ -131,7 +143,7 @@ As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, ed
 
 ## Ciclo do turno
 
-1. Grupos de uma a quatro pessoas esperam na fila no vilarejo, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. A porta tem 2 m de largura, abre para fora quando o dia começa e fecha no resumo do fim do turno. O garçom pode sair por ela e andar pelo vilarejo até a floresta, que fecha o mapa; as casas, o poço, a barraca, as cercas e as árvores soltas têm colisão. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
+1. Grupos de uma a quatro pessoas esperam na fila no vilarejo, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. A porta tem 2 m de largura, abre para fora quando o dia começa e fecha no resumo do fim do turno. O garçom pode sair por ela e andar pelo vilarejo, pela floresta, pelo rio e pelas ruínas, até a mata fechada que cerca o mapa; as casas, o poço, a barraca, as cercas e as árvores soltas têm colisão. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
 2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares). Na porta, `E` tira o grupo da fila e ele passa a andar atrás do garçom, com o balão de paciência em cima (a paciência da fila continua gastando e, se acabar no caminho, o grupo some em poeira). As mesas livres em que ele cabe mostram um bonequinho; `E` perto de uma delas senta o grupo ali, e `E` de volta na porta o devolve ao começo da fila. **Barulho:** um grupo silencioso perde paciência 50% mais rápido para cada mesa vizinha (a menos de 4,5 m, com as mesas do primeiro dia só as do lado) com um grupo barulhento; os barulhentos não se incomodam. Por isso vale escolher onde sentar cada um. Sobre cada grupo da fila aparece um balão com sua posição, um bonequinho por pessoa e uma barra de paciência que vai do verde ao vermelho; um X vermelho marca quem não cabe em nenhuma mesa livre. Escolha com `Q` ou `1`-`3` qual grupo levar: o escolhido ganha contorno amarelo e é o que `E` chama. Sem escolha, `E` chama o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
@@ -160,10 +172,17 @@ A interface usa ícones em vez de texto. A tela não lista os atalhos: no canto 
 
 No fornecedor: arroz $1, feijoada $3, carne $3, legumes $2 e especiarias $4 a unidade.
 
+| Lambari frito (aprende-se pescando um lambari) | 6 s | $24 | lambari, especiarias |
+| Ensopado de coelho (caçando um coelho) | 9 s | $36 | coelho, legumes, ervas do mato |
+| Truta com ervas (pescando uma truta) | 9 s | $38 | truta, ervas do mato |
+| Torta de amora (baú das ruínas) | 10 s | $44 | 2 amoras, mel |
+| Moqueca do rio (baú das ruínas) | 11 s | $58 | bagre, tucunaré, legumes |
+| Dourado na brasa (pescando um dourado) | 11 s | $80 | dourado, ervas do mato |
+
 | Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
 | Rodada de chá de ervas (opcional, receita da Biblioteca afundada) | o garçom faz na chaleira, 3 s | $6 | 1 erva rara para o grupo todo |
 
-A conta é o preço vezes o número de pessoas do grupo. O restaurante só tem o prato executivo e os pratos que vêm da masmorra. Com mais de um prato na lousa, grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
+A conta é o preço vezes o número de pessoas do grupo. O restaurante só tem o prato executivo e os pratos que vêm da masmorra, da floresta, do rio e das ruínas. Com mais de um prato na lousa, grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
 
 ### Paciência e gorjeta
 

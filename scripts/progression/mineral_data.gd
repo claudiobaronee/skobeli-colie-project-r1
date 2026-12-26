@@ -23,6 +23,8 @@ extends Resource
 ## A ferramenta mínima (ToolData.mining_tier) que quebra o bloco: 0 qualquer
 ## coisa, 1 picareta de pedra, 2 de bronze, 3 de ferro, 4 de prata.
 @export var min_tier := 0
+## Não é da masmorra: vem da floresta (a madeira). Fica guardado junto.
+@export var outdoors := false
 ## O que cai no lugar dele ("" ele mesmo). As rochas duras em volta das câmaras
 ## seladas (granito, basalto, obsidiana) dão pedra comum.
 @export var drops := ""

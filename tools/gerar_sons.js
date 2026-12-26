@@ -379,3 +379,14 @@ save("tocha", layer(0.9, [burst(0.8, (t) => 400 + 1800 * Math.exp(-t * 5), 0.8, 
 		mix(out, pluck(midi(note), 3, 0.9985, 0.3), at, 0.45, true);
 	save("musica_masmorra", reverb(out, 0.7, 2.2, 0.86, true), 0.7, true);
 }
+
+// --- Floresta, rio e ruínas (no fim, para não mudar o sorteio dos outros) ---
+for (let i = 1; i <= 2; i++)
+	save("machado_" + i, layer(0.5, [wood(210 + i * 30, 0.06), 0, 1.2], [thump(90, 0.05)], [burst(0.15, 2400, 0.8, "low", 0.001, 0.015), 0, 0.8]), 0.7);
+save("arvore_racha", layer(1.2, ...Array.from({ length: 14 }, (_, i) => [wood(260 + rnd() * 500, 0.025), 0.02 + i * 0.07 + rnd() * 0.04, 0.4 + rnd() * 0.6]), [burst(1.1, 700, 1, "band", 0.4, 0.3), 0, 0.5]), 0.6);
+save("arvore", layer(1.5, [thump(48, 0.22), 0, 1.3], [burst(1.2, 1800, 0.7, "low", 0.02, 0.28), 0, 0.9], ...Array.from({ length: 10 }, () => [wood(300 + rnd() * 600, 0.02), 0.04 + rnd() * 0.5, 0.4])), 0.8);
+save("arco", layer(0.7, ...Array.from({ length: 9 }, (_, i) => [wood(170 + i * 9, 0.014), 0.04 + i * 0.065, 0.35 + i * 0.04])), 0.35);
+save("flecha_fincada", layer(0.35, [wood(340, 0.03)], [partials(0.3, [[62, 0.7, 0.08], [94, 0.4, 0.06]]), 0.01]), 0.5);
+save("agua", layer(0.8, [burst(0.6, (t) => 2600 - 2600 * t, 0.8, "low", 0.008, 0.12)], ...Array.from({ length: 6 }, () => [sweep(0.12, 500 + rnd() * 500, 1100 + rnd() * 700, 0.005, 0.03), 0.08 + rnd() * 0.3, 0.35])), 0.55);
+save("fisgou", layer(0.4, [partials(0.3, [[1175, 1, 0.06], [2350, 0.3, 0.03]])], [partials(0.3, [[1568, 1, 0.09], [3136, 0.3, 0.04]]), 0.08]), 0.55);
+save("runa", reverb(layer(1.4, [bell(midi(69), 1.2, 0.35)], [bell(midi(76), 1.2, 0.3), 0.03, 0.5], [burst(0.4, 500, 3, "band", 0.05, 0.12), 0, 0.6]), 0.35), 0.55);

@@ -59,7 +59,7 @@ func _build_content() -> void:
 	_cards.custom_minimum_size.y = CARD_SIZE.y * 2.0 + 12.0
 	_content.add_child(_cards)
 	var note := _label(19, Color(_text_color(), 0.75))
-	note.text = "Os minerais vêm da masmorra: cave a rocha e traga na mochila. Na masmorra, troque o que está na mão com 1 a 9 ou a rodinha do mouse."
+	note.text = "Os minerais vêm da masmorra: cave a rocha e traga na mochila. A madeira vem da floresta, a leste do vilarejo. Na masmorra, troque o que está na mão com 1 a 9 ou a rodinha do mouse."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = WIDTH - 80.0
 	_content.add_child(note)
@@ -222,7 +222,12 @@ func craft(item: ToolData) -> bool:
 	if not GameState.craft(item, {}):
 		return false
 	crafted.emit(item)
-	_hint.text = "%s pronta: está na barra de 1 a 9." % item.name if not item.stacks() else "+%d %s." % [item.makes, item.name.to_lower()]
+	if item.stacks():
+		_hint.text = "+%d %s." % [item.makes, item.name.to_lower()]
+	elif item.for_dungeon():
+		_hint.text = "%s pronta: está na barra de 1 a 9." % item.name
+	else:
+		_hint.text = "%s: aparece na sua mão na floresta." % item.name
 	if Era.current() > before:
 		_hint.text = "Começou a %s! %s" % [Era.name_of(Era.current()), _hint.text]
 		Sfx.play("achado")

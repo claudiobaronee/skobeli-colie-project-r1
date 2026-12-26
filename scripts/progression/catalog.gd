@@ -17,6 +17,15 @@ const INGREDIENT_PATHS: Array[String] = [
 	"res://data/ingredients/ovo_de_aranha.tres",
 	"res://data/ingredients/ervas_raras.tres",
 	"res://data/ingredients/trufa_negra.tres",
+	"res://data/ingredients/amora.tres",
+	"res://data/ingredients/mel.tres",
+	"res://data/ingredients/ervas_do_mato.tres",
+	"res://data/ingredients/coelho.tres",
+	"res://data/ingredients/lambari.tres",
+	"res://data/ingredients/truta.tres",
+	"res://data/ingredients/bagre.tres",
+	"res://data/ingredients/tucunare.tres",
+	"res://data/ingredients/dourado.tres",
 ]
 
 const RECIPE_PATHS: Array[String] = [
@@ -27,6 +36,12 @@ const RECIPE_PATHS: Array[String] = [
 	"res://data/recipes/omelete_do_ninho.tres",
 	"res://data/recipes/torta_de_ervas.tres",
 	"res://data/recipes/banquete_do_rei.tres",
+	"res://data/recipes/lambari_frito.tres",
+	"res://data/recipes/truta_com_ervas.tres",
+	"res://data/recipes/ensopado_de_coelho.tres",
+	"res://data/recipes/torta_de_amora.tres",
+	"res://data/recipes/moqueca_do_rio.tres",
+	"res://data/recipes/dourado_na_brasa.tres",
 	"res://data/recipes/cha_de_ervas.tres",
 ]
 
@@ -70,6 +85,7 @@ const ARMOR_PATHS: Array[String] = [
 ## O que sai das paredes mineradas da masmorra (MineralData). Minério novo:
 ## o .tres em data/minerals/ e o caminho aqui.
 const MINERAL_PATHS: Array[String] = [
+	"res://data/minerals/madeira.tres",
 	"res://data/minerals/pedra.tres",
 	"res://data/minerals/carvao.tres",
 	"res://data/minerals/cobre.tres",
@@ -94,9 +110,16 @@ const TOOL_PATHS: Array[String] = [
 	"res://data/tools/espada_de_ferro.tres",
 	"res://data/tools/picareta_de_prata.tres",
 	"res://data/tools/espada_de_prata.tres",
+	"res://data/tools/machado_velho.tres",
+	"res://data/tools/machado_de_pedra.tres",
+	"res://data/tools/machado_de_ferro.tres",
+	"res://data/tools/arco_de_caca.tres",
+	"res://data/tools/vara_de_pesca.tres",
 ]
 ## A espada com que todo explorador começa (não se fabrica nem se perde).
 const STARTER_TOOL := "espada_velha"
+## O machado de quem começa, para a lenha da floresta (WildsMap).
+const STARTER_AXE := "machado_velho"
 
 ## Os sets: nome, o bônus de vestir as quatro peças (em texto, para o painel)
 ## e o que ele muda: corações a mais, segundos a mais de tocha, dano a mais

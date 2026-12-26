@@ -38,9 +38,13 @@ descreve as regras, os controles e o cardápio.
   `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.
+- `scripts/wilds/`: a floresta, o rio e as ruínas a leste do vilarejo, para antes de abrir o salão. `WildsMap` é o mapa e as regras puras (onde nasce o quê, a trilha, a água, os peixes do dia e quanto cada coisa demora a voltar);
+  `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, a ferramenta na mão, arco e pesca), refeita quando o salão cresce; `WildTree`, `WildPlant`, `WildAnimal` e `WildArrow` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
+  `Fishing` as regras da pesca, `RuinPuzzle` os enigmas e o prêmio e `Ruins` o cenário deles, `WildModels` e `WildBow` os modelos em código. O que já se tirou fica em `GameState.wilds_taken` (chave e dia, `wild_ready` e `take_wild`).
+  Ingrediente de fora tem `place` ("floresta" ou "rio"); a receita se aprende por `learned_from` ou `from_ruins`.
 - `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
-  e a floresta que fecha o mapa); `Village.bounds()` é até onde o garçom anda lá fora.
+  e a floresta que fecha o mapa); `WildsMap.whole()` é até onde o garçom anda lá fora.
   `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e
   `assets/quaternius_nature/`), monta as casas peça por peça, espalha plantas em MultiMesh e dá os materiais: o chão
   (`terrain.gdshader`, texturas Poly Haven com a máscara dos caminhos) e a rocha triplanar (`triplanar_rock.gdshader`).
@@ -62,7 +66,7 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
   Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` e da masmorra:
-  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` e do plano do dia: `-s tests/test_day.gd` (saem com código 1 se algo falhar).
+  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` e do lado de fora: `-s tests/test_wilds.gd` (saem com código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo

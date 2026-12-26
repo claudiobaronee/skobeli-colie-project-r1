@@ -13,3 +13,4 @@ kind = 2
 room_extra = 4.0
 extra_tables = 3
 requires = "ampliacao_1"
+materials = {"madeira": 45}

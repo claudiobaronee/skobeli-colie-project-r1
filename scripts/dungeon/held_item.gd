@@ -1,6 +1,7 @@
 class_name HeldItem
 extends Node3D
-## O que o explorador tem na mão em primeira pessoa (a ferramenta da barra),
+## O que o explorador tem na mão em primeira pessoa (a ferramenta da barra; na
+## floresta e no rio, o machado, o arco ou a vara do garçom, veja Wilds),
 ## preso à mão da câmera, e os movimentos dele: o golpe da espada (dois, um de
 ## cada lado, alternados), a picaretada de cima para baixo, fincar a tocha e
 ## tirar e pôr na mão ao trocar. Tudo feito à mão em quadros-chave
@@ -18,12 +19,15 @@ const REST := {
 	ToolData.Kind.SWORD: [Vector3(0.04, -0.06, 0.02), Vector3(-30.0, 10.0, -25.0)],
 	ToolData.Kind.PICKAXE: [Vector3(0.02, -0.085, 0.02), Vector3(-28.0, 0.0, -22.0)],
 	ToolData.Kind.TORCH: [Vector3(0.02, -0.1, 0.0), Vector3(-15.0, 0.0, -12.0)],
+	ToolData.Kind.AXE: [Vector3(0.02, -0.085, 0.02), Vector3(-28.0, 0.0, -22.0)],
+	ToolData.Kind.BOW: [Vector3(-0.02, -0.05, -0.02), Vector3(0.0, 4.0, -24.0)],
+	ToolData.Kind.ROD: [Vector3(0.01, -0.09, 0.0), Vector3(-48.0, 0.0, -8.0)],
 }
 const MODEL_SCALE := 0.5
 ## Quanto tudo sobe em relação às poses, para o punho aparecer na tela.
 const LIFT := Vector3(0.0, 0.065, -0.03)
 ## A altura do punho no cabo, por tipo.
-const GRIP_HEIGHT := {ToolData.Kind.SWORD: 0.01, ToolData.Kind.PICKAXE: 0.08, ToolData.Kind.TORCH: 0.1}
+const GRIP_HEIGHT := {ToolData.Kind.SWORD: 0.01, ToolData.Kind.PICKAXE: 0.08, ToolData.Kind.TORCH: 0.1, ToolData.Kind.AXE: 0.08, ToolData.Kind.BOW: 0.0, ToolData.Kind.ROD: 0.04}
 ## Quanto a mão para no impacto.
 const HIT_STOP := {"rock": 0.055, "hard": 0.085, "enemy": 0.06}
 
@@ -50,6 +54,12 @@ const TORCH_PLACE := [
 	[0.1, Vector3(0.0, 0.05, 0.02), Vector3(-5.0, 0.0, -10.0), Ease.OUT],
 	[0.1, Vector3(-0.02, -0.2, -0.18), Vector3(-42.0, 0.0, 2.0), Ease.IN],
 	[0.26, null, null, Ease.IN_OUT],
+]
+## Lançar a linha: a vara vai para trás e chicoteia para a frente.
+const ROD_CAST := [
+	[0.22, Vector3(0.03, 0.02, 0.05), Vector3(8.0, 0.0, -16.0), Ease.OUT],
+	[0.14, Vector3(0.0, -0.06, -0.08), Vector3(-74.0, 0.0, -4.0), Ease.IN],
+	[0.4, null, null, Ease.IN_OUT],
 ]
 ## Ao trocar: a mão sobe de baixo da tela.
 const EQUIP_FROM := [Vector3(0.02, -0.34, 0.06), Vector3(40.0, 0.0, -35.0)]
@@ -100,6 +110,13 @@ func set_tool(tool: ToolData) -> void:
 			model.rotation_degrees.y = 90.0
 		ToolData.Kind.TORCH:
 			model = Explorer.make_torch(false)
+		ToolData.Kind.AXE:
+			model = WildModels.axe(tool.look, tool.color)
+			model.rotation_degrees.y = 90.0
+		ToolData.Kind.BOW:
+			model = WildBow.new()
+		ToolData.Kind.ROD:
+			model = WildModels.rod()
 		_:
 			model = ToolModels.sword(tool.look, tool.color)
 	model.name = "FirstPersonSword"
@@ -119,8 +136,14 @@ func set_tool(tool: ToolData) -> void:
 func swing() -> void:
 	if model == null:
 		return
-	if kind == ToolData.Kind.PICKAXE:
+	if kind == ToolData.Kind.PICKAXE or kind == ToolData.Kind.AXE:
 		_swing = PICKAXE_SWING
+	elif kind == ToolData.Kind.BOW:
+		return
+	elif kind == ToolData.Kind.ROD:
+		_swing = {}
+		_play(ROD_CAST)
+		return
 	elif kind == ToolData.Kind.TORCH:
 		_swing = {}
 		_play(TORCH_PLACE)

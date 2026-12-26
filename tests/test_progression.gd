@@ -172,6 +172,7 @@ func _test_upgrades() -> void:
 	var hall := Catalog.upgrade("ampliacao_2")
 	_check(is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH), "o salão começa sem ampliação")
 	_check(not GameState.buy_upgrade(hall), "a segunda ampliação pede a primeira")
+	GameState.minerals["madeira"] = 200
 	_check(GameState.buy_upgrade(wing) and is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH + wing.room_extra), "a ampliação alarga o salão")
 	_check(GameState.max_tables() == GameState.MAX_TABLES + wing.extra_tables, "a ampliação deixa mais mesas")
 	_check(GameState.buy_upgrade(hall) and not GameState.buy_upgrade(wing), "cada ampliação se compra uma vez")
@@ -229,6 +230,7 @@ func _test_tables_in_room() -> void:
 	_check(not again.placing["valid"], "sem ampliação a mesa não passa da parede: %s" % [again.placing["spot"]])
 	again._cancel_placement()
 	var wing := Catalog.upgrade("ampliacao_1")
+	GameState.minerals["madeira"] = 200
 	_check(GameState.buy_upgrade(wing), "compra a ampliação")
 	again._on_upgrade_bought(wing)
 	await physics_frame

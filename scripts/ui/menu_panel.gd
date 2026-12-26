@@ -76,8 +76,13 @@ func _refresh() -> void:
 	var board_full := GameState.menu_board.size() >= GameState.BOARD_SLOTS
 	var board := GameState.board_recipes()
 	var odds := OrderOdds.new(Menu.from_board(board), GameState.day_plan)
+	var hidden := 0
 	for recipe in Catalog.recipes():
 		if recipe.drink:
+			continue
+		if not GameState.knows(recipe.id):
+			# As que faltam descobrir viram uma linha só, para a lousa caber na tela.
+			hidden += 1
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
@@ -90,27 +95,27 @@ func _refresh() -> void:
 		row.add_child(icon)
 		var check := CheckBox.new()
 		check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if GameState.knows(recipe.id):
-			check.text = "%s   $%d   %d porções" % [recipe.name, recipe.price, GameState.portions_available(recipe)]
-			var details: PackedStringArray = []
-			if recipe.id == GameState.day_plan.recipe_id:
-				details.append("Em alta: hoje vale $%d" % GameState.day_plan.price_of(recipe))
-			if GameState.is_on_board(recipe.id):
-				details.append("chance de pedirem: %d%%" % roundi(odds.chance_today(recipe.id, GameState.usable_pantry()) * 100.0))
-			if not details.is_empty():
-				var line := ", ".join(details)
-				check.text += "\n" + line.left(1).to_upper() + line.substr(1)
-			check.button_pressed = GameState.is_on_board(recipe.id)
-			check.disabled = board_full and not check.button_pressed
-			var recipe_id := recipe.id
-			check.toggled.connect(func(_on: bool) -> void:
-				GameState.toggle_on_board(recipe_id)
-				_refresh_all.call_deferred())
-		else:
-			check.text = "%s   (receita da masmorra)" % recipe.name
-			check.disabled = true
-			icon.modulate = Color(1, 1, 1, 0.3)
+		check.text = "%s   $%d   %d porções" % [recipe.name, recipe.price, GameState.portions_available(recipe)]
+		var details: PackedStringArray = []
+		if recipe.id == GameState.day_plan.recipe_id:
+			details.append("Em alta: hoje vale $%d" % GameState.day_plan.price_of(recipe))
+		if GameState.is_on_board(recipe.id):
+			details.append("chance de pedirem: %d%%" % roundi(odds.chance_today(recipe.id, GameState.usable_pantry()) * 100.0))
+		if not details.is_empty():
+			var line := ", ".join(details)
+			check.text += "\n" + line.left(1).to_upper() + line.substr(1)
+		check.button_pressed = GameState.is_on_board(recipe.id)
+		check.disabled = board_full and not check.button_pressed
+		var recipe_id := recipe.id
+		check.toggled.connect(func(_on: bool) -> void:
+			GameState.toggle_on_board(recipe_id)
+			_refresh_all.call_deferred())
 		row.add_child(check)
+	if hidden > 0:
+		var more := _label(24, Color(_text_color(), 0.6))
+		more.text = "Mais %d receitas por descobrir: na masmorra, na floresta, no rio e nas ruínas." % hidden
+		more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_recipe_list.add_child(more)
 	if GameState.knows(Drink.TEA_RECIPE):
 		var tea := _label(24, Color(_text_color(), 0.75))
 		tea.text = "%s: $%d por pessoa, %d rodadas. Sai da chaleira, perto do barril." % [Drink.tea().name, Drink.tea().price, GameState.portions_available(Drink.tea())]
@@ -118,6 +123,8 @@ func _refresh() -> void:
 
 	_clear(_pantry_list)
 	for ingredient in Catalog.ingredients():
+		if not ingredient.sold_by_supplier() and GameState.stock(ingredient.id) <= 0:
+			continue
 		var amount := _label(FONT_SIZE)
 		amount.text = "%s: %d" % [ingredient.name, GameState.stock(ingredient.id)]
 		amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -125,7 +132,7 @@ func _refresh() -> void:
 		if not ingredient.sold_by_supplier():
 			# Só um texto, mais baixo que o botão: são muitos, e a lousa tem de caber na tela.
 			var source := _label(FONT_SIZE, Color(_text_color(), 0.55))
-			source.text = "só na masmorra"
+			source.text = ingredient.origin()
 			source.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_pantry_list.add_child(source)
 			continue

@@ -66,6 +66,9 @@ func _make_card(upgrade: UpgradeData) -> Control:
 	tags.add_theme_constant_override("separation", 14)
 	column.add_child(tags)
 	tags.add_child(_tag(UiIcons.COIN, "$%d" % upgrade.cost, GameState.can_afford(upgrade.cost)))
+	for material_id in upgrade.materials:
+		var needed := int(upgrade.materials[material_id])
+		tags.add_child(_tag(UiIcons.ingredient(String(material_id)), "%d" % needed, GameState.mineral_stock(String(material_id)) >= needed))
 	if upgrade.min_reputation > 0:
 		tags.add_child(_tag(UiIcons.STAR, "%d" % upgrade.min_reputation, GameState.reputation >= upgrade.min_reputation or GameState.debug_mode))
 	match upgrade.kind:

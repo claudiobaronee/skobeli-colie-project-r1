@@ -327,10 +327,10 @@ func _test_tavern_cave() -> void:
 		_check(leaf_center.x < -0.5, "a folha abre para fora da taverna (x = %.2f)" % leaf_center.x)
 	# O garçom sai pela porta e anda lá fora até a caverna.
 	scene.player.global_position = Vector3(-6.0, 0.0, scene.ENTRANCE_Z)
-	scene._keep_player_in_room()
+	scene._keep_player_in_room(scene.player.global_position)
 	_check(scene.player.global_position.x < -5.0, "o garçom anda no salão de fora")
 	scene.player.global_position = Vector3(-30.0, 0.0, scene.ENTRANCE_Z)
-	scene._keep_player_in_room()
+	scene._keep_player_in_room(scene.player.global_position)
 	_check(scene.player.global_position.x > -DungeonTavern.HALL_MARGIN, "e para antes da parede da caverna")
 	scene.player.global_position = scene.DUNGEON_CAVE_SPOT + Vector3(0.5, 0.0, 0.0)
 	_check(scene._get_available_action().get("kind") == "dungeon", "perto da caverna, E desce à masmorra")

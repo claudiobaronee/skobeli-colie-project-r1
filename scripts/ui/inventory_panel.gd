@@ -353,7 +353,7 @@ func _fill_pantry(page: VBoxContainer) -> void:
 			grid.add_child(_ingredient_card(ingredient.id, amount))
 	if grid.get_child_count() == 0:
 		grid.free()
-		page.add_child(_empty_note("A despensa está vazia. Compre na lousa do cardápio ou traga da masmorra."))
+		page.add_child(_empty_note("A despensa está vazia. Compre na lousa do cardápio ou traga da masmorra, da floresta e do rio."))
 		_fill_minerals(page)
 		return
 	page.add_child(_heading("Na despensa da taverna", "Cada prato do cardápio gasta o que a receita pede"))
@@ -371,7 +371,7 @@ func _fill_minerals(page: VBoxContainer) -> void:
 	if grid.get_child_count() == 0:
 		grid.free()
 		return
-	page.add_child(_heading("Minerais", "O que veio das paredes mineradas da masmorra"))
+	page.add_child(_heading("Materiais", "O que veio das paredes da masmorra e das árvores da floresta"))
 	page.add_child(grid)
 
 
@@ -380,9 +380,10 @@ func _ingredient_card(ingredient_id: String, amount: int) -> Control:
 	var title := Catalog.item_name(ingredient_id)
 	var card := _card(UiIcons.ingredient(ingredient_id), title, "× %d" % amount, false)
 	var origin := "Vem do fornecedor por $%d o pacote." % ingredient.supplier_price if ingredient != null and ingredient.sold_by_supplier() \
-			else "Não se compra: só na masmorra."
-	if Catalog.mineral(ingredient_id) != null:
-		origin = "Sai das paredes de rocha da masmorra, minerando."
+			else "Não se compra: vem %s." % (ingredient.origin() if ingredient != null else "da masmorra")
+	var mineral := Catalog.mineral(ingredient_id)
+	if mineral != null:
+		origin = "Sai das árvores da floresta, com o machado." if mineral.outdoors else "Sai das paredes de rocha da masmorra, minerando."
 	card.tooltip_text = "%s × %d\n%s" % [title, amount, origin]
 	return card
 
@@ -411,7 +412,7 @@ func _fill_recipes(page: VBoxContainer) -> void:
 			card.tooltip_text = "%s\nO pergaminho está na mochila: você aprende ao voltar." % recipe.name
 		else:
 			card = _card(UiIcons.SCROLL, "???", "Receita trancada", false)
-			card.tooltip_text = "Uma receita que você ainda não conhece.\nDizem que o pergaminho está na masmorra."
+			card.tooltip_text = "Uma receita que você ainda não conhece.\n" + recipe.where_to_learn()
 			card.modulate = Color(1, 1, 1, 0.6)
 		grid.add_child(card)
 

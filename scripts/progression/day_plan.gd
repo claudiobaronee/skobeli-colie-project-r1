@@ -5,7 +5,8 @@ extends RefCounted
 ## fica em OrderOdds e o movimento, em Traffic; os dois consultam este plano.
 ##
 ## Só fica em alta uma receita que o jogador já conhece e com ingredientes que
-## dá para conseguir: do fornecedor ou de um nível da masmorra já liberado. O
+## dá para conseguir: do fornecedor, de um nível da masmorra já liberado, da
+## floresta ou do rio (só com os peixes de hoje). O
 ## plano é sorteado quando o dia começa e fica no save (GameState.day_plan):
 ## achar uma receita no meio do dia não muda o que está em alta.
 
@@ -65,7 +66,7 @@ static func make(day: int, seed_value: int, known: Array[String], previous: DayP
 	var from_dungeon: Array[RecipeData] = []
 	var from_supplier: Array[RecipeData] = []
 	for recipe in Catalog.recipes():
-		if not can_ask(recipe, known):
+		if not can_ask(recipe, known) or not WildsMap.fish_available(recipe, seed_value, day):
 			continue
 		if needs_dungeon(recipe):
 			from_dungeon.append(recipe)
@@ -95,11 +96,12 @@ static func can_ask(recipe: RecipeData, known: Array[String]) -> bool:
 	if recipe.drink or not known.has(recipe.id):
 		return false
 	for ingredient_id in recipe.ingredients:
-		if not _is_sold(ingredient_id) and source_level(ingredient_id, known) == 0:
+		if not _is_sold(ingredient_id) and place_of(ingredient_id).is_empty() and source_level(ingredient_id, known) == 0:
 			return false
 	return true
 
 
+## Algum ingrediente é preciso buscar: na masmorra, na floresta ou no rio.
 static func needs_dungeon(recipe: RecipeData) -> bool:
 	for ingredient_id in recipe.ingredients:
 		if not _is_sold(ingredient_id):
@@ -110,6 +112,12 @@ static func needs_dungeon(recipe: RecipeData) -> bool:
 static func _is_sold(ingredient_id: String) -> bool:
 	var ingredient := Catalog.ingredient(ingredient_id)
 	return ingredient != null and ingredient.sold_by_supplier()
+
+
+## "floresta", "rio" ou "" (veja IngredientData.place).
+static func place_of(ingredient_id: String) -> String:
+	var ingredient := Catalog.ingredient(ingredient_id)
+	return ingredient.place if ingredient != null else ""
 
 
 ## O nível liberado da masmorra que dá o ingrediente, ou 0.
@@ -137,7 +145,8 @@ func price_of(dish: RecipeData) -> int:
 
 
 ## Os ingredientes do prato em alta: "id", "have" (contando a mochila da
-## expedição) e "level" (o nível da masmorra que o dá, 0 se o fornecedor vende).
+## expedição), "level" (o nível da masmorra que o dá, ou 0) e "place" (a
+## floresta ou o rio, ou "").
 func ingredients(backpack: Dictionary = {}) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var dish := recipe()
@@ -148,6 +157,7 @@ func ingredients(backpack: Dictionary = {}) -> Array[Dictionary]:
 			"id": ingredient_id,
 			"have": GameState.stock(ingredient_id) + int(backpack.get(ingredient_id, 0)),
 			"level": 0 if _is_sold(ingredient_id) else source_level(ingredient_id, GameState.known_recipes),
+			"place": place_of(ingredient_id),
 		})
 	return list
 

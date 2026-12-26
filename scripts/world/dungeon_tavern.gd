@@ -150,7 +150,7 @@ func _build_floor() -> void:
 	add_child(ground)
 	var ground_shape := CollisionShape3D.new()
 	var ground_box := BoxShape3D.new()
-	var area := Village.bounds(room_width, room_size).grow(4.0)
+	var area := WildsMap.whole(room_width, room_size).grow(4.0)
 	ground_box.size = Vector3(area.size.x, 0.2, area.size.y)
 	ground_shape.shape = ground_box
 	ground_shape.position = Vector3(area.get_center().x, -0.1, area.get_center().y)
