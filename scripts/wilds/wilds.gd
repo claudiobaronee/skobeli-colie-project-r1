@@ -148,6 +148,11 @@ func _holds(kind: ToolData.Kind) -> bool:
 	return tool != null and tool.kind == kind
 
 
+## Com o arco ou um cajado na mão.
+func _aiming() -> bool:
+	return tool != null and tool.is_ranged()
+
+
 func _aims_at(kind: String) -> bool:
 	return String(_target.get("kind", "")) == kind
 
@@ -201,8 +206,9 @@ func water_spot() -> Vector3:
 
 ## O ícone da ação para o balão de E, ou vazio. "blocked" se falta a ferramenta.
 func action() -> Dictionary:
-	if belt != null and not belt.is_ready() and _aims_at("tree"):
-		# No meio da machadada o balão sairia na frente do corte.
+	if belt != null and _aims_at("tree") and (not belt.is_ready() or _aiming()):
+		# No meio da machadada o balão sairia na frente do corte; com o arco ou
+		# o cajado, na frente da mira.
 		return {}
 	if not enabled:
 		return {}
@@ -252,7 +258,7 @@ func hints() -> Array:
 			if not _holds(ToolData.Kind.ROD):
 				return [_missing(ToolData.Kind.ROD, "vara_de_pesca")]
 			return [[key, "pescar. Hoje tem " + fish_text()]]
-		"tree":
+		"tree" when not _aiming():
 			return [[key, "cortar lenha (segure)"] if _holds(ToolData.Kind.AXE) else _missing(ToolData.Kind.AXE, "machado_de_pedra")]
 		"plant", "animal":
 			return [[key, "recolher"]]

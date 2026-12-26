@@ -20,7 +20,7 @@ const REST := {
 	ToolData.Kind.PICKAXE: [Vector3(0.02, -0.085, 0.02), Vector3(-28.0, 0.0, -22.0)],
 	ToolData.Kind.TORCH: [Vector3(0.02, -0.1, 0.0), Vector3(-15.0, 0.0, -12.0)],
 	ToolData.Kind.AXE: [Vector3(-0.05, -0.13, 0.0), [Vector3(0.42, 0.86, -0.2), Vector3(-0.45, 0.1, -0.9)]],
-	ToolData.Kind.BOW: [Vector3(-0.1, -0.02, -0.06), Vector3(0.0, 48.0, -10.0)],
+	ToolData.Kind.BOW: [Vector3(-0.12, -0.02, -0.06), Vector3(0.0, 12.0, -2.0)],
 	ToolData.Kind.ROD: [Vector3(0.01, -0.09, 0.0), Vector3(-48.0, 0.0, -8.0)],
 	ToolData.Kind.CLUB: [Vector3(-0.09, -0.13, 0.0), Vector3(-20.0, 0.0, -12.0)],
 	ToolData.Kind.STAFF: [Vector3(0.03, -0.1, -0.06), Vector3(-14.0, 0.0, -10.0)],
@@ -105,7 +105,7 @@ const STAFF_CAST := [
 ## Quanto o arco vai para a frente com a corda toda puxada.
 const BOW_PUSH := Vector3(-0.05, 0.05, -0.12)
 ## E quanto ele vira para apontar para a mira.
-const BOW_TURN := -34.0
+const BOW_TURN := -5.0
 const TORCH_PLACE := [
 	[0.1, Vector3(0.0, 0.05, 0.02), Vector3(-5.0, 0.0, -10.0), Ease.OUT],
 	[0.1, Vector3(-0.02, -0.2, -0.18), Vector3(-42.0, 0.0, 2.0), Ease.IN],
