@@ -1172,6 +1172,7 @@ func _build_first_person_shield() -> void:
 	_fp_left_hand = FirstPersonHand.new(anchor, -1.0, FirstPersonHand.Pose.FIST)
 	var piece := GameState.equipped_piece("shield")
 	if piece == null:
+		_fp_left_hand.set_pose(FirstPersonHand.Pose.OPEN)
 		_fp_left_hand.scale = Vector3.ONE * HeldItem.MODEL_SCALE
 		_fp_left_hand.position = Vector3(-0.03, -0.02, 0.02)
 		_fp_left_hand.rotation_degrees = Vector3(-48.0, -14.0, -6.0)

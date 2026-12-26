@@ -12,6 +12,7 @@
 - Sounds and music (`assets/audio/`): synthesized for this project by `tools/gerar_sons.js`, with no recordings or samples. CC0 1.0, like the rest of the repository.
 - Interface icons (`assets/ui_icons/`): drawn for this project as SVG. CC0 1.0, like the rest of the repository.
 - Waiter character: the Knight from KayKit Adventurers by Kay Lousberg, shown without helmet and cape. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Adventurers_2.0_FREE_License.txt`.
+- First-person hand (`assets/godotxr_hands/`: rigged hand, its textures and finger poses): Hand Models for the Godot XR Tools by DigitalN8m4r3 (Miodrag Sejic). CC0 1.0; license copy: `assets/godotxr_hands/License.md`. The forearm is made in code.
 - Fonts (`assets/fonts/`), from the google/fonts repository (github.com/google/fonts), SIL Open Font License 1.1, not CC0:
   - IM FELL English SC by Igino Marini (titles). License copy: `assets/fonts/OFL-IMFellEnglishSC.txt`.
   - EB Garamond by The EB Garamond Project Authors (body text). License copy: `assets/fonts/OFL-EBGaramond.txt`.

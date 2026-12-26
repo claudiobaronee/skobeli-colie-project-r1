@@ -1,7 +1,7 @@
 class_name LowPoly
 extends RefCounted
 ## Formas em facetas feitas em código, no estilo dos modelos KayKit, para as
-## ferramentas (ToolModels) e as mãos (FirstPersonHand). Cada peça é uma fila
+## ferramentas (ToolModels). Cada peça é uma fila
 ## de seções (anéis de pontos) ligadas umas às outras (loft), com a cor pintada
 ## em cada face.
 

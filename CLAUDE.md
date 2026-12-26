@@ -37,7 +37,7 @@ descreve as regras, os controles e o cardápio.
   com uma rede de cavernas naturais ligada à entrada (`layout.caverns` e `layout.cave`), as salas soltas dentro da rocha maciça (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`) e a câmara selada (`layout.vault`, cercada pela rocha `seal` do nível),
   `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `CaveHalls` enfeita as cavernas, `RockMass` a rocha e o teto em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
   rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`; as contas rodam em 4 threads, mais do que isso fica mais lento),
-  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço, `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
+  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço (o modelo com esqueleto de `assets/godotxr_hands/`, com uma pose por `Pose`), `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
   KayKit e a aranha de `assets/opengameart_spider/`; vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
@@ -58,7 +58,7 @@ descreve as regras, os controles e o cardápio.
   `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e
   `assets/quaternius_nature/`), monta as casas peça por peça, espalha plantas em MultiMesh e dá os materiais: o chão
   (`terrain.gdshader`, texturas Poly Haven com a máscara dos caminhos) e a rocha triplanar (`triplanar_rock.gdshader`).
-- `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador);
+- `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador; o corpo fica só com a sombra, `_hide_body`);
   `scripts/world/rig_animations.gd` põe as animações KayKit nos bonecos.
   `CaveDressing` (rocha, pedras calombudas, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) veste a
   masmorra e a boca de caverna.

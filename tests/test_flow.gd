@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_test_same_dish()
 	_test_closing()
 	_test_sounds()
+	_test_body_shadow()
 	await _test_music()
 	print("ritmo: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
@@ -264,6 +265,32 @@ func _test_sounds() -> void:
 	_check(names.size() > 30, "achou os sons no código (%d)" % names.size())
 	for sound: String in names:
 		_check(load(Sfx.DIR + sound + ".wav") is AudioStream, "existe o som " + sound)
+
+
+## Em primeira pessoa o corpo só faz sombra (inteiro, também depois de trocar de
+## roupa) e aparece na vista de cima; as mãos não fazem sombra.
+func _test_body_shadow() -> void:
+	_game._dress_waiter()
+	_check(_body_is(GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY), "o corpo do garçom faz sombra sem aparecer")
+	_game.follow_camera.visible = false
+	_check(_body_is(GeometryInstance3D.SHADOW_CASTING_SETTING_ON), "o corpo aparece na vista de cima")
+	_game.follow_camera.visible = true
+	_check(_body_is(GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY), "o corpo some de novo ao voltar a andar")
+	for hand: FirstPersonHand in _game.waiter_hands._hands:
+		for mesh in hand.find_children("*", "MeshInstance3D", true, false):
+			_check(mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "a mão não faz sombra")
+
+
+func _body_is(shadow: int) -> bool:
+	var seen := 0
+	for node in _game.waiter_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.visible:
+			seen += 1
+			# A sombra do sol pula as camadas que a câmera não desenha.
+			if mesh.cast_shadow != shadow or mesh.layers & FollowCamera.BODY_LAYER:
+				return false
+	return seen > 0
 
 
 func _test_music() -> void:

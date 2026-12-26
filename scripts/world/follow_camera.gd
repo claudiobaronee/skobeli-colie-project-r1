@@ -3,7 +3,7 @@ extends Node3D
 ## Câmera em primeira pessoa, nos olhos do garçom (ou do explorador). Quem gira
 ## a câmera é o jogador (mouse ou setas ← →); o boneco olha sempre para onde a
 ## câmera aponta e anda em relação a ela (A/D andam de lado). O corpo dele some
-## da vista (só a câmera deixa de desenhar a camada BODY_LAYER; a sombra fica).
+## da vista, mas a sombra fica (_hide_body).
 ##
 ## Clique na janela para prender o mouse; o menu do Esc solta.
 ##
@@ -86,7 +86,8 @@ func _ready() -> void:
 		anchor.position = HAND_OFFSETS[index]
 		_camera.add_child(anchor)
 		_hand_anchors.append(anchor)
-	_put_body_on_hidden_layer()
+	_hide_body()
+	visibility_changed.connect(_show_body_from_outside)
 	_shake_clock = Time.get_ticks_usec()
 	snap()
 
@@ -96,13 +97,35 @@ func hand_anchor(index: int) -> Node3D:
 	return _hand_anchors[index] if index < _hand_anchors.size() else null
 
 
-## O corpo do boneco vai para BODY_LAYER; o que ele segura depois (pratos,
-## louça) entra com a camada normal e continua aparecendo.
-func _put_body_on_hidden_layer() -> void:
+## Esconde o corpo do boneco dos olhos dele. As malhas ficam só com a sombra: a
+## do sol pula o que a câmera não desenha, então pôr o corpo inteiro numa
+## camada escondida apagava a sombra junto. O que não faz sombra (chamas, luzes,
+## letreiros) vai para BODY_LAYER. O que ele segura depois (pratos, louça)
+## entra normal e continua aparecendo.
+func _hide_body() -> void:
 	if target == null:
 		return
-	for visual in target.find_children("*", "VisualInstance3D", true, false):
-		(visual as VisualInstance3D).layers = BODY_LAYER
+	for node in target.find_children("*", "VisualInstance3D", true, false):
+		var mesh := node as GeometryInstance3D
+		if mesh != null and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		elif mesh == null or mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			(node as VisualInstance3D).layers = BODY_LAYER
+
+
+## Com a vista de cima (BuildMode) esta câmera se esconde e o corpo aparece.
+func _show_body_from_outside() -> void:
+	if not is_instance_valid(target):
+		return
+	var from := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var to := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if not is_visible_in_tree():
+		from = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		to = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for node in target.find_children("*", "GeometryInstance3D", true, false):
+		var mesh := node as GeometryInstance3D
+		if mesh.cast_shadow == from:
+			mesh.cast_shadow = to
 
 
 func set_fov(degrees: float) -> void:
