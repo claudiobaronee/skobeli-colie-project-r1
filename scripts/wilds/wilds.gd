@@ -455,14 +455,14 @@ func _on_caught(fish_id: String) -> void:
 	Sfx.play_at("agua", _bobber.global_position)
 	_cooldown = 0.6
 	# O peixe salta da água para a mão.
-	var fish := WildModels.fish(fish_id)
+	var fish := Crafted.item(fish_id)
 	add_child(fish)
 	var from := _bobber.global_position
 	var to := camera.eye_position() + camera.ground_forward() * 0.7 + Vector3(0.0, -0.45, 0.0)
 	var tween := fish.create_tween()
 	tween.tween_method(func(t: float) -> void:
 		fish.global_position = from.lerp(to, t) + Vector3(0.0, sin(t * PI) * 1.1, 0.0)
-		fish.rotation = Vector3(-t * 2.0, camera.rotation.y + PI * 0.5, sin(t * 26.0) * 0.4), 0.0, 1.0, 0.6)
+		fish.rotation = Vector3(-t * 2.0, camera.rotation.y, sin(t * 26.0) * 0.4), 0.0, 1.0, 0.6)
 	tween.tween_callback(fish.queue_free)
 	_gain(WildsMap.next_fish_key(), {fish_id: 1})
 

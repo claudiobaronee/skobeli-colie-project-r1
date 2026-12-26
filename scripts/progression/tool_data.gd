@@ -9,7 +9,8 @@ extends Resource
 ## baú de casa. Cada .tres fica em data/tools/ e é listado no Catalog.
 
 enum Kind { SWORD, PICKAXE, TORCH, AXE, BOW, ROD, CLUB, STAFF, ARROW }
-## O desenho do modelo na mão (ToolModels).
+## A família do desenho; o modelo na mão é o de assets/modelos/ferramentas com o
+## `id` da ferramenta (Crafted.tool).
 enum Look { OLD, STONE, IRON, BRONZE, SILVER }
 
 @export var id: String

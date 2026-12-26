@@ -919,15 +919,15 @@ func _build_workbench() -> void:
 		anvil.material_override = iron
 		bench.add_child(anvil)
 	# A picareta e a espada penduradas no painel, e uma picareta deitada no tampo.
-	var hung_pick := ToolModels.pickaxe(ToolData.Look.IRON, Color("c9ced6"))
+	var hung_pick := Crafted.tool("picareta_de_ferro")
 	hung_pick.position = Vector3(-0.45, 1.12, 0.38)
 	hung_pick.rotation_degrees = Vector3(0.0, 0.0, -18.0)
 	bench.add_child(hung_pick)
-	var hung_sword := ToolModels.sword(ToolData.Look.IRON, Color("c9ced6"))
+	var hung_sword := Crafted.tool("espada_de_ferro")
 	hung_sword.position = Vector3(0.5, 1.12, 0.38)
 	hung_sword.rotation_degrees = Vector3(0.0, 0.0, 12.0)
 	bench.add_child(hung_sword)
-	var lying := ToolModels.pickaxe(ToolData.Look.STONE, Color("a39380"))
+	var lying := Crafted.tool("picareta_de_pedra")
 	lying.position = Vector3(0.1, 1.0, -0.1)
 	lying.rotation_degrees = Vector3(90.0, 0.0, 70.0)
 	lying.scale = Vector3.ONE * 0.8
@@ -2423,10 +2423,9 @@ func _add_model(
 	yaw: float = 0.0
 ) -> Node3D:
 	var model: Node3D
-	if asset_name == HerbPie.MODEL or asset_name == HerbPie.BERRY_MODEL:
-		model = HerbPie.create(asset_name == HerbPie.BERRY_MODEL)
-	elif asset_name == KingBanquet.MODEL:
-		model = KingBanquet.create()
+	var crafted := ResourceLoader.exists(Crafted.DIR + Crafted.DISHES + asset_name + ".glb")
+	if crafted:
+		model = Crafted.dish(asset_name)
 	else:
 		var path := ASSET_DIR + asset_name + ".gltf"
 		var packed_scene := load(path) as PackedScene
@@ -2438,7 +2437,9 @@ func _add_model(
 	model.rotation.y = yaw
 	model.scale = model_scale
 	parent.add_child(model)
-	Weathering.apply(model, false)
+	# Os pratos do Blender já vêm com a sombra e o desgaste pintados.
+	if not crafted:
+		Weathering.apply(model, false)
 	return model
 
 
