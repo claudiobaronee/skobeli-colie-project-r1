@@ -8,6 +8,7 @@ id = "madeireira"
 name = "Madeira e pedra"
 place = "terreno"
 owner_name = "Tomé"
+where = "ao lado do terreno"
 owner_model = "Rogue.glb"
 greeting = "Vai aumentar o restaurante? Madeira cortada e pedra lascada, prontas para usar. O terreno em volta do seu também é comigo: aperte B lá e escolha o pedaço."
 goods = [{"item":"madeira","amount":5,"price":15,"daily":4}, {"item":"pedra","amount":5,"price":14,"daily":2}]

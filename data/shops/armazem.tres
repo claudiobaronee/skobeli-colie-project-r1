@@ -8,6 +8,7 @@ id = "armazem"
 name = "Armazém"
 place = "armazem"
 owner_name = "Elias"
+where = "no armazém"
 owner_model = "Ranger.glb"
 greeting = "Compro barato, vendo caro. É assim que se faz. Mas para vizinho eu tiro uma moedinha."
 goods = [{"item":"especiarias","amount":3,"price":10,"daily":3}, {"item":"tocha_de_carvao","amount":3,"price":10,"daily":3}, {"item":"vara_de_pesca","amount":1,"price":40,"daily":1}]

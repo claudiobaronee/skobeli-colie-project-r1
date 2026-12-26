@@ -71,12 +71,12 @@ func _ingredient(item: Dictionary) -> void:
 	if not in_dungeon:
 		var level := int(item["level"])
 		var place := String(item["place"])
-		var source := String(DungeonLevels.get_level(level)["name"]) if level > 0 else ("fornecedor" if place.is_empty() else "")
+		var source := String(DungeonLevels.get_level(level)["name"]) if level > 0 else ("na lousa" if place.is_empty() else "")
 		if not place.is_empty():
 			source += (" ou " if level > 0 else "") + place
 		var shop := Catalog.shop_selling(String(item["id"]))
 		if shop != null:
-			source += (" ou " if not source.is_empty() else "") + shop.owner_name
+			source += (" ou " if not source.is_empty() else "") + "com %s, %s" % [shop.owner_name, shop.where]
 		text += " (%s)" % source
 	_text(text, 21, UiIcons.ingredient(String(item["id"])))
 

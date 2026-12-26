@@ -8,6 +8,7 @@ id = "celeiro"
 name = "Celeiro"
 place = "celeiro"
 owner_name = "Joana"
+where = "no celeiro"
 owner_model = "Rogue.glb"
 greeting = "Carne boa é a que eu sei de onde veio. Esta aqui eu sei."
 goods = [{"item":"carne","amount":5,"price":12,"daily":3}, {"item":"coelho","amount":1,"price":16,"daily":2}, {"item":"carne_de_caca","amount":1,"price":20,"daily":1}]

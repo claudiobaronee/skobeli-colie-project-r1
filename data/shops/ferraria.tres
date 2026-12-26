@@ -8,6 +8,7 @@ id = "ferraria"
 name = "Ferraria"
 place = "ferraria"
 owner_name = "Mestre Bento"
+where = "na ferraria"
 owner_model = "Barbarian.glb"
 greeting = "Se é pedra, carvão ou metal, está aqui. Descer à masmorra sai de graça, mas eu não mordo."
 goods = [{"item":"pedra","amount":5,"price":12,"daily":3}, {"item":"carvao","amount":3,"price":12,"daily":3}, {"item":"cobre","amount":2,"price":26,"daily":2}, {"item":"estanho","amount":1,"price":18,"daily":2}, {"item":"ferro","amount":1,"price":34,"daily":1}, {"item":"flecha_de_pedra","amount":8,"price":14,"daily":3}]

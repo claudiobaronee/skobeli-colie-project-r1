@@ -8,6 +8,7 @@ id = "peixaria"
 name = "Peixaria da estrada"
 place = "casa_da_ponte"
 owner_name = "Irineu"
+where = "na casa da ponte"
 owner_model = "Ranger.glb"
 greeting = "Pesquei antes do sol nascer. Os grandes eu não vendo, esses você vai ter que buscar."
 goods = [{"item":"lambari","amount":2,"price":14,"daily":2}, {"item":"truta","amount":1,"price":14,"daily":2}, {"item":"bagre","amount":1,"price":20,"daily":1}]

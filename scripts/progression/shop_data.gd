@@ -8,6 +8,8 @@ extends Resource
 @export var name: String
 ## Onde fica o dono (a chave de Town.spots).
 @export var place: String
+## Onde o vendedor fica, para os avisos ("no celeiro").
+@export var where := ""
 @export var owner_name: String
 ## O modelo do dono, em assets/kaykit_customers/characters.
 @export var owner_model := "Rogue.glb"
