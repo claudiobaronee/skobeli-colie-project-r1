@@ -1135,8 +1135,8 @@ func _test_mining() -> void:
 	_check(run.explorer.swing_hits() == 1, "o golpe acerta a rocha")
 	_check(rock_mass.density_at(hit_point + Vector3(0.3, 0.0, 0.0)) < center_before and is_equal_approx(rock_mass.density_at(beside), beside_before), "o golpe tira rocha só em volta de onde acertou")
 	_check(run.layout.is_rock(target), "um golpe de espada não abre o ladrilho todo")
-	_check(rock_mass.covers.size() < covers_before, "a parede de tijolo da frente cai quando a rocha de trás sai")
 	var sword_hits := 1 + _dig_through(run, target, 60)
+	_check(rock_mass.covers.size() < covers_before, "a parede de tijolo da frente cai quando a rocha de trás sai")
 	print("  golpes de espada para abrir um ladrilho: %d" % sword_hits)
 	_check(run.layout.is_open(target) and run.layout.is_tunnel(target), "cavando, o ladrilho vira túnel")
 	_check(sword_hits >= 4 and sword_hits <= 30, "a espada abre um ladrilho em 4 a 30 golpes (%d)" % sword_hits)
@@ -1167,12 +1167,12 @@ func _test_mining() -> void:
 	_check(slot > 0, "a picareta vai para o primeiro espaço vazio da barra")
 	run._on_crafted(pickaxe)
 	run.select_slot(slot)
-	_check(run.explorer.tool == pickaxe and run.explorer.mining_power() == 2, "a picareta na mão cava 2 por golpe")
+	_check(run.explorer.tool == pickaxe and run.explorer.mining_power() == 4, "a picareta de pedra cava 4 vezes mais que a espada")
 	var next := target + Vector2i.RIGHT
 	if run.layout.is_rock(next) and run.layout.vein_at(next) == "":
 		var pick_hits := _dig_through(run, next, 60)
 		print("  golpes de picareta de pedra para abrir um ladrilho: %d" % pick_hits)
-		_check(run.layout.is_open(next) and pick_hits < sword_hits, "a picareta cava mais rápido que a espada (%d)" % pick_hits)
+		_check(run.layout.is_open(next) and pick_hits * 2 <= sword_hits, "a picareta cava mais rápido que a espada (%d)" % pick_hits)
 
 	# Cobre pede picareta.
 	var copper := RockMass.NO_TILE

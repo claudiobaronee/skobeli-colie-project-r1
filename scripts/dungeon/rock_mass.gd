@@ -46,10 +46,15 @@ const CHUNK := 8
 const VOLUME_PER_ITEM := 1.5
 ## O golpe: raio da área (cresce com a força), quanto tira no meio e quanto a
 ## área se estica na altura (para abrir passagem de uma pessoa).
-const DIG_RADIUS := 0.62
-const DIG_RADIUS_PER_POWER := 0.13
+const DIG_RADIUS := 0.8
+const DIG_RADIUS_PER_POWER := 0.03
 const DIG_RADIUS_MAX := 1.3
-const DIG_STRENGTH := 1.6
+const DIG_STRENGTH := 0.16
+## Quanto do raio, a partir da borda, sai mais fraco; daí para dentro o golpe
+## tira por igual (senão o pé da parede fica de pé e o túnel não abre).
+const DIG_SOFT_EDGE := 0.4
+## Quanto a rocha toda endurece a cada nível da masmorra depois do primeiro.
+const HARDER_PER_LEVEL := 0.15
 const DIG_STRETCH_Y := 2.3
 ## Para cima a área quase não se estica, para o túnel não virar um poço.
 const DIG_STRETCH_UP := 1.1
@@ -329,9 +334,9 @@ func in_span(point: Vector3) -> bool:
 # --- Golpes ---------------------------------------------------------------------
 
 ## A dureza do ladrilho: a do mineral do veio, ou a da pedra.
-func hardness_at(tile: Vector2i) -> int:
+func hardness_at(tile: Vector2i) -> float:
 	var mineral := Catalog.mineral(mineral_at(tile))
-	return maxi(mineral.hardness if mineral != null else 4, 1)
+	return maxi(mineral.hardness if mineral != null else 4, 1) * (1.0 + HARDER_PER_LEVEL * (layout.level - 1))
 
 
 ## A ferramenta mínima que tira a rocha do ladrilho.
@@ -391,7 +396,7 @@ func dig(point: Vector3, power: int, tier: int) -> String:
 			var tile := Vector2i(floori((x + 0.5) * VOXEL / TILE), floori((z + 0.5) * VOXEL / TILE))
 			var mineral_id := mineral_at(tile)
 			var mineral := Catalog.mineral(mineral_id)
-			var hardness := maxi(mineral.hardness if mineral != null else 4, 1)
+			var hardness := hardness_at(tile)
 			var blocked := tier < (mineral.min_tier if mineral != null else 0)
 			for y in range(maxi(low.y, 0), mini(high.y + 1, HEIGHT - 1)):
 				var spot := point_position(x, y, z)
@@ -400,6 +405,7 @@ func dig(point: Vector3, power: int, tier: int) -> String:
 				var falloff := 1.0 - Vector3(offset.x, offset.y / stretch, offset.z).length() / radius
 				if falloff <= 0.0:
 					continue
+				falloff = minf(falloff / DIG_SOFT_EDGE, 1.0)
 				var index := _index(x, y, z)
 				var before := density[index]
 				if before <= -1.0:

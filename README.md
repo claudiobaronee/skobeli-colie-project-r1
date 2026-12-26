@@ -59,7 +59,7 @@ As nove a onze **salas de tijolo**, com o baú na mais longe, continuam fechadas
 
 Todo andar tem também uma **câmara selada** (o cadeado na bússola), cercada de rocha dura: granito nos níveis 1 e 2 (pede a picareta de bronze), basalto no 3 e no 4 (a de ferro) e obsidiana no 5 e no 6 (a de prata). O baú dela tem 6 minérios da era do nível, ingredientes raros e uma peça de armadura.
 
-A rocha tirada vira **pedra** (uma a cada 1,5 m³). A rocha tem **veios** em bolos de 2 a 5 blocos, com pintas da cor do minério, e cada minério só aparece a partir de um nível: **carvão** e **cobre** desde a Cripta, **estanho** desde as Catacumbas, **ferro** desde o Covil e **prata** desde a Biblioteca. O que cai vai para a mochila e, na volta, para o baú de casa (aba Despensa do inventário; desmaiando, volta a metade, como os ingredientes). Os minerais ficam em `data/minerals/` (`MineralData`: dureza, quanto dá, cor do veio, chance e a ferramenta mínima).
+A rocha tirada vira **pedra** (uma a cada 1,5 m³). A rocha tem **veios** em bolos de 2 a 5 blocos, com pintas da cor do minério, e cada minério só aparece a partir de um nível: **carvão** e **cobre** desde a Cripta, **estanho** desde as Catacumbas, **ferro** desde o Covil e **prata** desde a Biblioteca. O que cai vai para a mochila e, na volta, para o baú de casa (aba Despensa do inventário; desmaiando, volta a metade, como os ingredientes). Cada rocha tem uma **dureza** (pedra 4, carvão 5, cobre e estanho 7, ferro 11, granito 14, prata 16, basalto 22, obsidiana 34), e tudo endurece 15% por nível da masmorra. Quanto mais força a ferramenta tem, menos golpes: na Cripta, a espada leva mais de 10 para abrir um bloco de pedra, a picareta de pedra uns 4 ou 5 e a de prata um ou dois. A dica na tela diz se a rocha é mole, média, dura ou muito dura para o que está na mão. Os minerais ficam em `data/minerals/` (`MineralData`: dureza, quanto dá, cor do veio, chance e a ferramenta mínima).
 
 **Eras.** O progresso é por eras (`scripts/progression/era.gd`), como em Valheim: a picareta de cada era quebra o minério da seguinte. Com a de pedra se tira cobre e estanho, que fazem as coisas de bronze; a de bronze quebra ferro; a de ferro, prata. Fabricar a picareta de uma era começa essa era.
 
@@ -67,14 +67,14 @@ A rocha tirada vira **pedra** (uma a cada 1,5 m³). A rocha tem **veios** em bol
 
 | Ferramenta | Receita | Faz |
 | --- | --- | --- |
-| Picareta de pedra | 5 pedras | cava 2 por golpe e quebra cobre e estanho |
+| Picareta de pedra | 5 pedras | cava 4 por golpe e quebra cobre e estanho |
 | Espada de pedra | 4 pedras | 2 de dano |
 | Tocha (3 por vez) | 1 carvão | clique para fincar no chão e iluminar o túnel |
-| Picareta de bronze | 4 cobres, 2 estanhos e 2 pedras | cava 3 por golpe e quebra ferro e granito |
+| Picareta de bronze | 4 cobres, 2 estanhos e 2 pedras | cava 7 por golpe e quebra ferro e granito |
 | Espada de bronze | 4 cobres e 2 estanhos | 3 de dano |
-| Picareta de ferro | 5 ferros e 2 pedras | cava 4 por golpe e quebra prata e basalto |
+| Picareta de ferro | 5 ferros e 2 pedras | cava 11 por golpe e quebra prata e basalto |
 | Espada de ferro | 5 ferros e 2 carvões | 4 de dano |
-| Picareta de prata | 5 pratas e 2 ferros | cava 6 por golpe e quebra obsidiana |
+| Picareta de prata | 5 pratas e 2 ferros | cava 17 por golpe e quebra obsidiana |
 | Espada de prata | 5 pratas e 2 ferros | 5 de dano |
 
 As ferramentas ficam em `data/tools/` (`ToolData`); a armadura soma o dano dela por cima.

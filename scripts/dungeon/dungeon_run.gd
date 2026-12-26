@@ -781,7 +781,17 @@ func _rock_hint() -> String:
 	var tier := dungeon_floor.rock_mass.tier_at(aim["tile"])
 	if explorer.mining_tier() < tier:
 		return "%s (precisa de %s)" % [what, _pickaxe_name(tier)]
-	return what
+	return "%s (%s)" % [what, _dig_effort(dungeon_floor.rock_mass.hardness_at(aim["tile"]) / maxf(explorer.mining_power(), 0.5))]
+
+
+## Como a rocha parece para o que está na mão: `effort` é a dureza dividida pela
+## força da ferramenta.
+func _dig_effort(effort: float) -> String:
+	if effort >= 3.0:
+		return "muito dura"
+	if effort >= 1.5:
+		return "dura"
+	return "média" if effort >= 0.7 else "mole"
 
 
 ## O nome da picareta mais simples que quebra rocha do nível `tier`.

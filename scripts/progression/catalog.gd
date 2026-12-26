@@ -107,7 +107,7 @@ const ARMOR_SETS := {
 	"ferro_da_guarda": {"name": "Ferro da Guarda", "bonus": "+2 corações", "hearts": 2},
 	"pele_do_barbaro": {"name": "Pele do Bárbaro", "bonus": "O golpe de espada tira o dobro", "damage": 1},
 	"reliquias_do_rei": {"name": "Relíquias do Rei", "bonus": "+1 coração e +1 de dano", "hearts": 1, "damage": 1, "boss": true},
-	"bronze_do_mineiro": {"name": "Bronze do Mineiro", "bonus": "Cada golpe cava mais", "mining": 1, "crafted": true},
+	"bronze_do_mineiro": {"name": "Bronze do Mineiro", "bonus": "Cada golpe cava mais", "mining": 3, "crafted": true},
 	"prata_da_lua": {"name": "Prata da Lua", "bonus": "+1 coração e a tocha dura 60 s a mais", "hearts": 1, "torch": 60.0, "crafted": true},
 }
 
