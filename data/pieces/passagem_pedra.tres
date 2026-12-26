@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "passagem_pedra"
+name = "Passagem de cantaria"
+description = "Um vão para o garçom passar entre as paredes."
+kind = 2
+look = "door_stone"
+size = Vector2i(1, 1)
+height = 2.4
+cost = 45
+materials = {"pedra":3}
+on_lot = false
+in_tavern = true
+comfort = 0
+low = false
+role = ""

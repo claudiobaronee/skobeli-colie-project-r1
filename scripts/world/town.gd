@@ -40,6 +40,7 @@ static func spots(w: float, d: float) -> Dictionary:
 		"casa_da_ponte": _at_door(Vector2(w + 14.0, 13.0), -PI * 0.5, 1.4),
 		"mansao": _at_door(Vector2(0.0, d + 14.5), PI, 1.4),
 		"casa_do_beco": _at_door(Vector2(10.0, d + 14.5), PI, 0.4),
+		"terreno": {"spot": Vector3(BuildSite.lot_rect(d).position.x - 0.7, 0.0, d + 8.6), "yaw": PI},
 		"celeiro": _at_door(Vector2(w + 14.0, d + 13.0), -PI * 0.75, -1.2, 5.4),
 	}
 

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "tocha_de_parede"
+name = "Tocha de parede"
+description = "Ilumina, presa a uma parede inteira."
+kind = 6
+look = "torch"
+size = Vector2i(1, 1)
+height = 0.0
+cost = 30
+materials = {"madeira":1,"carvao":1}
+on_lot = true
+in_tavern = true
+comfort = 1
+low = false
+role = ""

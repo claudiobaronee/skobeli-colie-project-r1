@@ -52,15 +52,27 @@ Cada dia traz um plano (`scripts/progression/day_plan.gd`), sorteado com a semen
 
 ## A cidade: aluguel, dívida e propriedades
 
-O jogador começa inquilino: o tio deixou a taverna, mas o prédio é do Barão Valdemar. O objetivo longo é comprar a cidade inteira, dez propriedades (`data/properties/`, `PropertyData`). Antes de abrir o salão, cada dono fica parado na frente do seu lugar, e `E` perto dele abre a conversa com o preço, as estrelas que pede e o que o lugar dá.
+O jogador começa inquilino: o tio deixou a taverna, mas o prédio é do Barão Valdemar. O objetivo longo é comprar a cidade inteira, onze propriedades (`data/properties/`, `PropertyData`). Antes de abrir o salão, cada dono fica parado na frente do seu lugar, e `E` perto dele abre a conversa com o preço, as estrelas que pede e o que o lugar dá.
 
 - **Aluguel**: cobrado no fechamento a partir do dia 3, $60, e sobe $10 a cada 3 dias, até $180. Acaba com a escritura da taverna ($1800 e 15 estrelas), que o Barão vende na porta da mansão, atrás da taverna.
 - **Dívida**: a cobrança sempre deixa $35 no cofre, e o que faltar vira dívida, com juros de 10% por dia. Com dívida, não se compra propriedade nem melhoria. Ela é paga sozinha no fechamento, ou antes, falando com o Barão.
 - **Preços**: cada propriedade comprada encarece as que faltam em 10%.
 - **O que dão**: a barraca baixa o fornecedor em 25%; a horta, o celeiro e a ferraria entregam ingredientes e minerais todo dia; as casas e o armazém rendem moedas; a hospedaria manda mais dois grupos por turno. Só a barraca e a horta se compram antes da taverna, e a mansão é a última.
+- **Terreno vazio**: o Tomé vende um lote de 8 por 10 metros para montar um prédio do zero (veja abaixo). Por enquanto ele não rende nada: a loja própria vem numa próxima etapa.
 - **História** (`scripts/progression/story.gd`): cartas que abrem sozinhas no começo, na primeira dívida, na escritura, com metade da cidade e no final. O bilhete do dia mostra o objetivo e o aluguel, e o resumo do turno, as contas.
 
 Saves de antes do aluguel ganham os mesmos dois dias de carência.
+
+## Construir com peças
+
+Antes de abrir o salão, `B` abre o catálogo de peças no terreno comprado e, depois da escritura, também dentro da taverna. São 26 peças (`data/pieces/`, `PieceData`): paredes, janelas, portas, pisos, tapetes, móveis e enfeites de parede. Cada uma custa moedas e às vezes madeira, pedra ou minério.
+
+- `E`: põe a peça que está na mão, ou pega de volta a que está na mira para mudar de lugar, de graça.
+- `R`: gira. `G`: desmonta e devolve o material e metade das moedas. `X`: larga a peça ou sai da construção.
+- A peça encaixa sozinha na grade do chão: paredes nas bordas de 2 metros, o resto nos quadrados de 1 metro. O chão fica verde quando cabe; quando não cabe, fica vermelho e a dica diz o motivo.
+- **No terreno**, cantos, forro e telhado aparecem sozinhos quando as paredes fecham uma sala. O lugar fica pronto com uma sala fechada, uma porta e o caminho livre da porta ao balcão; o catálogo diz o que falta.
+- **Na taverna**, uma parede inteira entre as mesas segura o barulho, e os enfeites somam conforto: até 20% a mais de gorjeta, com a mesma peça contando até três vezes. O jogo não deixa fechar o caminho até as mesas e o balcão.
+- Com dívida, não se compra peça.
 
 ## Floresta e rio
 

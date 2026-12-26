@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "vaso_de_flores"
+name = "Vaso de flores"
+description = "Flores do campo num vaso de barro."
+kind = 4
+look = "flowers"
+size = Vector2i(1, 1)
+height = 0.8
+cost = 25
+materials = {"pedra":1}
+on_lot = true
+in_tavern = true
+comfort = 2
+low = false
+role = ""

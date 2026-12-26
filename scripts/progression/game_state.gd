@@ -130,6 +130,9 @@ static var properties: Array[String] = []
 static var debt := 0
 ## O primeiro dia em que se cobra aluguel.
 static var rent_from_day := RENT_FIRST_DAY
+## O que o jogador construiu: id do lugar (BuildSite) -> lista de peças, cada uma
+## {"piece", "x", "z", "turn"} no espaço do lote (BuildRules).
+static var buildings: Dictionary = {}
 ## As cartas da história já lidas (ids de Story).
 static var letters_read: Array[String] = []
 ## Quanto o modo debug mostra de cada ingrediente, mineral e tocha.
@@ -165,6 +168,7 @@ static func new_game() -> void:
 	debt = 0
 	rent_from_day = RENT_FIRST_DAY
 	letters_read.clear()
+	buildings = {}
 	dungeon_trips = 0
 	hand_slot = -1
 	arrow_id = ""
@@ -357,7 +361,12 @@ static func buy_upgrade(upgrade: UpgradeData) -> bool:
 	_spend(upgrade.cost)
 	if not debug_mode:
 		_spend_materials(upgrade.materials, {})
+	var old_width := room_width()
 	upgrades.append(upgrade.id)
+	for entry: Dictionary in building(TAVERN):
+		# O que estava pendurado na parede da direita vai junto com ela.
+		if is_equal_approx(float(entry["x"]), old_width):
+			entry["x"] = room_width()
 	save_game()
 	return true
 
@@ -538,6 +547,73 @@ static func _settle_day() -> Dictionary:
 	debt -= int(report["paid"])
 	report["debt"] = debt
 	return report
+
+
+# --- Construção -----------------------------------------------------------------
+
+## Quanto do preço volta ao desmontar (o material volta todo).
+const DISMANTLE_REFUND := 0.5
+## A mesma peça só conta para o conforto até este número de vezes.
+const COMFORT_REPEATS := 3
+## O máximo de gorjeta que o conforto dá.
+const COMFORT_MAX := 0.2
+
+
+## As peças postas num lugar (a própria lista, para mudar no lugar).
+static func building(site: String) -> Array:
+	if not buildings.has(site):
+		buildings[site] = []
+	return buildings[site]
+
+
+## Por que não dá para fazer a peça agora, ou "" se dá.
+static func why_not_build(piece: PieceData) -> String:
+	if debt > 0 and not debug_mode:
+		return "Pague a dívida antes"
+	if not can_afford(piece.cost):
+		return "Faltam $%d" % (piece.cost - coins)
+	return _missing_materials(piece.materials, {}).trim_suffix(".")
+
+
+## Compra a peça e a põe em `entry`. O encaixe quem confere é o BuildMode.
+static func build_piece(site: String, entry: Dictionary) -> bool:
+	var piece := Catalog.piece(String(entry["piece"]))
+	if piece == null or why_not_build(piece) != "":
+		return false
+	_spend(piece.cost)
+	if not debug_mode:
+		_spend_materials(piece.materials, {})
+	building(site).append(entry)
+	save_game()
+	return true
+
+
+## As moedas que voltam ao desmontar.
+static func refund(piece: PieceData) -> int:
+	return floori(float(piece.cost) * DISMANTLE_REFUND)
+
+
+static func dismantle(site: String, index: int) -> void:
+	var entry: Dictionary = building(site)[index]
+	building(site).remove_at(index)
+	if not debug_mode:
+		var piece := Catalog.piece(String(entry["piece"]))
+		coins += refund(piece)
+		for mineral_id: String in piece.materials:
+			minerals[mineral_id] = int(minerals.get(mineral_id, 0)) + int(piece.materials[mineral_id])
+	save_game()
+
+
+## Quanto a gorjeta sobe com os enfeites de um lugar (0,1 = 10%).
+static func comfort(site: String) -> float:
+	var counted := {}
+	var points := 0
+	for entry: Dictionary in building(site):
+		var piece := Catalog.piece(String(entry["piece"]))
+		counted[piece.id] = int(counted.get(piece.id, 0)) + 1
+		if int(counted[piece.id]) <= COMFORT_REPEATS:
+			points += piece.comfort
+	return minf(float(points) * 0.01, COMFORT_MAX)
 
 
 # --- Masmorra -----------------------------------------------------------------
@@ -924,6 +1000,7 @@ static func to_dict() -> Dictionary:
 		"debt": debt,
 		"rent_from_day": rent_from_day,
 		"letters_read": letters_read,
+		"buildings": buildings,
 		"arrow_id": arrow_id,
 		"wilds_taken": wilds_taken,
 		"world_seed": world_seed,
@@ -950,6 +1027,13 @@ static func from_dict(data: Dictionary) -> void:
 	letters_read.clear()
 	for letter_id in data.get("letters_read", []):
 		letters_read.append(String(letter_id))
+	buildings = {}
+	var saved_buildings: Dictionary = data.get("buildings", {})
+	for site: String in saved_buildings:
+		building(site)
+		for entry: Dictionary in saved_buildings[site]:
+			if Catalog.piece(String(entry.get("piece", ""))) != null:
+				building(site).append({"piece": String(entry["piece"]), "x": float(entry["x"]), "z": float(entry["z"]), "turn": int(entry["turn"])})
 	world_seed = int(data.get("world_seed", 0))
 	wilds_taken = {}
 	var saved_wilds: Dictionary = data.get("wilds_taken", {})

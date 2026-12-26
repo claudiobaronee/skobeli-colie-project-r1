@@ -18,7 +18,7 @@ const LETTERS := {
 	},
 	"escritura": {
 		"title": "A escritura",
-		"text": "Eu vi você sair da mansão com o papel na mão. A praça inteira viu.\n\nFaz vinte anos que ninguém compra nada do Barão. Agora os outros querem conversar: o Irineu, a Nina, a Celeste, a Joana, o Bento e até o Elias. Vá com calma, porque cada venda deixa todo mundo mais esperto no preço.\n\nSeu tio ia ficar orgulhoso.",
+		"text": "Eu vi você sair da mansão com o papel na mão. A praça inteira viu.\n\nFaz vinte anos que ninguém compra nada do Barão. Agora os outros querem conversar: o Irineu, a Nina, a Celeste, a Joana, o Bento, o Tomé e até o Elias. Vá com calma, porque cada venda deixa todo mundo mais esperto no preço.\n\nSeu tio ia ficar orgulhoso.",
 		"from": "Dona Rosa",
 	},
 	"metade": {

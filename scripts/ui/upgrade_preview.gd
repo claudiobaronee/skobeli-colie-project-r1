@@ -13,6 +13,11 @@ var _pivot: Node3D
 
 
 static func make(upgrade: UpgradeData, preview_size: Vector2i) -> UpgradePreview:
+	return make_of(_build_upgrade.bind(upgrade), preview_size)
+
+
+## O mesmo palco para qualquer modelo: `build` recebe o nó e o monta ali.
+static func make_of(build: Callable, preview_size: Vector2i, zoom := 1.0) -> UpgradePreview:
 	var preview := UpgradePreview.new()
 	preview.stretch = true
 	preview.custom_minimum_size = Vector2(preview_size)
@@ -24,7 +29,7 @@ static func make(upgrade: UpgradeData, preview_size: Vector2i) -> UpgradePreview
 	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	preview.add_child(viewport)
-	preview._build_stage(viewport, upgrade)
+	preview._build_stage(viewport, build, zoom)
 	return preview
 
 
@@ -33,16 +38,20 @@ func _process(delta: float) -> void:
 		_pivot.rotation.y += SPIN_SPEED * delta
 
 
-func _build_stage(viewport: SubViewport, upgrade: UpgradeData) -> void:
-	_pivot = Node3D.new()
-	viewport.add_child(_pivot)
+static func _build_upgrade(parent: Node3D, upgrade: UpgradeData) -> void:
 	match upgrade.kind:
 		UpgradeData.Kind.TABLE:
-			_build_table(_pivot, upgrade.table_capacity)
+			_build_table(parent, upgrade.table_capacity)
 		UpgradeData.Kind.KITCHEN:
-			_build_stove(_pivot)
+			_build_stove(parent)
 		UpgradeData.Kind.EXPANSION:
-			_build_expansion(_pivot)
+			_build_expansion(parent)
+
+
+func _build_stage(viewport: SubViewport, build: Callable, zoom: float) -> void:
+	_pivot = Node3D.new()
+	viewport.add_child(_pivot)
+	build.call(_pivot)
 	_pivot.rotation.y = deg_to_rad(-30.0)
 
 	var environment := Environment.new()
@@ -58,8 +67,8 @@ func _build_stage(viewport: SubViewport, upgrade: UpgradeData) -> void:
 	var camera := Camera3D.new()
 	camera.environment = environment
 	camera.fov = 32.0
-	var target := Vector3(0.0, bounds.get_center().y * 0.8, 0.0)
-	var distance := radius / sin(deg_to_rad(camera.fov * 0.5)) * 0.95
+	var target := Vector3(0.0, bounds.get_center().y * (0.8 if zoom <= 1.0 else 1.0), 0.0)
+	var distance := radius / sin(deg_to_rad(camera.fov * 0.5)) * 0.95 / zoom
 	var eye := target + Vector3(0.0, sin(deg_to_rad(32.0)), cos(deg_to_rad(32.0))) * distance
 	camera.transform = Transform3D(Basis.looking_at(target - eye), eye)
 	viewport.add_child(camera)

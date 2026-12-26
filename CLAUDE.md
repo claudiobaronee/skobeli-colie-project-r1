@@ -18,6 +18,7 @@ descreve as regras, os controles e o cardápio.
   `Catalog` carrega.
 - A cidade: `PropertyData` (Resources em `data/properties/`, listados no `Catalog`) são as propriedades que se compram dos donos; `GameState` guarda as compradas, o aluguel e a dívida e fecha as contas do dia em `_settle_day`; `Story` (`scripts/progression/`) tem as cartas e o objetivo;
   `Town` (`scripts/world/`) põe os donos na frente dos lugares do `Village` (mudou uma casa de lugar, mude em `Town.spots`); `TownPanel` é a conversa e `LetterPanel` a carta (`scripts/ui/`).
+- `scripts/building/`: construir com peças. `PieceData` (Resources em `data/pieces/`, listados no `Catalog`) é a peça; `BuildRules` as regras puras (encaixe na grade, o que não cabe, salas fechadas, o que falta), `PieceModels` os modelos, `BuildSite` um lugar onde se constrói (o terreno e a taverna; telhado e cantos automáticos) e `BuildMode` o jogador construindo, com o catálogo `BuildPanel` (`scripts/ui/`). O que está construído fica em `GameState.buildings`; as regras do salão (caminho livre, mesas) ficam em `restaurant_demo.gd` (`_build_problem`).
 - `scripts/ui/`: o HUD (`Hud`), os balões sobre mesas e grupos (`WorldBubble`), os ícones
   (`UiIcons`) o menu do Esc (`PauseMenu`) e os painéis da taverna antes do turno (`TavernPanel`, com a
   lousa do cardápio `MenuPanel` e o baú de melhorias `UpgradePanel`).
@@ -71,7 +72,7 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
   Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` e da masmorra:
-  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` do lado de fora: `-s tests/test_wilds.gd` da cidade (aluguel, dívida e propriedades): `-s tests/test_town.gd` e das armas e da mochila: `-s tests/test_weapons.gd` (saem com código 1 se algo falhar).
+  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` do lado de fora: `-s tests/test_wilds.gd` da cidade (aluguel, dívida e propriedades): `-s tests/test_town.gd` da construção: `-s tests/test_build.gd` e das armas e da mochila: `-s tests/test_weapons.gd` (saem com código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo

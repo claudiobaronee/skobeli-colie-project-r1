@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "balcao"
+name = "Balcão"
+description = "Onde os fregueses são atendidos."
+kind = 4
+look = "counter"
+size = Vector2i(2, 1)
+height = 1.0
+cost = 120
+materials = {"madeira":6}
+on_lot = true
+in_tavern = false
+comfort = 0
+low = false
+role = "balcao"

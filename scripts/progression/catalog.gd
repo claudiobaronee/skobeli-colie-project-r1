@@ -53,11 +53,42 @@ const UPGRADE_PATHS: Array[String] = [
 	"res://data/upgrades/ampliacao_2.tres",
 ]
 
+## As peças do modo de construir (PieceData), na ordem do catálogo.
+const PIECE_PATHS: Array[String] = [
+	"res://data/pieces/parede_trelica.tres",
+	"res://data/pieces/parede_reboco.tres",
+	"res://data/pieces/parede_rustica.tres",
+	"res://data/pieces/janela_venezianas.tres",
+	"res://data/pieces/janela_arco.tres",
+	"res://data/pieces/porta_madeira.tres",
+	"res://data/pieces/porta_arco.tres",
+	"res://data/pieces/parede_pedra.tres",
+	"res://data/pieces/passagem_pedra.tres",
+	"res://data/pieces/meia_parede.tres",
+	"res://data/pieces/piso_tabuas.tres",
+	"res://data/pieces/piso_pedra.tres",
+	"res://data/pieces/balcao.tres",
+	"res://data/pieces/prateleira.tres",
+	"res://data/pieces/caixotes.tres",
+	"res://data/pieces/barril.tres",
+	"res://data/pieces/bau.tres",
+	"res://data/pieces/candelabro.tres",
+	"res://data/pieces/vaso_de_flores.tres",
+	"res://data/pieces/tapete_vermelho.tres",
+	"res://data/pieces/tapete_azul.tres",
+	"res://data/pieces/estandarte_vermelho.tres",
+	"res://data/pieces/estandarte_xadrez.tres",
+	"res://data/pieces/tocha_de_parede.tres",
+	"res://data/pieces/velas_de_parede.tres",
+	"res://data/pieces/armas_cruzadas.tres",
+]
+
 ## As propriedades da cidade (PropertyData), na ordem em que costumam ser compradas.
 const PROPERTY_PATHS: Array[String] = [
 	"res://data/properties/barraca.tres",
 	"res://data/properties/horta.tres",
 	"res://data/properties/taverna.tres",
+	"res://data/properties/terreno.tres",
 	"res://data/properties/casa_da_ponte.tres",
 	"res://data/properties/casa_do_beco.tres",
 	"res://data/properties/hospedaria.tres",
@@ -168,6 +199,7 @@ static var _upgrades: Dictionary = {}
 static var _recipes: Dictionary = {}
 static var _armor: Dictionary = {}
 static var _properties: Dictionary = {}
+static var _pieces: Dictionary = {}
 
 
 static func ingredients() -> Array[IngredientData]:
@@ -222,6 +254,21 @@ static func property(id: String) -> PropertyData:
 		if item.id == id:
 			return item
 	return null
+
+
+static func pieces() -> Array[PieceData]:
+	_load()
+	var list: Array[PieceData] = []
+	for path in PIECE_PATHS:
+		var item: PieceData = _pieces.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func piece(id: String) -> PieceData:
+	_load()
+	return _pieces.get("res://data/pieces/%s.tres" % id)
 
 
 static func armors() -> Array[ArmorData]:
@@ -375,6 +422,12 @@ static func _load() -> void:
 			push_error("Propriedade não encontrada: " + path)
 			continue
 		_properties[path] = item
+	for path in PIECE_PATHS:
+		var item := load(path) as PieceData
+		if item == null:
+			push_error("Peça não encontrada: " + path)
+			continue
+		_pieces[path] = item
 	for path in ARMOR_PATHS:
 		var item := load(path) as ArmorData
 		if item == null:

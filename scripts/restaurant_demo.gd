@@ -188,6 +188,9 @@ var level_panel: DungeonLevelPanel
 ## cartas da história.
 var town: Town
 var town_panel: TownPanel
+## Os lugares em que o jogador constrói (o terreno e a taverna) e o modo de construir.
+var sites: Array[BuildSite] = []
+var build: BuildMode
 var letter_panel: LetterPanel
 ## As contas do dia que acabou, para o resumo.
 var day_accounts: Dictionary = {}
@@ -277,6 +280,7 @@ func _ready() -> void:
 	_build_tavern_panels()
 	_build_wilds()
 	_build_town()
+	_build_sites()
 	_arrive_from_dungeon()
 	letter_panel.show_pending()
 	_update_hud()
@@ -287,8 +291,9 @@ func _process(delta: float) -> void:
 	_update_sound()
 	_update_waiter_hands(delta)
 	var free := not _panel_open() and task_time_left <= 0.0
-	belt.update(delta, planning and placing.is_empty(), free)
-	wilds.update(delta, planning and not _panel_open() and placing.is_empty())
+	build.update()
+	belt.update(delta, planning and placing.is_empty() and not build.is_active(), free)
+	wilds.update(delta, planning and not _panel_open() and placing.is_empty() and not build.is_active())
 	if shift_finished or planning:
 		_update_hud()
 		return
@@ -406,7 +411,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key_event := event as InputEventKey
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
-	if _panel_open():
+	if _panel_open() or build.is_active():
 		return
 	if not placing.is_empty():
 		if key_event.is_action_pressed("interact"):
@@ -422,6 +427,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key_event.is_action_pressed("start_day") and planning:
 		_try_open_restaurant()
+	elif key_event.is_action_pressed("build_mode") and planning:
+		_start_building()
 	elif key_event.is_action_pressed("interact"):
 		_perform_interaction()
 	elif key_event.is_action_pressed("dash"):
@@ -508,6 +515,8 @@ func _physics_process(delta: float) -> void:
 func _ground_under_player() -> String:
 	var spot := player.global_position
 	var inside := spot.x > 0.0 and spot.x < room_width and spot.z > 0.0 and spot.z < ROOM_SIZE
+	if not inside and not sites.is_empty() and sites[0].has_floor(spot):
+		return "madeira"
 	return "madeira" if inside else "terra"
 
 
@@ -895,7 +904,7 @@ func _build_tavern_panels() -> void:
 	workbench_panel.armor_crafted.connect(func(_piece: ArmorData) -> void: _dress_waiter())
 	inventory_panel = InventoryPanel.new()
 	inventory_panel.name = "InventoryPanel"
-	inventory_panel.can_open = func() -> bool: return not _panel_open() and placing.is_empty()
+	inventory_panel.can_open = func() -> bool: return not _panel_open() and placing.is_empty() and not build.is_active()
 	add_child(inventory_panel)
 	inventory_panel.changed.connect(_dress_waiter)
 	level_panel = DungeonLevelPanel.new()
@@ -939,6 +948,125 @@ func _build_town() -> void:
 	add_child(town)
 
 
+## O terreno da cidade e o salão, com o que o jogador já construiu neles; refeitos
+## quando o salão cresce.
+func _build_sites() -> void:
+	if build == null:
+		build = BuildMode.new(player, follow_camera)
+		add_child(build)
+		build.check = _build_problem
+		build.final_check = _build_path_problem
+		build.said.connect(func(text: String) -> void:
+			if hud != null:
+				hud.flash(text))
+	build.stop()
+	for site in sites:
+		remove_child(site)
+		site.queue_free()
+	sites.assign([
+		BuildSite.new(BuildSite.LOT, BuildSite.lot_rect(ROOM_SIZE)),
+		BuildSite.new(BuildSite.TAVERN, Rect2(0.0, 0.0, room_width, ROOM_SIZE)),
+	])
+	for site in sites:
+		add_child(site)
+
+
+## O lugar de construir em que o garçom está (dentro do salão ou ao lado do
+## terreno), comprado ou não, ou null.
+func _site_here() -> BuildSite:
+	for site in sites:
+		if site.distance_to(player.global_position) <= (0.0 if site.walled else 2.5):
+			return site
+	return null
+
+
+func _start_building() -> void:
+	var site := _site_here()
+	var problem := ""
+	if site == null:
+		problem = "Só se constrói no seu terreno ou na sua taverna."
+	elif not site.is_owned():
+		problem = "A taverna ainda é do Barão: compre a escritura antes." if site.walled else "Este terreno ainda é do Tomé."
+	if problem != "":
+		if hud != null:
+			hud.flash(problem)
+		return
+	build.start(site)
+
+
+## O que a taverna proíbe além das regras da grade: mesas e móveis fixos, a frente
+## da porta, do baú e dos outros lugares, e o corredor do balcão.
+func _build_problem(site: BuildSite, piece: PieceData, entry: Dictionary) -> String:
+	if not site.walled:
+		return ""
+	if piece.kind == PieceData.Kind.HANG or piece.kind == PieceData.Kind.RUG:
+		return ""
+	for area in BuildRules.blockers(piece, entry):
+		if area.end.y > PLACE_MAX_Z + 0.3:
+			return "Deixe livre o corredor do balcão."
+		var reason := _keep_free_problem(area.grow(-0.05))
+		if reason != "":
+			return reason
+		var center := Vector3(area.get_center().x, 0.6, area.get_center().y)
+		if not _solid_hits(center, Vector3(area.size.x, 1.0, area.size.y), false).is_empty():
+			return "Bate numa mesa ou num móvel."
+	return ""
+
+
+## Na taverna, a peça não pode cortar o caminho do garçom.
+func _build_path_problem(site: BuildSite, piece: PieceData, entry: Dictionary) -> String:
+	return _path_problem(BuildRules.blockers(piece, entry)) if site.walled else ""
+
+
+const PATH_STEP := 0.25
+
+
+## Os pontos do salão aonde o garçom chega a pé desde a porta, numa grade de
+## PATH_STEP, com `extra` barrando além do que já existe.
+func _walkable(extra: Array[Rect2]) -> Array[Vector2]:
+	var seen := {Vector2i(roundi(1.0 / PATH_STEP), roundi(ENTRANCE_Z / PATH_STEP)): true}
+	var queue: Array[Vector2i] = [seen.keys()[0]]
+	var reached: Array[Vector2] = []
+	while not queue.is_empty():
+		var cell: Vector2i = queue.pop_back()
+		var spot := Vector2(cell) * PATH_STEP
+		reached.append(spot)
+		for step: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			var next := cell + step
+			var there := Vector2(next) * PATH_STEP
+			if seen.has(next) or there.x < 0.3 or there.y < 0.3 or there.x > room_width - 0.3 or there.y > ROOM_SIZE - 0.3:
+				continue
+			seen[next] = true
+			if extra.any(func(area: Rect2) -> bool: return area.grow(0.27).has_point(there)):
+				continue
+			if _solid_hits(Vector3(there.x, 0.8, there.y), Vector3(0.54, 1.2, 0.54), true).is_empty():
+				queue.append(next)
+	return reached
+
+
+## O lugar aonde o garçom deixaria de chegar com `extra` no salão, numa frase, ou "".
+func _path_problem(extra: Array[Rect2]) -> String:
+	var spots := {
+		"ao balcão": Vector3(ROOM_SIZE * 0.5, 0.0, 12.6), "à pia": SINK_SPOT, "ao barril": KEG_SPOT,
+		"ao baú": UPGRADE_CHEST_SPOT, "à lousa": MENU_BOARD_SPOT, "ao manequim": MANNEQUIN_SPOT,
+	}
+	for index in range(tables.size()):
+		spots["a uma das mesas" + " ".repeat(index)] = tables[index].position_3d()
+	var after := _walkable(extra)
+	var before: Array[Vector2] = []
+	for place: String in spots:
+		var goal := Vector2(spots[place].x, spots[place].z)
+		var near := func(spot: Vector2) -> bool: return spot.distance_to(goal) < INTERACTION_RANGE - 0.1
+		if after.any(near):
+			continue
+		# Só conta se antes dava para chegar.
+		if before.is_empty():
+			before = _walkable([])
+		if before.any(near):
+			return "Assim o garçom não chega %s." % place.strip_edges()
+	return ""
+
+
 func _on_upgrade_bought(upgrade: UpgradeData) -> void:
 	if upgrade.kind == UpgradeData.Kind.EXPANSION:
 		_rebuild_room()
@@ -956,13 +1084,15 @@ func _rebuild_room() -> void:
 	tavern_scene.set_door_open(not shift_finished, false)
 	_build_wilds()
 	_build_town()
+	_build_sites()
 
 
 func _panel_open() -> bool:
 	return (menu_panel != null and menu_panel.is_open()) or (upgrade_panel != null and upgrade_panel.is_open()) \
 			or (armor_panel != null and armor_panel.is_open()) or (inventory_panel != null and inventory_panel.is_open()) \
 			or (level_panel != null and level_panel.is_open()) or (workbench_panel != null and workbench_panel.is_open()) \
-			or (town_panel != null and town_panel.is_open()) or (letter_panel != null and letter_panel.is_open())
+			or (town_panel != null and town_panel.is_open()) or (letter_panel != null and letter_panel.is_open()) \
+			or (build != null and build.panel.is_open())
 
 
 ## A lousa na parede esquerda: um quadro escuro com moldura de madeira e
@@ -1221,6 +1351,8 @@ func _hint_parts() -> Array:
 		if not placing["valid"]:
 			place = ["!", String(placing.get("problem", "A mesa não cabe aí."))]
 		return [place, [GameSettings.key_text("build_cancel"), "cancelar"]]
+	if build.is_active():
+		return build.hints()
 	if planning:
 		if wilds.enabled:
 			return wilds.hints()
@@ -1234,6 +1366,9 @@ func _hint_parts() -> Array:
 		var place := town.place_near(player.global_position, INTERACTION_RANGE) if player != null else ""
 		if place != "":
 			parts.append([GameSettings.key_text("interact"), "falar com %s" % Town.owner_name(place)])
+		var site := _site_here() if player != null else null
+		if site != null and site.is_owned():
+			parts.append([GameSettings.key_text("build_mode"), "construir"])
 		return parts
 	return []
 
@@ -1285,7 +1420,7 @@ func _update_hud() -> void:
 	hud.update_hands(_hand_icons())
 	hud.update_menu_stock(_menu_stock())
 	hud.set_hint(_hint_parts())
-	var noted := planning and not _panel_open() and placing.is_empty() and not wilds.enabled
+	var noted := planning and not _panel_open() and placing.is_empty() and not wilds.enabled and not build.is_active()
 	var traffic := _traffic()
 	hud.show_day_note(plan if noted else null, traffic.groups_today(), traffic.needs_tables())
 	var camera := get_viewport().get_camera_3d()
@@ -1489,6 +1624,8 @@ func _get_available_action() -> Dictionary:
 		return {}
 	if not placing.is_empty():
 		return {"kind": "place", "icon": UiIcons.HAMMER} if placing["valid"] else {"kind": "blocked", "icon": UiIcons.HAMMER}
+	if build.is_active():
+		return build.action()
 	if wilds != null and wilds.enabled:
 		return wilds.action()
 	var best_action: Dictionary = {}
@@ -1772,7 +1909,7 @@ func _noisy_neighbors(table: Table) -> int:
 	for other in tables:
 		if other == table or other.group == null or not other.group.is_noisy():
 			continue
-		if other.position.distance_to(table.position) < NOISE_RANGE:
+		if other.position.distance_to(table.position) < NOISE_RANGE and not BuildRules.wall_between(GameState.building(BuildSite.TAVERN), other.position, table.position):
 			count += 1
 	return count
 
@@ -2163,9 +2300,9 @@ func _messes_near(table: Table) -> int:
 
 ## Sujeira perto da mesa corta a gorjeta.
 ## Quanto da gorjeta fica: a sujeira por perto corta, a avaliação da taverna
-## aumenta ou diminui.
+## aumenta ou diminui, e o conforto dos enfeites soma.
 func _tip_factor(table: Table) -> float:
-	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0) * Reputation.tip_multiplier(GameState.rating())
+	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0) * Reputation.tip_multiplier(GameState.rating()) * (1.0 + GameState.comfort(BuildSite.TAVERN))
 
 
 func _on_spill() -> bool:
@@ -2647,6 +2784,22 @@ func _placement_problem(spot: Vector2, footprint: AABB) -> String:
 		return "A mesa não passa da parede."
 	if area.end.y > PLACE_MAX_Z:
 		return "Deixe livre o corredor do balcão."
+	var blocked := _keep_free_problem(area)
+	if blocked != "":
+		return blocked
+	var feet := Vector2(player.global_position.x, player.global_position.z)
+	if area.grow(0.35).has_point(feet):
+		return "O garçom ficaria preso na mesa."
+	var center := Vector3(area.get_center().x, 0.6, area.get_center().y)
+	if not _solid_hits(center, Vector3(area.size.x, 1.0, area.size.y), true).is_empty():
+		return "A mesa bate em outra coisa."
+	if not _solid_hits(center, Vector3(area.size.x + PLACE_GAP * 2.0, 1.0, area.size.y + PLACE_GAP * 2.0), false).is_empty():
+		return "Deixe espaço para o garçom passar."
+	return ""
+
+
+## O que não se pode tapar no salão: a porta, o baú, a lousa e o manequim.
+func _keep_free_problem(area: Rect2) -> String:
 	var keep_free := [
 		[Rect2(0.0, ENTRANCE_Z - 1.9, 2.6, 3.8), "Não tape a porta da fila."],
 		[Rect2(UPGRADE_CHEST_SPOT.x - 1.2, 0.0, 2.4, 2.6), "Deixe livre a frente do baú."],
@@ -2656,14 +2809,6 @@ func _placement_problem(spot: Vector2, footprint: AABB) -> String:
 	for entry in keep_free:
 		if area.intersects(entry[0]):
 			return entry[1]
-	var feet := Vector2(player.global_position.x, player.global_position.z)
-	if area.grow(0.35).has_point(feet):
-		return "O garçom ficaria preso na mesa."
-	var center := Vector3(area.get_center().x, 0.6, area.get_center().y)
-	if not _solid_hits(center, Vector3(area.size.x, 1.0, area.size.y), true).is_empty():
-		return "A mesa bate em outra coisa."
-	if not _solid_hits(center, Vector3(area.size.x + PLACE_GAP * 2.0, 1.0, area.size.y + PLACE_GAP * 2.0), false).is_empty():
-		return "Deixe espaço para o garçom passar."
 	return ""
 
 
@@ -2695,6 +2840,15 @@ func _confirm_placement() -> void:
 	var spot: Vector2 = placing["spot"]
 	var rig: Node3D = placing["rig"]
 	var index := int(placing["index"])
+	if not GameState.building(BuildSite.TAVERN).is_empty():
+		# Com paredes no salão, a mesa pode tapar a única passagem.
+		var footprint: AABB = placing["footprint"]
+		var area := Rect2(spot.x + footprint.position.x, spot.y + footprint.position.z, footprint.size.x, footprint.size.z)
+		var cut := _path_problem([area] as Array[Rect2])
+		if cut != "":
+			if hud != null:
+				hud.flash(cut)
+			return
 	if index < 0:
 		var upgrade: UpgradeData = placing["upgrade"]
 		if not GameState.buy_table(upgrade, spot):
