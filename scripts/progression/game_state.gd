@@ -2,7 +2,7 @@ class_name GameState
 extends RefCounted
 ## O progresso que passa de um dia para o outro: o cofre, a reputação, a
 ## despensa, as receitas conhecidas, o quadro do cardápio, o terreno e a construção. Tudo é estático
-## (GameState.coins, GameState.buy_pack(...)), então qualquer cena lê e muda
+## (GameState.coins, GameState.buy_good(...)), então qualquer cena lê e muda
 ## o mesmo estado sem precisar de autoload, e nenhuma cena guarda progresso
 ## sozinha. O save é lido no primeiro uso da classe. Rodando pelo editor (F5 ou
 ## F6) é sempre um jogo novo, num arquivo à parte (EDITOR_SAVE_PATH).
@@ -20,8 +20,10 @@ static var save_path := SAVE_PATH
 const SAVE_VERSION := 6
 ## Quantos pratos cabem no quadro do cardápio de um turno.
 const BOARD_SLOTS := 3
-## O fornecedor vende em pacotes.
-const SUPPLIER_PACK := 5
+## A cesta que Dona Rosa deixa para quem ficou sem moedas e sem comida, e com
+## menos de quantas moedas ela vem.
+const BASKET := {"arroz": 5, "feijoada": 5, "carne": 5}
+const BASKET_COINS := 28
 
 const START_COINS := 40
 const START_PANTRY := {
@@ -99,6 +101,11 @@ static var star_history: Array[int] = []
 const STAR_HISTORY_DAYS := 5
 ## id do ingrediente -> unidades na despensa.
 static var pantry: Dictionary = {}
+## Quando cada coisa da despensa chegou: id -> [[dia, unidades], ...], do mais velho
+## ao mais novo (veja lots).
+static var pantry_lots: Dictionary = {}
+## O que estragou no fim do último dia (id -> unidades). Não vai para o save.
+static var last_spoiled: Dictionary = {}
 ## id do mineral (MineralData) -> unidades guardadas: o que vem das paredes
 ## mineradas da masmorra. Por enquanto só a pedra.
 static var minerals: Dictionary = {}
@@ -151,6 +158,9 @@ static var building: Array = []
 static var shop_sold: Dictionary = {}
 ## As cartas da história já lidas (ids de Story).
 static var letters_read: Array[String] = []
+## O jogo abre aos poucos (FirstDays), e os objetivos de lá já cumpridos.
+static var first_days := false
+static var goals_done: Array[String] = []
 ## Quanto o modo debug mostra de cada ingrediente, mineral e tocha.
 const DEBUG_STOCK := 99
 ## A barra no modo debug; o resto está na mochila.
@@ -174,6 +184,11 @@ static func new_game() -> void:
 	reputation = 0
 	star_history.clear()
 	pantry = START_PANTRY.duplicate()
+	pantry_lots = {}
+	last_spoiled = {}
+	first_days = true
+	goals_done.clear()
+	FirstDays.news = ""
 	minerals = {}
 	known_recipes = START_RECIPES.duplicate()
 	menu_board = START_RECIPES.duplicate()
@@ -269,19 +284,89 @@ static func consume(recipe: RecipeData, portions: int) -> bool:
 	return true
 
 
-static func pack_price(ingredient: IngredientData) -> int:
-	return ingredient.supplier_price * SUPPLIER_PACK
+## Guarda na despensa o que chegou hoje.
+static func store(ingredient_id: String, amount: int) -> void:
+	var kept := lots(ingredient_id)
+	if not kept.is_empty() and int(kept[-1][0]) == day:
+		kept[-1][1] += amount
+	else:
+		kept.append([day, amount])
+	pantry_lots[ingredient_id] = kept
+	pantry[ingredient_id] = int(pantry.get(ingredient_id, 0)) + amount
 
 
-## Compra um pacote do fornecedor com as moedas do cofre. No modo debug a
-## despensa já é sem limite, e a de verdade não muda.
-static func buy_pack(ingredient: IngredientData) -> bool:
-	if not ingredient.sold_by_supplier() or not can_afford(pack_price(ingredient)):
-		return false
+## O que há do ingrediente por dia de chegada, do mais velho ao mais novo. A cozinha
+## gasta sempre o mais velho, então o que sobra é o fim da lista guardada; o que não
+## está nela conta como de hoje.
+static func lots(ingredient_id: String) -> Array:
+	var left := int(pantry.get(ingredient_id, 0))
+	var kept := []
+	var saved: Array = pantry_lots.get(ingredient_id, [])
+	for index in range(saved.size() - 1, -1, -1):
+		var amount := mini(int(saved[index][1]), left)
+		if amount <= 0:
+			break
+		kept.push_front([int(saved[index][0]), amount])
+		left -= amount
+	if left > 0:
+		if not kept.is_empty() and int(kept[-1][0]) == day:
+			kept[-1][1] += left
+		else:
+			kept.append([day, left])
+	return kept
+
+
+## Quantas unidades estragam quando o dia de hoje acabar.
+static func spoiling_today(ingredient_id: String) -> int:
+	var ingredient := Catalog.ingredient(ingredient_id)
+	if debug_mode or ingredient == null or ingredient.keeps <= 0:
+		return 0
+	var total := 0
+	for lot: Array in lots(ingredient_id):
+		if int(lot[0]) + ingredient.keeps - 1 <= day:
+			total += int(lot[1])
+	return total
+
+
+## O fim do dia na despensa: joga fora o que passou do ponto.
+static func _spoil() -> void:
+	last_spoiled = {}
 	if debug_mode:
-		return true
-	_spend(pack_price(ingredient))
-	pantry[ingredient.id] = stock(ingredient.id) + SUPPLIER_PACK
+		return
+	for ingredient_id: String in pantry:
+		var kept := lots(ingredient_id)
+		var bad := spoiling_today(ingredient_id)
+		if bad > 0:
+			last_spoiled[ingredient_id] = bad
+			pantry[ingredient_id] = int(pantry[ingredient_id]) - bad
+		var fresh := int(pantry[ingredient_id])
+		# Fica escrito o dia de tudo o que sobrou, já sem o que se jogou fora.
+		while not kept.is_empty() and bad > 0:
+			bad -= int(kept.pop_front()[1])
+		pantry_lots[ingredient_id] = kept
+		if fresh <= 0:
+			pantry_lots.erase(ingredient_id)
+
+
+## "3 carne, 2 legumes": uma lista de ingredientes numa frase.
+static func items_text(items: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for item_id: String in items:
+		parts.append("%d %s" % [int(items[item_id]), Catalog.item_name(item_id).to_lower()])
+	return ", ".join(parts)
+
+
+## Sem comida para prato nenhum e sem moedas para comprar, Dona Rosa deixa uma cesta,
+## para o jogo nunca travar. Devolve se ela veio.
+static func take_basket() -> bool:
+	if debug_mode or coins >= BASKET_COINS:
+		return false
+	for recipe_id in known_recipes:
+		var recipe := Catalog.recipe(recipe_id)
+		if not recipe.drink and portions_available(recipe) > 0:
+			return false
+	for ingredient_id: String in BASKET:
+		store(ingredient_id, int(BASKET[ingredient_id]))
 	save_game()
 	return true
 
@@ -377,8 +462,9 @@ static func buy_good(shop: ShopData, good: Dictionary, learned: Array[RecipeData
 	elif Catalog.mineral(item_id) != null:
 		minerals[item_id] = int(minerals.get(item_id, 0)) + amount
 	else:
-		pantry[item_id] = int(pantry.get(item_id, 0)) + amount
+		store(item_id, amount)
 		learned.append_array(_learn_from(item_id))
+		FirstDays.complete("lojas")
 	save_game()
 	return true
 
@@ -396,11 +482,12 @@ static func _learn_from(item_id: String) -> Array[RecipeData]:
 # --- Fim do dia ---------------------------------------------------------------
 
 ## Fecha o dia: o que o turno rendeu vai para o cofre, as estrelas viram
-## reputação e entram na avaliação, as lojas do vilarejo se enchem de novo e o
-## jogo salva.
+## reputação e entram na avaliação, as lojas do vilarejo se enchem de novo, a
+## comida velha estraga e o jogo salva.
 static func finish_day(earned: int, stars: int) -> void:
 	coins += earned
 	shop_sold.clear()
+	_spoil()
 	reputation += stars
 	star_history.append(stars)
 	while star_history.size() > STAR_HISTORY_DAYS:
@@ -517,6 +604,7 @@ static func build_piece(entry: Dictionary) -> bool:
 	if not debug_mode:
 		_spend_materials(piece.materials, {})
 	building.append(entry)
+	FirstDays.complete("construir")
 	save_game()
 	return true
 
@@ -589,7 +677,8 @@ static func bring_home(backpack: Dictionary, fainted: bool, recipes: Array[Strin
 		if Catalog.mineral(item_id) != null:
 			minerals[item_id] = int(minerals.get(item_id, 0)) + amount
 		else:
-			pantry[item_id] = int(pantry.get(item_id, 0)) + amount
+			store(item_id, amount)
+			FirstDays.complete("masmorra")
 	for recipe_id in recipes:
 		if Catalog.recipe(recipe_id) != null and not known_recipes.has(recipe_id):
 			known_recipes.append(recipe_id)
@@ -619,8 +708,9 @@ static func take_wild(key: String, items: Dictionary) -> Array[RecipeData]:
 		if Catalog.mineral(item_id) != null:
 			minerals[item_id] = int(minerals.get(item_id, 0)) + int(items[item_id])
 			continue
-		pantry[item_id] = int(pantry.get(item_id, 0)) + int(items[item_id])
+		store(item_id, int(items[item_id]))
 		learned.append_array(_learn_from(String(item_id)))
+	FirstDays.complete("floresta")
 	save_game()
 	return learned
 
@@ -934,6 +1024,9 @@ static func to_dict() -> Dictionary:
 		"reputation": reputation,
 		"star_history": star_history,
 		"pantry": pantry,
+		"pantry_lots": pantry_lots,
+		"first_days": first_days,
+		"goals_done": goals_done,
 		"minerals": minerals,
 		"known_recipes": known_recipes,
 		"menu_board": menu_board,
@@ -1003,6 +1096,15 @@ static func from_dict(data: Dictionary) -> void:
 	var saved_pantry: Dictionary = data.get("pantry", {})
 	for ingredient_id in saved_pantry:
 		pantry[String(ingredient_id)] = int(saved_pantry[ingredient_id])
+	pantry_lots = {}
+	var saved_lots: Dictionary = data.get("pantry_lots", {})
+	for ingredient_id: String in saved_lots:
+		pantry_lots[ingredient_id] = (saved_lots[ingredient_id] as Array).map(func(lot: Array) -> Array: return [int(lot[0]), int(lot[1])])
+	# Saves de antes dos primeiros dias já conhecem tudo.
+	first_days = bool(data.get("first_days", false))
+	goals_done.clear()
+	for goal_id in data.get("goals_done", []):
+		goals_done.append(String(goal_id))
 	minerals = {}
 	var saved_minerals: Dictionary = data.get("minerals", {})
 	for mineral_id in saved_minerals:

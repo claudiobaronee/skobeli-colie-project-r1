@@ -489,11 +489,15 @@ func _ingredient_card(ingredient_id: String, amount: int) -> Control:
 	var ingredient := Catalog.ingredient(ingredient_id)
 	var title := Catalog.item_name(ingredient_id)
 	var card := _card(UiIcons.ingredient(ingredient_id), title, "× %d" % amount, false)
-	var origin := "Na lousa, por $%d o pacote." % GameState.pack_price(ingredient) if ingredient != null and ingredient.sold_by_supplier() \
+	var origin := "Compra-se na vila." if ingredient != null and ingredient.common \
 			else "Vem %s." % (ingredient.origin() if ingredient != null else "da masmorra")
 	var shop := Catalog.shop_selling(ingredient_id)
 	if shop != null:
-		origin += " %s também vende, %s." % [shop.owner_name, shop.where]
+		origin += " %s vende, %s." % [shop.owner_name, shop.where]
+	if ingredient != null and ingredient.keeps > 0:
+		origin += "\nDura %d dias." % ingredient.keeps
+		if GameState.spoiling_today(ingredient_id) > 0:
+			origin += " Hoje estragam %d." % GameState.spoiling_today(ingredient_id)
 	var mineral := Catalog.mineral(ingredient_id)
 	if mineral != null:
 		origin = "Sai das árvores da floresta, com o machado." if mineral.outdoors else "Sai das paredes de rocha da masmorra, minerando."

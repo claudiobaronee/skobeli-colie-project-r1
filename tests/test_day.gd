@@ -80,10 +80,10 @@ func _test_events() -> void:
 	var previous: DayPlan = null
 	for day in range(1, 200):
 		var plan := DayPlan.make(day, 11, known, previous)
-		if day == 1:
-			_check(plan.event_id.is_empty(), "o primeiro dia não tem evento")
-		if day == 2:
-			_check(not plan.event_id.is_empty(), "o segundo dia sempre tem")
+		if day < DayPlan.FIRST_EVENT_DAY:
+			_check(plan.event_id.is_empty(), "os primeiros dias não têm evento")
+		if day == DayPlan.FIRST_EVENT_DAY:
+			_check(not plan.event_id.is_empty(), "o terceiro dia sempre tem")
 		if previous != null and not plan.event_id.is_empty():
 			_check(plan.event_id != previous.event_id, "evento não se repete em seguida")
 		seen[plan.event_id] = true
@@ -188,7 +188,7 @@ func _test_paying() -> void:
 	var basic := Catalog.recipe("prato_executivo")
 	var plan: DayPlan = _game.plan
 	_check(plan.price_of(stew) == stew.price * 2 and plan.price_of(basic) == basic.price, "o prato da masmorra em alta vale o dobro")
-	_check(_plan("prato_executivo").price_of(basic) == 24, "o do fornecedor, metade a mais")
+	_check(_plan("prato_executivo").price_of(basic) == 24, "o que a vila vende, metade a mais")
 	var portions := 0
 	for _index in range(60):
 		var table: Table = _game.tables[0]
@@ -260,4 +260,4 @@ func _test_next_day() -> void:
 	_game.shift_finished = true
 	_game._update_hud()
 	_game._restart_shift()
-	_check(_game.plan == GameState.day_plan and _game.hot_served == 0 and not _game.plan.event_id.is_empty(), "o dia seguinte traz o plano novo")
+	_check(_game.plan == GameState.day_plan and _game.hot_served == 0, "o dia seguinte traz o plano novo")

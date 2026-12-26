@@ -9,6 +9,8 @@ extends CanvasLayer
 
 ## A câmera mudou (sensibilidade, campo de visão ou eixo Y).
 signal camera_changed
+## Pediu para pular os primeiros dias (FirstDays).
+signal first_days_skipped
 ## Alguma tecla mudou.
 signal keys_changed
 
@@ -23,6 +25,7 @@ var _key_buttons := {}
 var _waiting_action := StringName()
 var _hint: Label
 var _resume_button: Button
+var _skip_button: Button
 var _sensitivity_slider: HSlider
 var _sensitivity_label: Label
 var _fov_slider: HSlider
@@ -53,6 +56,7 @@ func is_open() -> bool:
 func open() -> void:
 	_cancel_rebind()
 	_refresh()
+	_skip_button.visible = FirstDays.is_active()
 	_root.visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -151,6 +155,13 @@ func _build() -> void:
 	defaults.text = "Restaurar padrões"
 	defaults.pressed.connect(_on_restore_defaults)
 	buttons.add_child(defaults)
+	_skip_button = Button.new()
+	_skip_button.text = "Pular os primeiros dias"
+	_skip_button.tooltip_text = "Abre já as lojas, a construção, a floresta e a masmorra."
+	_skip_button.pressed.connect(func() -> void:
+		close()
+		first_days_skipped.emit())
+	buttons.add_child(_skip_button)
 	_resume_button = Button.new()
 	_resume_button.text = "Continuar"
 	# O botão principal é a placa de madeira mais clara, com letras douradas.

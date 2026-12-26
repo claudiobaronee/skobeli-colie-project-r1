@@ -205,6 +205,10 @@ var scrub_target: FloorMess
 var ready_cups: Array[Node3D] = []
 var messes: Array[FloorMess] = []
 var beers_served := 0
+## O cardápio de hoje tem menos pratos do que a fama pede.
+var short_menu := false
+## O que o resumo conta além dos números: o que estragou e a fama nova.
+var day_notes: Array[String] = []
 var teas_served := 0
 var messes_cleaned := 0
 var _steps := Sfx.Steps.new()
@@ -249,7 +253,11 @@ func _process(delta: float) -> void:
 	_update_waiter_hands(delta)
 	var free := not _panel_open() and task_time_left <= 0.0
 	belt.update(delta, planning and not build.is_active(), free)
-	wilds.update(delta, planning and not _panel_open() and not build.is_active())
+	wilds.update(delta, planning and not _panel_open() and not build.is_active() and FirstDays.is_open("floresta"))
+	if FirstDays.news != "" and hud != null and not _panel_open() and not build.is_active():
+		hud.flash(FirstDays.news)
+		Sfx.play("moeda")
+		FirstDays.news = ""
 	if shift_finished or planning:
 		_update_hud()
 		return
@@ -272,8 +280,22 @@ func _process(delta: float) -> void:
 		# O turno acabou: a porta fecha junto com o resumo.
 		site.set_door_open(false)
 		Sfx.play("fim_do_turno")
-		GameState.finish_day(cash, Reputation.day_stars(shift_scores))
+		_finish_day()
 	_update_hud()
+
+
+## Fecha o dia e junta o que o resumo tem a dizer.
+func _finish_day() -> void:
+	var fame := Reputation.fame_level(GameState.reputation)
+	GameState.finish_day(cash, Reputation.day_stars(shift_scores))
+	day_notes.clear()
+	if not GameState.last_spoiled.is_empty():
+		day_notes.append("Estragou na despensa: %s." % GameState.items_text(GameState.last_spoiled))
+	if short_menu:
+		day_notes.append("O cardápio curto tirou um ponto de cada nota.")
+	if Reputation.fame_level(GameState.reputation) > fame:
+		var now := Reputation.fame(GameState.reputation)
+		day_notes.append("Sua fama cresceu: %s. Gorjetas maiores e clientes mais exigentes." % now["name"])
 
 
 func _update_waiter_hands(delta: float) -> void:
@@ -377,7 +399,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key_event.is_action_pressed("start_day") and planning:
 		_try_open_restaurant()
 	elif key_event.is_action_pressed("build_mode") and planning:
-		_start_building()
+		if FirstDays.is_open("construir"):
+			_start_building()
+		elif hud != null:
+			hud.flash(FirstDays.closed_text("construir"))
 	elif key_event.is_action_pressed("interact"):
 		_perform_interaction()
 	elif key_event.is_action_pressed("dash"):
@@ -684,6 +709,10 @@ func _build_pause_menu() -> void:
 	pause_menu.name = "PauseMenu"
 	add_child(pause_menu)
 	pause_menu.camera_changed.connect(_apply_camera_settings)
+	pause_menu.first_days_skipped.connect(func() -> void:
+		FirstDays.skip()
+		if hud != null:
+			hud.flash("Tudo aberto: lojas, construção, floresta e masmorra."))
 	pause_menu.keys_changed.connect(func() -> void:
 		if hud != null:
 			hud.refresh_controls())
@@ -890,7 +919,9 @@ func _arrive_from_dungeon() -> void:
 	if follow_camera != null:
 		follow_camera.snap()
 	if hud != null:
-		hud.flash(GameState.expedition_note)
+		# O objetivo cumprido lá embaixo entra no mesmo aviso.
+		hud.flash((GameState.expedition_note + " " + FirstDays.news).strip_edges())
+		FirstDays.news = ""
 	GameState.expedition_note = ""
 
 
@@ -910,7 +941,10 @@ func _try_open_restaurant() -> void:
 			_open_restaurant()
 			return
 	if hud != null:
-		hud.flash("A despensa não dá nenhuma porção do cardápio. Compre ingredientes na lousa.")
+		if GameState.take_basket():
+			hud.flash("Dona Rosa soube do aperto e deixou uma cesta com comida para 5 pratos executivos.")
+		else:
+			hud.flash("A despensa não dá nenhuma porção do cardápio. Compre ingredientes dos vendedores da vila.")
 
 
 ## Monta o cardápio com os pratos do quadro e começa o relógio do turno.
@@ -921,6 +955,11 @@ func _open_restaurant() -> void:
 		player.position = WAITER_START
 		player.reset_physics_interpolation()
 	planning = false
+	var ready := GameState.board_recipes().filter(func(recipe: RecipeData) -> bool: return GameState.portions_available(recipe) > 0).size()
+	var expected := int(Reputation.fame(GameState.reputation)["dishes"])
+	short_menu = ready < expected
+	if short_menu and hud != null:
+		hud.flash("Com a sua fama, os clientes esperavam %d pratos. As notas vão cair." % expected)
 	arrivals = Traffic.arrival_times(plan, _traffic().groups_today(), SHIFT_DURATION)
 	in_rush = false
 	hot_served = 0
@@ -944,19 +983,35 @@ func _hint_parts() -> Array:
 		if wilds.enabled:
 			return wilds.hints()
 		var parts: Array = [[GameSettings.key_text("start_day"), "abrir o salão"]]
+		if wilds.is_outside():
+			parts.append([FirstDays.day_text("floresta"), FirstDays.step("floresta")["opens"]])
 		if player != null and _distance_to(DUNGEON_CAVE_SPOT) < INTERACTION_RANGE:
-			parts.append([GameSettings.key_text("interact"), "descer à masmorra"])
+			parts.append(_hint_for("masmorra", "descer à masmorra"))
 		if player != null and _distance_to_role("manequim") < INTERACTION_RANGE:
-			parts.append([GameSettings.key_text("interact"), "vestir a armadura"])
+			parts.append(_hint_for("masmorra", "vestir a armadura"))
 		if player != null and _distance_to(WORKBENCH_SPOT) < INTERACTION_RANGE:
-			parts.append([GameSettings.key_text("interact"), "usar a bancada de trabalho"])
+			parts.append(_hint_for("floresta", "usar a bancada de trabalho"))
 		var place := town.place_near(player.global_position, INTERACTION_RANGE) if player != null else ""
 		if place != "":
-			parts.append([GameSettings.key_text("interact"), "comprar de %s" % Town.owner_name(place)])
-		if player != null and BuildSite.near(player.global_position):
+			parts.append(_hint_for("lojas", "comprar de %s" % Town.owner_name(place)))
+		if player != null and BuildSite.near(player.global_position) and FirstDays.is_open("construir"):
 			parts.append([GameSettings.key_text("build_mode"), "construir"])
 		return parts
 	return []
+
+
+## A dica do E, ou o dia em que aquilo abre.
+func _hint_for(area: String, text: String) -> Array:
+	if FirstDays.is_open(area):
+		return [GameSettings.key_text("interact"), text]
+	return [FirstDays.day_text(area), FirstDays.step(area)["opens"]]
+
+
+## A ação, ou o aviso de que aquilo ainda não abriu.
+func _if_open(area: String, action: Dictionary) -> Dictionary:
+	if FirstDays.is_open(area):
+		return action
+	return {"kind": "closed", "text": FirstDays.closed_text(area), "icon": action["icon"]}
 
 
 ## Os pratos do cardápio com quantas porções a despensa ainda dá de cada um.
@@ -993,6 +1048,7 @@ func _update_hud() -> void:
 			"best_streak": streak.best,
 			"closing_time": closing_time,
 			"scores": shift_scores,
+			"notes": day_notes,
 		}
 		if plan.recipe() != null:
 			summary["hot_served"] = hot_served
@@ -1031,7 +1087,7 @@ func _update_hud() -> void:
 		if action.is_empty() and _can_return_drink():
 			hud.show_action(head, Drink.icon(hands[_hand_with_drink()]["drink"]), false, "drop_beer")
 		else:
-			hud.show_action(head, action.get("icon"), action.get("kind") == "blocked")
+			hud.show_action(head, action.get("icon"), action.get("kind") in ["blocked", "closed"])
 
 
 ## O ícone do que cada mão carrega (o prato ou a louça suja), ou null se ela está livre.
@@ -1223,19 +1279,19 @@ func _get_available_action() -> Dictionary:
 		var mannequin_distance := _distance_to_role("manequim")
 		if mannequin_distance < best_distance:
 			best_distance = mannequin_distance
-			best_action = {"kind": "armor", "icon": UiIcons.MANNEQUIN}
+			best_action = _if_open("masmorra", {"kind": "armor", "icon": UiIcons.MANNEQUIN})
 		var bench_distance := _distance_to(WORKBENCH_SPOT)
 		if bench_distance < best_distance:
 			best_distance = bench_distance
-			best_action = {"kind": "workbench", "icon": UiIcons.HAMMER}
+			best_action = _if_open("floresta", {"kind": "workbench", "icon": UiIcons.HAMMER})
 		var cave_distance := _distance_to(DUNGEON_CAVE_SPOT)
 		if cave_distance < best_distance:
 			best_distance = cave_distance
-			best_action = {"kind": "dungeon", "icon": UiIcons.STAIRS}
+			best_action = _if_open("masmorra", {"kind": "dungeon", "icon": UiIcons.STAIRS})
 		var place := town.place_near(player.global_position, best_distance)
 		if place != "":
 			best_distance = _distance_to(town.talk_spot(place))
-			best_action = {"kind": "talk", "place": place, "icon": UiIcons.PERSON}
+			best_action = _if_open("lojas", {"kind": "talk", "place": place, "icon": UiIcons.PERSON})
 
 	var queue_distance := _distance_to(Vector3(0.8, 0.0, ENTRANCE_Z))
 	if escorted != null:
@@ -1282,6 +1338,9 @@ func _get_available_action() -> Dictionary:
 				best_action = {"kind": "brew", "icon": UiIcons.KETTLE}
 			else:
 				best_action = {"kind": "blocked", "icon": UiIcons.KETTLE}
+		elif planning and not GameState.knows(Drink.TEA_RECIPE) and kettle_distance < best_distance:
+			best_distance = kettle_distance
+			best_action = {"kind": "closed", "text": "Falta a receita do chá: ela está num baú da Biblioteca afundada, no fundo da masmorra.", "icon": UiIcons.KETTLE}
 
 	# As bebidas prontas: E pega uma (R devolve, ver _can_return_drink).
 	var rack_distance := _distance_to_area(_counter_area(MUG_RACK_START, MUG_RACK_START + MUG_RACK_SPACING * 3.0))
@@ -1420,6 +1479,9 @@ func _perform_interaction() -> void:
 			shop_panel.talk(String(action["place"]))
 		"dungeon":
 			_enter_dungeon()
+		"closed":
+			if hud != null:
+				hud.flash(String(action["text"]))
 		"blocked":
 			if action.get("icon") == UiIcons.STAIRS:
 				_enter_dungeon()
@@ -1536,6 +1598,8 @@ func _interact_with_table(table: Table) -> void:
 			cash += bill + tip
 			tips += tip
 			served_groups += 1
+			if served_groups >= FirstDays.GROUPS_TO_SERVE:
+				FirstDays.complete("servir")
 			if dish.id == plan.recipe_id:
 				hot_served += table.order.portions
 			var camera := get_viewport().get_camera_3d()
@@ -1827,7 +1891,7 @@ func _spawn_mess(spot: Vector3, kind: FloorMess.Kind) -> void:
 ## Quem sai dá a nota do atendimento (um rostinho sobe da mesa) e às vezes
 ## deixa migalhas no chão, ao lado da mesa.
 func _on_table_group_left(table: Table, group: GuestGroup) -> void:
-	var score := Reputation.group_score(group.average_patience(), table.drink_served, _messes_near(table))
+	var score := Reputation.group_score(group.average_patience(), table.drink_served, _messes_near(table), short_menu)
 	shift_scores.append(score)
 	if group == critic:
 		critic = null
@@ -1892,7 +1956,7 @@ func _messes_near(table: Table) -> int:
 ## Quanto da gorjeta fica: a sujeira por perto corta, a avaliação da taverna
 ## aumenta ou diminui, e o conforto dos enfeites soma.
 func _tip_factor(table: Table) -> float:
-	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0) * Reputation.tip_multiplier(GameState.rating()) * (1.0 + GameState.comfort())
+	return maxf(1.0 - MESS_TIP_CUT * float(_messes_near(table)), 0.0) * Reputation.tip_multiplier(GameState.rating()) * float(Reputation.fame(GameState.reputation)["tip"]) * (1.0 + GameState.comfort())
 
 
 func _on_spill() -> bool:
@@ -2039,7 +2103,7 @@ func _spawn_waiting_group() -> void:
 		profile = GuestGroup.PROFILE_RELAXED
 		party_size = 1
 		models = [GuestGroup.CHARACTER_DIR + "Mage.glb"]
-	var group := GuestGroup.new(next_group_id, profile, party_size, models, customer_animations)
+	var group := GuestGroup.new(next_group_id, profile, party_size, models, customer_animations, float(Reputation.fame(GameState.reputation)["patience"]))
 	if is_critic:
 		group.critic = true
 		critic = group

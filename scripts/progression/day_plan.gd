@@ -5,18 +5,20 @@ extends RefCounted
 ## fica em OrderOdds e o movimento, em Traffic; os dois consultam este plano.
 ##
 ## Só fica em alta uma receita que o jogador já conhece e com ingredientes que
-## dá para conseguir: do fornecedor, de um nível da masmorra já liberado, da
+## dá para conseguir: dos vendedores da vila, de um nível da masmorra já liberado, da
 ## floresta ou do rio (só com os peixes de hoje). O
 ## plano é sorteado quando o dia começa e fica no save (GameState.day_plan):
 ## achar uma receita no meio do dia não muda o que está em alta.
 
 ## Quantas vezes o preço normal vale o prato em alta: o dobro se é preciso
-## buscar na masmorra, menos se o fornecedor vende tudo.
+## buscar na masmorra, menos se a vila vende tudo.
 const DUNGEON_PREMIUM := 2.0
-const SUPPLIER_PREMIUM := 1.5
+const VILLAGE_PREMIUM := 1.5
 ## Sabendo alguma receita da masmorra, a chance de a que está em alta ser uma delas.
 const DUNGEON_DISH_CHANCE := 0.85
 const EVENT_CHANCE := 0.6
+## O primeiro dia com evento, que sempre tem um.
+const FIRST_EVENT_DAY := 3
 
 ## Os eventos. O que cada um pode mudar: traffic (multiplica os grupos), noisy
 ## (chance de um grupo ser barulhento), models (só estes clientes entre os
@@ -64,23 +66,22 @@ static func make(day: int, seed_value: int, known: Array[String], previous: DayP
 	plan.rush_start = rng.randf_range(0.35, 0.5)
 	plan.rush_strength = minf(RUSH_FIRST_DAY + RUSH_PER_DAY * float(day - 1), RUSH_MAX)
 	var from_dungeon: Array[RecipeData] = []
-	var from_supplier: Array[RecipeData] = []
+	var from_village: Array[RecipeData] = []
 	for recipe in Catalog.recipes():
 		if not can_ask(recipe, known) or not WildsMap.fish_available(recipe, seed_value, day):
 			continue
 		if needs_dungeon(recipe):
 			from_dungeon.append(recipe)
 		else:
-			from_supplier.append(recipe)
-	var options := from_supplier
-	if not from_dungeon.is_empty() and (from_supplier.is_empty() or rng.randf() < DUNGEON_DISH_CHANCE):
+			from_village.append(recipe)
+	var options := from_village
+	if not from_dungeon.is_empty() and (from_village.is_empty() or rng.randf() < DUNGEON_DISH_CHANCE):
 		options = from_dungeon
 	if previous != null and options.size() > 1:
 		options = options.filter(func(recipe: RecipeData) -> bool: return recipe.id != previous.recipe_id)
 	if not options.is_empty():
 		plan.recipe_id = options[rng.randi_range(0, options.size() - 1)].id
-	# O segundo dia sempre tem evento, para o jogador conhecê-los cedo.
-	if day == 2 or (day > 2 and rng.randf() < EVENT_CHANCE):
+	if day == FIRST_EVENT_DAY or (day > FIRST_EVENT_DAY and rng.randf() < EVENT_CHANCE):
 		var events: Array = EVENTS.keys()
 		if previous != null:
 			events.erase(previous.event_id)
@@ -111,7 +112,7 @@ static func needs_dungeon(recipe: RecipeData) -> bool:
 
 static func _is_sold(ingredient_id: String) -> bool:
 	var ingredient := Catalog.ingredient(ingredient_id)
-	return ingredient != null and ingredient.sold_by_supplier()
+	return ingredient != null and ingredient.common
 
 
 ## "floresta", "rio" ou "" (veja IngredientData.place).
@@ -141,7 +142,7 @@ func recipe() -> RecipeData:
 func price_of(dish: RecipeData) -> int:
 	if dish.id != recipe_id:
 		return dish.price
-	return roundi(float(dish.price) * (DUNGEON_PREMIUM if needs_dungeon(dish) else SUPPLIER_PREMIUM))
+	return roundi(float(dish.price) * (DUNGEON_PREMIUM if needs_dungeon(dish) else VILLAGE_PREMIUM))
 
 
 ## Os ingredientes do prato em alta: "id", "have" (contando a mochila da

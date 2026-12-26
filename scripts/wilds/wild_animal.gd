@@ -14,7 +14,7 @@ const NOTICE_RUN := 12.0
 const FLEE_TIME := 4.0
 const TURN := 7.0
 const STATS := {
-	true: {"life": 2, "walk": 0.9, "flee": 6.6, "center": 0.9, "radius": 0.55, "stride": 6.0, "items": {"carne_de_caca": 2}},
+	true: {"life": 2, "walk": 0.9, "flee": 6.6, "center": 0.9, "radius": 0.55, "stride": 6.0, "items": {"carne_de_caca": 2, "carne": 2}},
 	false: {"life": 1, "walk": 0.8, "flee": 5.6, "center": 0.2, "radius": 0.34, "stride": 13.0, "items": {"coelho": 1}},
 }
 

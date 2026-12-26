@@ -60,6 +60,8 @@ var size: int
 var patience: float
 ## Paciência no começo da espera atual; serve de régua para a gorjeta.
 var max_patience: float
+## Quanto da paciência normal ele traz (menos num restaurante famoso; Reputation.FAME).
+var patience_scale := 1.0
 var state: State = State.ARRIVING
 ## A paciência (0 a 1) que sobrou ao fim de cada etapa já vencida: a fila, o
 ## pedido e a comida. A média vira a nota do grupo (Reputation.group_score).
@@ -74,7 +76,8 @@ var _animations: Dictionary
 var _members: Array[Dictionary] = []
 
 
-func _init(p_id: int, p_profile: String, p_size: int, character_paths: Array[String], animations: Dictionary) -> void:
+func _init(p_id: int, p_profile: String, p_size: int, character_paths: Array[String], animations: Dictionary, p_patience_scale := 1.0) -> void:
+	patience_scale = p_patience_scale
 	id = p_id
 	profile = p_profile
 	size = p_size
@@ -198,7 +201,7 @@ func restore_patience(fraction: float) -> void:
 
 
 func _reset_patience(extra: float) -> void:
-	max_patience = patience_for_profile(profile) + extra
+	max_patience = patience_for_profile(profile) * patience_scale + extra
 	patience = max_patience
 
 

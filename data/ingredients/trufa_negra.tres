@@ -6,4 +6,4 @@
 script = ExtResource("1_script")
 id = "trufa_negra"
 name = "Trufa negra"
-supplier_price = 0
+keeps = 6

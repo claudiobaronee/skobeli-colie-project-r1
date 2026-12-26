@@ -84,11 +84,13 @@ func _test_menu_choice() -> void:
 func _test_game_state() -> void:
 	GameState.new_game()
 	var start_coins: int = GameState.coins
-	var rice := Catalog.ingredient("arroz")
-	_check(GameState.buy_pack(rice), "compra no fornecedor")
-	_check(GameState.coins == start_coins - GameState.pack_price(rice), "a compra sai do cofre")
-	_check(GameState.stock("arroz") == GameState.START_PANTRY["arroz"] + GameState.SUPPLIER_PACK, "a compra entra na despensa")
-	_check(not GameState.buy_pack(Catalog.ingredient("cogumelo_das_cavernas")), "ingrediente da masmorra não se compra")
+	var stand := Catalog.shop_selling("arroz")
+	var rice: Dictionary = stand.goods.filter(func(good: Dictionary) -> bool: return good["item"] == "arroz")[0]
+	_check(GameState.buy_good(stand, rice), "compra na barraca")
+	_check(GameState.coins == start_coins - int(rice["price"]), "a compra sai do cofre")
+	_check(GameState.stock("arroz") == GameState.START_PANTRY["arroz"] + int(rice["amount"]), "a compra entra na despensa")
+	for ingredient in Catalog.ingredients():
+		_check(not ingredient.common or Catalog.shop_selling(ingredient.id) != null, "alguém vende " + ingredient.id)
 	_check(not GameState.toggle_on_board("ensopado_de_cogumelo"), "receita desconhecida não entra no quadro")
 	_check(GameState.toggle_on_board("prato_executivo") and not GameState.is_on_board("prato_executivo"), "tira um prato do quadro")
 	_check(GameState.toggle_on_board("prato_executivo") and GameState.is_on_board("prato_executivo"), "põe o prato de volta")
@@ -315,7 +317,6 @@ func _test_debug_mode() -> void:
 	_check(Menu.from_board([stew] as Array[RecipeData]).choose_for(GuestGroup.PROFILE_HURRIED, 2, GameState.usable_pantry()) != null, "no modo debug o cliente pode pedir qualquer prato")
 	_check(GameState.consume(stew, 4), "no modo debug servir não gasta")
 	_check(GameState.use_tool("tocha_de_carvao"), "no modo debug a tocha não gasta")
-	_check(GameState.buy_pack(Catalog.ingredient("carne")), "no modo debug o fornecedor não muda a despensa")
 	_check(GameState.toggle_on_board(stew.id), "no modo debug a receita vai para a lousa")
 	_check(GameState.equip_armor("ferro_elmo"), "no modo debug veste qualquer peça")
 	_check(GameState.is_invincible(), "o modo debug começa sem dano")

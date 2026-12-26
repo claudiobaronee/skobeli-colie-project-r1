@@ -108,6 +108,7 @@ func _test_in_village() -> void:
 	_check(scene.letter_panel.is_open() and scene._panel_open(), "a carta abre no jogo novo")
 	scene.letter_panel.close()
 	_check(not scene._panel_open(), "e fecha")
+	FirstDays.skip()
 	GameState.coins = 5000
 	# Dá para chegar perto de cada vendedor, com os pés em lugar livre.
 	for place: String in Town.spots(GameState.PLOT, GameState.PLOT):

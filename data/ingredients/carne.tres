@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "carne"
 name = "Carne"
-supplier_price = 3
+common = true
+keeps = 3

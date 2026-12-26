@@ -267,7 +267,8 @@ func flash(text: String) -> void:
 	if _notice_tween != null:
 		_notice_tween.kill()
 	_notice_tween = create_tween()
-	_notice_tween.tween_interval(2.5)
+	# Frase comprida fica mais tempo.
+	_notice_tween.tween_interval(maxf(2.5, float(text.length()) * 0.06))
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.5)
 	_notice_tween.tween_callback(func() -> void: _notice.visible = false)
 
@@ -601,6 +602,7 @@ func show_summary(stats: Dictionary) -> void:
 
 	var grid := GridContainer.new()
 	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 40)
 	grid.add_theme_constant_override("v_separation", 10)
 	column.add_child(grid)
@@ -636,6 +638,13 @@ func show_summary(stats: Dictionary) -> void:
 		vault.text = "Cofre: %s     Avaliação: %.1f" % [GameState.coins_text(), GameState.rating()]
 		vault.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(vault)
+	for line: String in stats.get("notes", []):
+		var note := _make_label(24, UiIcons.INK)
+		note.text = line
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.custom_minimum_size.x = 640.0
+		column.add_child(note)
 
 	var again := HBoxContainer.new()
 	again.alignment = BoxContainer.ALIGNMENT_CENTER

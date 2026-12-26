@@ -90,6 +90,9 @@ func _make_card(good: Dictionary) -> Control:
 		details.text = "Leva %s. Vende por $%d." % [", ".join(parts), recipe.price]
 	else:
 		details.text = "Você tem %d. Hoje ainda há %d." % [_stock(item_id), GameState.shop_left(shop, good)]
+	var ingredient := Catalog.ingredient(item_id)
+	if ingredient != null and ingredient.keeps > 0:
+		details.text += " Dura %d dias." % ingredient.keeps
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details.custom_minimum_size = Vector2(CARD_WIDTH - 44.0, 50.0)
 	column.add_child(details)
