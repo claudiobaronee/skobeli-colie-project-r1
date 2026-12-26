@@ -23,10 +23,18 @@ const SOUTH_MARGIN := 20.0
 ## Quanto a floresta avança além do limite.
 const FOREST_DEPTH := 30.0
 const FOREST_STEP := 3.0
+## O mato baixo: até onde entra na floresta fechada e o passo da grade, em metros
+## (passo maior = menos tufos).
+const UNDERGROWTH_DEPTH := 12.0
+const UNDERGROWTH_STEP := 0.6
 ## A máscara do chão: pixels por metro.
 const MASK_RESOLUTION := 4.0
 
-const LAMP_COLOR := Color("ffb45e")
+const LAMP_COLOR := Color("ffaa55")
+## O vidro é mais laranja que a luz: aceso, o tonemap o puxa para o branco.
+const LAMP_GLASS := Color("ff8a2e")
+## Quanto a lanterna acende a névoa em volta dela (o halo).
+const LAMP_FOG_ENERGY := 8.0
 const PINES: Array[String] = ["Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5"]
 const TREES: Array[String] = ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5"]
 
@@ -69,6 +77,7 @@ func _ready() -> void:
 	_build_props()
 	_build_forest()
 	_build_ground_cover()
+	_build_undergrowth()
 
 
 # --- Chão e caminhos -------------------------------------------------------------
@@ -261,7 +270,7 @@ func _build_houses() -> void:
 		var spec: Array = houses[i]
 		var house := VillageKit.house(self, Vector3(spec[0].x, 0.0, spec[0].y), spec[2], spec[1], spec[3], spec[4], 11 + i * 7)
 		var door: Vector3 = house.get_meta("door")
-		_lantern(house, door + Vector3(1.0, 2.35, 0.35), i < 4)
+		_lantern(house, door + Vector3(1.0, 2.35, 0.35), i < 4, true)
 		_blocked.append([spec[0], 4.6])
 	_barn(Vector3(w + 14.0, 0.0, d + 13.0), -PI * 0.75)
 
@@ -524,18 +533,38 @@ func _lamp_post(spot: Vector3) -> void:
 	_collider(post, Vector3(0.25, 2.8, 0.25), Vector3(0.0, 1.4, 0.0))
 
 
-## Um lampião: caixinha de vidro aceso com tampa de ferro, e a luz.
-func _lantern(parent: Node3D, spot: Vector3, with_light: bool) -> void:
-	_box(parent, Vector3(0.24, 0.3, 0.24), spot, _lamp_material())
-	_box(parent, Vector3(0.3, 0.06, 0.3), spot + Vector3(0.0, 0.18, 0.0), _plain("iron", Color("2b2622"), 0.6))
+## Um lampião: caixinha de vidro aceso com armação de ferro, e a luz. `shadows`
+## faz a luz desenhar a sombra de quem está perto (só nas portas das casas, e só
+## de perto, para não pesar).
+func _lantern(parent: Node3D, spot: Vector3, with_light: bool, shadows := false) -> void:
+	var iron := _plain("iron", Color("2b2622"), 0.6)
+	var parts: Array[MeshInstance3D] = [
+		_box(parent, Vector3(0.22, 0.3, 0.22), spot, _lamp_material()),
+		_box(parent, Vector3(0.3, 0.06, 0.3), spot + Vector3(0.0, 0.18, 0.0), iron),
+		_box(parent, Vector3(0.27, 0.04, 0.27), spot + Vector3(0.0, -0.15, 0.0), iron),
+	]
+	# A armação nos cantos parte o vidro aceso, que era um quadrado chapado.
+	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		parts.append(_box(parent, Vector3(0.035, 0.32, 0.035), spot + Vector3(corner.x * 0.115, 0.0, corner.y * 0.115), iron))
+	for part in parts:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not with_light:
 		return
 	var light := OmniLight3D.new()
-	light.position = spot + Vector3(0.0, -0.1, 0.25)
+	# Longe da parede e alcançando mais: um clarão largo, sem estourar o reboco.
+	light.position = spot + Vector3(0.0, -0.15, 0.55)
 	light.light_color = LAMP_COLOR
-	light.light_energy = 1.5
-	light.omni_range = 7.0
-	light.omni_attenuation = 1.3
+	light.light_energy = 0.9
+	light.omni_range = 9.5
+	light.omni_attenuation = 1.5
+	light.light_volumetric_fog_energy = LAMP_FOG_ENERGY
+	if shadows:
+		light.shadow_enabled = true
+		light.shadow_blur = 1.5
+		light.shadow_opacity = 0.8
+		light.distance_fade_enabled = true
+		light.distance_fade_shadow = 14.0
+		light.distance_fade_begin = 60.0
 	parent.add_child(light)
 	LightFlicker.add(light, 0.08, 0.015)
 
@@ -665,6 +694,49 @@ func _build_ground_cover() -> void:
 		VillageKit.scatter(self, piece, placed[piece], false, 34.0, stone if piece.begins_with("Pebble") else null)
 
 
+## O mato baixo que enche o chão entre as plantas do _build_ground_cover e entra
+## na beira da floresta: tufos curtos, trevos e pedrinhas em moitas (um ruído diz
+## onde), fora dos caminhos, da água e de volta das plantas que se colhem.
+func _build_undergrowth() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5113
+	var clumps := CaveDressing.noise(5113, 0.16)
+	var area := WildsMap.whole(room_width, room_size).grow(UNDERGROWTH_DEPTH)
+	var tavern := Rect2(Vector2(-0.6, -0.6), Vector2(room_width + 1.2, room_size + 1.2))
+	var hill := Rect2(Vector2(cave.x - 24.0, cave.z - 13.0), Vector2(24.0, 26.0))
+	var gathered: Array[Vector2] = []
+	for spec: Dictionary in WildsMap.plants(GameState.world_seed, room_width):
+		gathered.append(Vector2(spec["spot"].x, spec["spot"].z))
+	# [modelo, tamanho mínimo e máximo, peso]
+	var kinds := [["Grass_Common_Short", 0.2, 0.34, 0.8], ["Clover_1", 0.25, 0.4, 0.1], ["Pebble_Round_1", 0.5, 1.1, 0.05], ["Pebble_Round_2", 0.5, 1.1, 0.05]]
+	var placed := {}
+	var z := area.position.y
+	while z < area.end.y:
+		var x := area.position.x
+		while x < area.end.x:
+			var spot := Vector2(x + rng.randf_range(-0.35, 0.35), z + rng.randf_range(-0.35, 0.35))
+			x += UNDERGROWTH_STEP
+			if clumps.get_noise_2d(spot.x, spot.y) + rng.randf_range(-0.15, 0.15) < 0.0:
+				continue
+			if tavern.has_point(spot) or hill.has_point(spot) or _paved(spot) > 0.05 or _is_blocked(spot) or WildsMap.river_distance(room_width, spot) < 0.9:
+				continue
+			if gathered.any(func(plant: Vector2) -> bool: return plant.distance_squared_to(spot) < 0.8):
+				continue
+			var pick := rng.randf()
+			for kind: Array in kinds:
+				pick -= float(kind[3])
+				if pick <= 0.0:
+					if not placed.has(kind[0]):
+						placed[kind[0]] = [] as Array[Transform3D]
+					var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(kind[1], kind[2]))
+					(placed[kind[0]] as Array[Transform3D]).append(Transform3D(basis, Vector3(spot.x, 0.0, spot.y)))
+					break
+		z += UNDERGROWTH_STEP
+	var stone := VillageKit.rock_material(0.0, Color("b0a69a"))
+	for piece: String in placed:
+		VillageKit.scatter(self, piece, placed[piece], false, 28.0, stone if piece.begins_with("Pebble") else null)
+
+
 func _is_blocked(point: Vector2) -> bool:
 	for entry in _blocked:
 		if point.distance_to(entry[0]) < entry[1]:
@@ -688,10 +760,10 @@ func _plain(key: String, color: Color, roughness: float) -> StandardMaterial3D:
 
 func _lamp_material() -> StandardMaterial3D:
 	if not _materials.has("lamp"):
-		var material := CaveDressing.plain(LAMP_COLOR, 0.4)
+		var material := CaveDressing.plain(LAMP_COLOR.darkened(0.7), 0.9)
 		material.emission_enabled = true
-		material.emission = LAMP_COLOR
-		material.emission_energy_multiplier = 2.4
+		material.emission = LAMP_GLASS
+		material.emission_energy_multiplier = 1.5
 		_materials["lamp"] = material
 	return _materials["lamp"]
 

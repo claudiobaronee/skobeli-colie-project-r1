@@ -108,6 +108,9 @@ func _test_in_village() -> void:
 	_check(scene.letter_panel.is_open() and scene._panel_open(), "a carta abre no jogo novo")
 	scene.letter_panel.close()
 	_check(not scene._panel_open(), "e fecha")
+	var sky := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	_check(sky != null and sky.environment.resource_path == "res://default_env.tres", "o ambiente do vilarejo vem do .tres")
+	_check(scene.find_children("*", "WorldEnvironment", true, false).size() == 1 and scene.get_node_or_null("Sun") != null, "um ambiente só, e o sol na cena")
 	FirstDays.skip()
 	GameState.coins = 5000
 	# Dá para chegar perto de cada vendedor, com os pés em lugar livre.

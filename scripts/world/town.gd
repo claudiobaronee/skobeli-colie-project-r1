@@ -7,6 +7,10 @@ extends Node3D
 
 const LABEL_HEIGHT := 1.95
 const LABEL_RANGE := 16.0
+## A luz de recorte: vem de trás e do alto e só desenha o contorno do chapéu e
+## dos ombros, para o dono não sumir no fundo.
+const RIM_COLOR := Color("a9b8ff")
+const RIM_ENERGY := 1.6
 
 var room_width: float
 var room_size: float
@@ -93,6 +97,8 @@ func _add_owner(place: String) -> void:
 	var model := scene.instantiate() as Node3D
 	model.scale = GuestGroup.CHARACTER_SCALE
 	body.add_child(model)
+	CharacterLook.polish(model)
+	_add_rim_light(body)
 	var player := RigAnimations.attach(model, {"idle": "Idle_A"}, ["idle"] as Array[String])
 	player.play("idle")
 	# Cada um começa num ponto diferente, para não respirarem todos juntos.
@@ -101,11 +107,32 @@ func _add_owner(place: String) -> void:
 	label.position.y = LABEL_HEIGHT
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font = UiTheme.body_font()
-	label.font_size = 48
-	label.outline_size = 14
-	label.outline_modulate = UiTheme.WOOD_EDGE
-	label.pixel_size = 0.0035
+	# Letra desenhada maior do que aparece, para não serrilhar de perto; sem luz
+	# da cena e abaixo do limite do glow (cor até 1), o nome não acende nem apaga.
+	label.font_size = 96
+	label.outline_size = 36
+	label.outline_modulate = Color(UiTheme.WOOD_EDGE.darkened(0.45), 1.0)
+	label.pixel_size = 0.0018
+	label.line_spacing = -14.0
+	label.shaded = false
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	label.visibility_range_end = LABEL_RANGE
 	label.text = "%s\n%s" % [item.owner_name, item.name]
 	label.modulate = UiTheme.CREAM
 	body.add_child(label)
+
+
+static func _add_rim_light(body: Node3D) -> void:
+	var rim := SpotLight3D.new()
+	rim.name = "RimLight"
+	rim.position = Vector3(-0.55, 2.35, -0.8)
+	rim.basis = Basis.looking_at(Vector3(0.0, 1.0, 0.0) - rim.position)
+	rim.light_color = RIM_COLOR
+	rim.light_energy = RIM_ENERGY
+	rim.light_specular = 0.3
+	rim.spot_range = 2.6
+	rim.spot_angle = 32.0
+	rim.distance_fade_enabled = true
+	rim.distance_fade_begin = LABEL_RANGE
+	rim.distance_fade_length = 6.0
+	body.add_child(rim)

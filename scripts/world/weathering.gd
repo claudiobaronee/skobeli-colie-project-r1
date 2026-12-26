@@ -8,8 +8,8 @@ extends RefCounted
 ## Os materiais trocados ficam num cache: cada material original vira um só
 ## material gasto, por mais peças que o usem.
 
-const ROUGHNESS := 0.86
-const SPECULAR := 0.32
+const ROUGHNESS := 0.95
+const SPECULAR := 0.22
 ## Tamanho da mancha de sujeira, em metros (maior = manchas maiores).
 const GRIME_SCALE := 0.4
 

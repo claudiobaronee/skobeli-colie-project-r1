@@ -37,7 +37,7 @@ descreve as regras, os controles e o cardápio.
   com uma rede de cavernas naturais ligada à entrada (`layout.caverns` e `layout.cave`), as salas soltas dentro da rocha maciça (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`) e a câmara selada (`layout.vault`, cercada pela rocha `seal` do nível),
   `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `CaveHalls` enfeita as cavernas, `RockMass` a rocha e o teto em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
   rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`; as contas rodam em 4 threads, mais do que isso fica mais lento),
-  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço, `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
+  `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço (o modelo com esqueleto de `assets/godotxr_hands/`, com uma pose por `Pose`), `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
   KayKit e a aranha de `assets/opengameart_spider/`; vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
@@ -50,13 +50,15 @@ descreve as regras, os controles e o cardápio.
   `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, o corte, a caça e a pesca com a ferramenta que o jogador pôs na mão); `WildTree`, `WildPlant` e `WildAnimal` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
   `Fishing` as regras da pesca, `WildModels` e `WildBow` os modelos em código. O que já se tirou fica em `GameState.wilds_taken` (chave e dia, `wild_ready` e `take_wild`).
   Ingrediente de fora tem `place` ("floresta" ou "rio"); a receita se aprende por `learned_from`.
-- `scripts/world/dungeon_tavern.gd` monta o ambiente em volta do restaurante (luz, chão, vilarejo) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
+- `default_env.tres` é o `Environment` do vilarejo (céu, luz ambiente, tonemap, SSAO, glow, névoa volumétrica e color grading): mexa nele, não em código; o sol (`Sun`) e a luz fria (`CoolFillLight`) são nós da `main.tscn`. A masmorra monta o dela em `DungeonFloor`.
+  `CharacterLook` (`scripts/world/`) dá o acabamento dos bonecos (fosco, com contorno), `VillageKit._stylize` o das casas e plantas, e `foliage.gdshader` varia a cor das folhas e da grama (com a `instance_color` que `VillageKit.scatter` sorteia por planta; o mato baixo é o `_build_undergrowth` do `Village`).
+- `scripts/world/dungeon_tavern.gd` monta o que fica em volta do restaurante (chão, vilarejo) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
   e a floresta que fecha o mapa); `WildsMap.whole()` é até onde o garçom anda lá fora.
   `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e
   `assets/quaternius_nature/`), monta as casas peça por peça, espalha plantas em MultiMesh e dá os materiais: o chão
   (`terrain.gdshader`, texturas Poly Haven com a máscara dos caminhos) e a rocha triplanar (`triplanar_rock.gdshader`).
-- `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador);
+- `scripts/world/follow_camera.gd`: a câmera em primeira pessoa (nos olhos do garçom e do explorador; o corpo fica só com a sombra, `_hide_body`);
   `scripts/world/rig_animations.gd` põe as animações KayKit nos bonecos.
   `CaveDressing` (rocha, pedras calombudas, estalactites, fachos de luz com `light_shaft.gdshader` e poeira) veste a
   masmorra e a boca de caverna.

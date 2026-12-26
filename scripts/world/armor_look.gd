@@ -30,18 +30,20 @@ static var _meshes: Dictionary = {}
 
 ## Troca a roupa do modelo pelas peças. `shield_in_hand` põe o escudo no braço
 ## esquerdo; senão ele vai nas costas. As malhas novas herdam as camadas de
-## render das que o modelo já tinha (a primeira pessoa esconde o corpo).
+## render e a sombra das que o modelo já tinha (a primeira pessoa esconde o corpo).
 static func apply(model: Node3D, pieces: Array[ArmorData], shield_in_hand := false) -> void:
 	var skeleton := _skeleton(model)
 	if skeleton == null:
 		return
 	var layers := 1
+	var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for child in skeleton.get_children():
 		if child.has_meta(PART_META):
 			skeleton.remove_child(child)
 			child.queue_free()
 		elif child is MeshInstance3D:
 			layers = (child as MeshInstance3D).layers
+			shadow = (child as MeshInstance3D).cast_shadow
 			(child as MeshInstance3D).visible = false
 	var covered: Array[String] = []
 	var extra: Array[String] = []
@@ -72,6 +74,7 @@ static func apply(model: Node3D, pieces: Array[ArmorData], shield_in_hand := fal
 		if tints.get(path, Color.WHITE) != Color.WHITE:
 			_tint(mesh, tints[path])
 		mesh.layers = layers
+		mesh.cast_shadow = shadow
 		mesh.set_meta(PART_META, true)
 		skeleton.add_child(mesh)
 		mesh.skeleton = NodePath("..")
@@ -87,6 +90,7 @@ static func apply(model: Node3D, pieces: Array[ArmorData], shield_in_hand := fal
 		head.add_child(crown)
 		for node in crown.find_children("*", "MeshInstance3D", true, false):
 			(node as MeshInstance3D).layers = layers
+			(node as MeshInstance3D).cast_shadow = shadow
 	if shield != null:
 		var holder := BoneAttachment3D.new()
 		holder.name = "ShieldHolder"
@@ -105,6 +109,7 @@ static func apply(model: Node3D, pieces: Array[ArmorData], shield_in_hand := fal
 		holder.add_child(shield_model)
 		for node in shield_model.find_children("*", "MeshInstance3D", true, false):
 			(node as MeshInstance3D).layers = layers
+			(node as MeshInstance3D).cast_shadow = shadow
 
 
 ## Um escudo de formas simples, de frente para +z: redondo de tábuas com

@@ -350,7 +350,9 @@ func _shaped_roof(cells: Array, top: float) -> void:
 	tiles.albedo_texture = load(VillageKit.VILLAGE_DIR + "T_RoundTiles_BaseColor.png")
 	tiles.normal_enabled = true
 	tiles.normal_texture = load(VillageKit.VILLAGE_DIR + "T_RoundTiles_Normal.png")
-	tiles.roughness = 0.9
+	tiles.normal_scale = VillageKit.SURFACE_RELIEF
+	tiles.roughness = VillageKit.SURFACE_ROUGHNESS
+	tiles.metallic_specular = 0.2
 	tiles.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tiles.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var roof := MeshInstance3D.new()

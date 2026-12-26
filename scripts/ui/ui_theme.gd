@@ -184,6 +184,24 @@ static func parchment(content_margin := 22.0) -> StyleBoxTexture:
 	return _box("parchment", Callable(UiTheme, "_parchment_image"), 34, content_margin)
 
 
+## A altura mínima de quem usa parchment_strip: menor que isso, as bordas de
+## cima e de baixo se espremem.
+const STRIP_HEIGHT := 84.0
+
+
+## Uma tira de pergaminho para uma linha só (a dica do alto da tela), desenhada
+## já comprida; o papel quadrado, esticado nela, virava uma faixa clara.
+static func parchment_strip() -> StyleBoxTexture:
+	var style := _box("parchment_strip", func() -> Image: return _parchment_image(560, 96), 32, 0.0)
+	style.content_margin_left = 36
+	style.content_margin_right = 36
+	style.content_margin_top = 18
+	style.content_margin_bottom = 20
+	# Um pouco mais escuro que o papel dos painéis, para não ofuscar.
+	style.modulate_color = Color(0.9, 0.88, 0.85)
+	return style
+
+
 ## Placa de madeira escura com cravos de latão nos cantos.
 static func wood(content_margin := 14.0) -> StyleBoxTexture:
 	return _box("wood", func() -> Image: return _plank_image(WOOD_DARK, WOOD_LIGHT, false), 18, content_margin)
@@ -288,18 +306,18 @@ static func _n(noise: FastNoiseLite, x: float, y: float) -> float:
 	return noise.get_noise_2d(x, y) * 0.5 + 0.5
 
 
-static func _parchment_image() -> Image:
-	var size := 256
+static func _parchment_image(width := 256, height := 256) -> Image:
 	var pad := 10.0
-	var image := Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
 	var mottle := _noise(11, 0.012, 4)
 	var fiber := _noise(12, 0.22, 2)
 	var rim := _noise(13, 0.05, 2)
-	var far := float(size - 1) - pad
-	for y in range(size):
-		for x in range(size):
+	var far_x := float(width - 1) - pad
+	var far_y := float(height - 1) - pad
+	for y in range(height):
+		for x in range(width):
 			var wobble := (_n(rim, x, y) - 0.5) * 7.0
-			var inside := minf(minf(x - pad, far - x), minf(y - pad, far - y)) + wobble
+			var inside := minf(minf(x - pad, far_x - x), minf(y - pad, far_y - y)) + wobble
 			if inside >= 0.0:
 				var spots := clampf((_n(mottle, x, y) - 0.35) * 1.6, 0.0, 1.0)
 				var color := PAPER.lerp(PAPER_DARK, spots * 0.75 + (_n(fiber, x, y) - 0.5) * 0.3)
@@ -311,7 +329,7 @@ static func _parchment_image() -> Image:
 				image.set_pixel(x, y, color)
 			else:
 				# Sombra suave um pouco para baixo e para a direita.
-				var shadow := minf(minf(x - pad - 2.0, far + 3.0 - x), minf(y - pad - 5.0, far + 6.0 - y)) + wobble
+				var shadow := minf(minf(x - pad - 2.0, far_x + 3.0 - x), minf(y - pad - 5.0, far_y + 6.0 - y)) + wobble
 				var alpha := clampf(1.0 + shadow / 7.0, 0.0, 1.0) * 0.5
 				image.set_pixel(x, y, Color(0.05, 0.02, 0.0, alpha))
 	return image

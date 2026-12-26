@@ -7,7 +7,8 @@ extends Node
 const SCALE := 0.4
 ## Onde fica cada mão (a direita; a esquerda é espelhada), em relação à âncora
 ## da câmera: [posição, giro em graus].
-const FREE := [Vector3(0.03, -0.012, 0.02), Vector3(-48.0, 14.0, 6.0)]
+## Vazia, ela segue a linha do antebraço, com as costas para cima.
+const FREE := [Vector3(0.025, 0.0, -0.045), Vector3(14.0, 14.0, 52.0)]
 const WITH_PLATE := [Vector3(0.05, -0.004, 0.012), Vector3(14.0, 0.0, 0.0)]
 const WITH_MUG := [Vector3(0.036, 0.022, 0.0), Vector3(0.0, 0.0, 0.0)]
 ## Quanto a mão se estica e em quanto tempo vai e volta.
@@ -24,7 +25,7 @@ func _init(camera: FollowCamera) -> void:
 	name = "WaiterHands"
 	for index in range(2):
 		var anchor := camera.hand_anchor(index)
-		var hand := FirstPersonHand.new(anchor, 1.0 if index == 0 else -1.0, FirstPersonHand.Pose.FIST)
+		var hand := FirstPersonHand.new(anchor, 1.0 if index == 0 else -1.0, FirstPersonHand.Pose.OPEN)
 		hand.scale = Vector3.ONE * SCALE
 		anchor.add_child(hand)
 		_hands.append(hand)
@@ -39,7 +40,10 @@ func update_hand(index: int, item: Node3D, drink: bool, delta: float) -> void:
 	if id != _held[index]:
 		_held[index] = id
 		reach(index)
-	_hands[index].set_pose(FirstPersonHand.Pose.PLATE if holding and not drink else FirstPersonHand.Pose.FIST)
+	var pose := FirstPersonHand.Pose.OPEN
+	if holding:
+		pose = FirstPersonHand.Pose.FIST if drink else FirstPersonHand.Pose.PLATE
+	_hands[index].set_pose(pose)
 	_reach[index] = maxf(_reach[index] - delta / REACH_TIME, 0.0)
 	var spot: Array = FREE if not holding else (WITH_MUG if drink else WITH_PLATE)
 	_move(index, spot, 1.0 - exp(-14.0 * delta))

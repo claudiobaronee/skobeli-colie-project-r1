@@ -24,6 +24,10 @@ uniform float grass_tile = 0.42;
 uniform float dirt_tile = 0.38;
 uniform float cobble_tile = 0.33;
 uniform vec3 grass_tint : source_color = vec3(0.92, 1.0, 0.78);
+// Relevo do chão e quanto do detalhe da foto aparece (0 = só manchas de cor):
+// baixos, para o chão combinar com os bonecos lisos.
+uniform float relief : hint_range(0.0, 2.0) = 0.4;
+uniform float photo_detail : hint_range(0.0, 1.0) = 0.5;
 
 varying vec3 world_position;
 
@@ -38,26 +42,31 @@ float outside(vec2 point, vec4 rect) {
 	return length(d);
 }
 
+// A textura misturada com uma cópia bem borrada dela mesma (um mipmap alto).
+vec3 painted(sampler2D image, vec2 uv) {
+	return mix(textureLod(image, uv, 6.0).rgb, texture(image, uv).rgb, photo_detail);
+}
+
 void fragment() {
 	vec2 p = world_position.xz;
 	float n = texture(blend_noise, p * 0.021).r;
 	float fine = texture(blend_noise, p * 0.11 + vec2(0.37, 0.11)).r;
 
 	vec2 guv = p * grass_tile;
-	vec3 grass = mix(texture(grass_albedo, guv).rgb, texture(grass_albedo, guv * 0.43 + vec2(0.21, 0.67)).rgb, 0.4);
+	vec3 grass = mix(painted(grass_albedo, guv), painted(grass_albedo, guv * 0.43 + vec2(0.21, 0.67)), 0.4);
 	grass *= grass_tint * mix(0.82, 1.08, n);
 	vec3 grass_n = texture(grass_normal, guv).rgb;
 
 	vec2 suv = p * 0.36;
-	vec3 soil = texture(soil_albedo, suv).rgb;
+	vec3 soil = painted(soil_albedo, suv);
 	vec3 soil_n = texture(soil_normal, suv).rgb;
 
 	vec2 duv = p * dirt_tile;
-	vec3 dirt = texture(dirt_albedo, duv).rgb;
+	vec3 dirt = painted(dirt_albedo, duv);
 	vec3 dirt_n = texture(dirt_normal, duv).rgb;
 
 	vec2 cuv = p * cobble_tile;
-	vec3 cobble = texture(cobble_albedo, cuv).rgb;
+	vec3 cobble = painted(cobble_albedo, cuv);
 	vec3 cobble_n = texture(cobble_normal, cuv).rgb;
 
 	// Grama com manchas de terra de floresta, que tomam conta fora do vilarejo.
@@ -83,7 +92,7 @@ void fragment() {
 
 	ALBEDO = albedo;
 	NORMAL_MAP = normal_map;
-	NORMAL_MAP_DEPTH = 1.2;
-	ROUGHNESS = mix(0.95, 0.8, plaza);
-	SPECULAR = 0.25;
+	NORMAL_MAP_DEPTH = relief;
+	ROUGHNESS = mix(1.0, 0.97, plaza);
+	SPECULAR = 0.2;
 }
