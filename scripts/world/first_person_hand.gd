@@ -22,6 +22,9 @@ const FINGERS := {
 	Pose.PLATE: preload("res://assets/godotxr_hands/pinch_flat.res"),
 	Pose.OPEN: preload("res://assets/godotxr_hands/rounded.res"),
 }
+## A mão vazia fica no meio do caminho entre os dedos dobrados e os esticados.
+const STRETCHED := preload("res://assets/godotxr_hands/default_pose.res")
+const STRETCH := 0.45
 ## Onde o modelo fica em cada pose (mão direita): posição e giro em graus. Nele
 ## os dedos apontam para -z, a palma olha para -x e o polegar fica em cima.
 const PLACES := {
@@ -42,7 +45,8 @@ const SLEEVE := Color("e9dcc0")
 ## O pulso no modelo da mão.
 const WRIST := Vector3(0.0, 0.0, 0.02)
 ## O cotovelo, em relação à âncora da mão na câmera.
-const ELBOW := Vector3(0.09, -0.3, 0.3)
+## Quase na altura da mão, para o pulso não dobrar.
+const ELBOW := Vector3(0.12, -0.14, 0.36)
 ## Quão depressa os dedos mudam de pose.
 const FINGER_SPEED := 16.0
 const ARM_SIDES := 28
@@ -98,6 +102,10 @@ func set_pose(p_pose: Pose) -> void:
 		var bone := _skeleton.find_bone(fingers.track_get_path(track).get_concatenated_subnames())
 		if bone >= 0 and fingers.track_get_type(track) == Animation.TYPE_ROTATION_3D:
 			_goal[bone] = fingers.track_get_key_value(track, 0) as Quaternion
+			if pose == Pose.OPEN:
+				var same := STRETCHED.find_track(fingers.track_get_path(track), Animation.TYPE_ROTATION_3D)
+				if same >= 0:
+					_goal[bone] = (_goal[bone] as Quaternion).slerp(STRETCHED.track_get_key_value(same, 0), STRETCH)
 	_settled = false
 
 

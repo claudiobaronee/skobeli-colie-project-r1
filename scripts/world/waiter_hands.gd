@@ -7,7 +7,8 @@ extends Node
 const SCALE := 0.4
 ## Onde fica cada mão (a direita; a esquerda é espelhada), em relação à âncora
 ## da câmera: [posição, giro em graus].
-const FREE := [Vector3(0.03, -0.012, 0.02), Vector3(-48.0, 14.0, 6.0)]
+## Vazia, ela segue a linha do antebraço, com as costas para cima.
+const FREE := [Vector3(0.025, 0.0, -0.045), Vector3(14.0, 14.0, 52.0)]
 const WITH_PLATE := [Vector3(0.05, -0.004, 0.012), Vector3(14.0, 0.0, 0.0)]
 const WITH_MUG := [Vector3(0.036, 0.022, 0.0), Vector3(0.0, 0.0, 0.0)]
 ## Quanto a mão se estica e em quanto tempo vai e volta.
