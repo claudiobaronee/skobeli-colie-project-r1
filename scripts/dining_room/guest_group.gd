@@ -275,6 +275,7 @@ func _create_visual(parent: Node3D, position: Vector3, seated: bool) -> void:
 			rig.name = "Rig_Medium"
 		character.name = "Customer_%02d" % member_index
 		character.scale = CHARACTER_SCALE
+		CharacterLook.polish(character)
 		if seated:
 			var seat: Dictionary = SEATS[member_index % SEATS.size()]
 			character.position = seat["position"]

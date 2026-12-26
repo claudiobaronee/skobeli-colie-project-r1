@@ -213,12 +213,8 @@ func _build_hint() -> void:
 	_hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# A dica é um bilhete de pergaminho pregado no alto da tela.
-	var note := UiTheme.parchment(0.0)
-	note.content_margin_left = 30
-	note.content_margin_right = 34
-	note.content_margin_top = 18
-	note.content_margin_bottom = 20
-	_hint_pill.add_theme_stylebox_override("panel", note)
+	_hint_pill.custom_minimum_size.y = UiTheme.STRIP_HEIGHT
+	_hint_pill.add_theme_stylebox_override("panel", UiTheme.parchment_strip())
 	holder.add_child(_hint_pill)
 	_hint_row = HBoxContainer.new()
 	_hint_row.add_theme_constant_override("separation", 12)
@@ -245,11 +241,12 @@ func set_hint(parts: Array) -> void:
 		child.queue_free()
 	_hint_pill.visible = not parts.is_empty()
 	for part in parts:
+		if part != parts[0]:
+			_hint_row.add_child(_make_spacer(8))
 		_hint_row.add_child(_make_key(String(part[0])))
 		var label := _make_label(30, UiIcons.INK)
 		label.text = String(part[1])
 		_hint_row.add_child(label)
-		_hint_row.add_child(_make_spacer(8))
 
 
 ## O bilhete do dia no canto; sem plano, some.

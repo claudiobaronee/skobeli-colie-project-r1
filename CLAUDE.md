@@ -50,7 +50,9 @@ descreve as regras, os controles e o cardápio.
   `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, o corte, a caça e a pesca com a ferramenta que o jogador pôs na mão); `WildTree`, `WildPlant` e `WildAnimal` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
   `Fishing` as regras da pesca, `WildModels` e `WildBow` os modelos em código. O que já se tirou fica em `GameState.wilds_taken` (chave e dia, `wild_ready` e `take_wild`).
   Ingrediente de fora tem `place` ("floresta" ou "rio"); a receita se aprende por `learned_from`.
-- `scripts/world/dungeon_tavern.gd` monta o ambiente em volta do restaurante (luz, chão, vilarejo) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
+- `default_env.tres` é o `Environment` do vilarejo (céu, luz ambiente, tonemap, SSAO, glow e névoa): mexa nele, não em código; o sol (`Sun`) e a luz fria (`CoolFillLight`) são nós da `main.tscn`. A masmorra monta o dela em `DungeonFloor`.
+  `CharacterLook` (`scripts/world/`) dá o acabamento dos bonecos (fosco, com contorno), `VillageKit._stylize` o das casas e plantas, e `foliage.gdshader` varia a cor das folhas e da grama.
+- `scripts/world/dungeon_tavern.gd` monta o que fica em volta do restaurante (chão, vilarejo) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
   e a floresta que fecha o mapa); `WildsMap.whole()` é até onde o garçom anda lá fora.
   `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e

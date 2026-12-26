@@ -729,6 +729,7 @@ func _build_player() -> void:
 	player.add_child(waiter)
 	waiter_model = waiter
 	# A roupa: a armadura vestida no manequim, com o escudo nas costas.
+	CharacterLook.polish(waiter)
 	ArmorLook.apply(waiter, GameState.equipped_armor(), false)
 	hands = []
 	for _hand in range(2):

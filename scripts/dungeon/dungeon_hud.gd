@@ -142,12 +142,8 @@ func _build_hint() -> void:
 	_hint_pill = PanelContainer.new()
 	_hint_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var note := UiTheme.parchment(0.0)
-	note.content_margin_left = 30
-	note.content_margin_right = 34
-	note.content_margin_top = 18
-	note.content_margin_bottom = 20
-	_hint_pill.add_theme_stylebox_override("panel", note)
+	_hint_pill.custom_minimum_size.y = UiTheme.STRIP_HEIGHT
+	_hint_pill.add_theme_stylebox_override("panel", UiTheme.parchment_strip())
 	holder.add_child(_hint_pill)
 	_hint_row = HBoxContainer.new()
 	_hint_row.add_theme_constant_override("separation", 12)

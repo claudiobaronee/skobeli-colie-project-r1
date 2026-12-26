@@ -1,8 +1,9 @@
 class_name DungeonTavern
 extends Node3D
-## O cenário em volta do restaurante: o fim da tarde, o chão de colisão, o vilarejo
+## O cenário em volta do restaurante: o chão de colisão, o vilarejo
 ## (Village) e, em frente à porta, na borda oeste, a boca de caverna que desce à
-## masmorra. O restaurante em si é do BuildSite. Aqui ficam também as funções que
+## masmorra. O céu, a névoa e o pós-processamento ficam em default_env.tres, e o
+## sol e a luz fria em main.tscn. O restaurante em si é do BuildSite. Aqui ficam também as funções que
 ## carregam os modelos KayKit, usadas no jogo todo.
 ##
 ## Modelos do KayKit Dungeon Remastered (CC0), em assets/kaykit_dungeon/.
@@ -35,71 +36,12 @@ func _init(p_room_width: float, p_room_size: float, p_entrance_z: float) -> void
 
 
 func _ready() -> void:
-	_build_environment()
 	_build_floor()
 	var gate := DungeonGate.new()
 	gate.position = cave_center(entrance_z)
 	add_child(gate)
 	add_child(Village.new(room_width, room_size, entrance_z))
 	add_child(ScreenGrade.new())
-
-
-## Fim de tarde: céu azul escuro em cima e laranja no horizonte, o sol baixo
-## atrás da floresta do oeste (sombras compridas), luz ambiente fraca para as
-## velas e tochas de dentro ainda pesarem, e uma névoa da cor do horizonte que
-## apaga o fundo da floresta.
-func _build_environment() -> void:
-	var world := WorldEnvironment.new()
-	var environment := Environment.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("1f2c52")
-	sky_material.sky_horizon_color = Color("d98a5c")
-	sky_material.sky_curve = 0.12
-	sky_material.ground_horizon_color = Color("5a4048")
-	sky_material.ground_bottom_color = Color("1c1820")
-	sky_material.sun_angle_max = 12.0
-	var sky := Sky.new()
-	sky.sky_material = sky_material
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("7a7aa8")
-	environment.ambient_light_energy = 0.45
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.fog_enabled = true
-	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color("8a6a70")
-	environment.fog_sky_affect = 0.0
-	environment.fog_depth_begin = 24.0
-	environment.fog_depth_end = 75.0
-	environment.glow_enabled = true
-	environment.glow_intensity = 0.9
-	environment.glow_bloom = 0.05
-	environment.glow_hdr_threshold = 0.9
-	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 0.95
-	CaveDressing.refine_environment(environment, Color("c8a8a0"), 0.004)
-	world.environment = environment
-	add_child(world)
-
-	# O sol baixo, vindo do oeste (de trás do morro da caverna).
-	var sun := DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-14.0, -100.0, 0.0)
-	sun.light_color = Color("ffb27a")
-	sun.light_energy = 0.9
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70.0
-	add_child(sun)
-	# Uma luz fria e fraca de cima dá forma aos objetos do lado da sombra.
-	var fill := DirectionalLight3D.new()
-	fill.name = "CoolFillLight"
-	fill.rotation_degrees = Vector3(-60.0, 40.0, 0.0)
-	fill.light_color = Color("8fa0d8")
-	fill.light_energy = 0.18
-	add_child(fill)
 
 
 func _build_floor() -> void:

@@ -205,7 +205,7 @@ static func tile_surface(tiles: Array, tile_size: float, tile_origin: Callable, 
 
 # --- Luz e atmosfera (Forward+) ----------------------------------------------------
 
-## O acabamento de luz comum à taverna e à masmorra: tonemap AgX, oclusão de
+## O acabamento de luz da masmorra (o do vilarejo é default_env.tres): tonemap AgX, oclusão de
 ## ambiente e luz de rebote moderadas, brilho só no que passa do branco (as
 ## chamas) e uma névoa volumétrica fraca, que faz as tochas e as fendas
 ## desenharem fachos. No renderizador de compatibilidade isso é ignorado.

@@ -13,6 +13,11 @@ const NATURE_DIR := "res://assets/quaternius_nature/"
 const TEXTURE_DIR := "res://assets/polyhaven/"
 const TERRAIN_SHADER := preload("res://scripts/world/terrain.gdshader")
 const ROCK_SHADER := preload("res://scripts/world/triplanar_rock.gdshader")
+const FOLIAGE_SHADER := preload("res://scripts/world/foliage.gdshader")
+
+## O relevo das texturas de madeira, pedra e reboco (1 = o do arquivo): baixo,
+## para as casas combinarem com os bonecos lisos.
+const SURFACE_RELIEF := 0.55
 
 ## Cada módulo de parede tem 2 m de largura e 3,12 m de altura.
 const MODULE := 2.0
@@ -44,11 +49,50 @@ static func nature(piece: String) -> Node3D:
 static func _instance(path: String) -> Node3D:
 	if not _scenes.has(path):
 		_scenes[path] = load(path)
+		_stylize(_scenes[path] as PackedScene)
 	var scene := _scenes[path] as PackedScene
 	if scene == null:
 		push_error("Could not load village asset: " + path)
 		return Node3D.new()
 	return scene.instantiate() as Node3D
+
+
+## Ajusta, uma vez, os materiais das malhas de um modelo: folhas, grama e flores
+## ganham o foliage.gdshader (a cor varia de uma planta para a outra) e o resto
+## fica fosco e com menos relevo. As malhas são divididas por todas as cópias.
+static func _stylize(scene: PackedScene) -> void:
+	if scene == null:
+		return
+	var model := scene.instantiate()
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (node as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for surface in range(mesh.get_surface_count()):
+			var material := mesh.surface_get_material(surface) as StandardMaterial3D
+			if material == null:
+				continue
+			var kind := material.resource_name
+			if kind.begins_with("Leaves") or kind.begins_with("Grass") or kind.begins_with("Flowers"):
+				mesh.surface_set_material(surface, _foliage_material(material))
+			elif not kind.begins_with("MI_Metal") and not kind.begins_with("MI_WindowGlass"):
+				material.normal_scale = SURFACE_RELIEF
+				material.metallic_specular = 0.25
+	model.free()
+
+
+static func _foliage_material(source: StandardMaterial3D) -> ShaderMaterial:
+	var key := "foliage_%s_%d" % [source.resource_name, source.albedo_texture.get_rid().get_id() if source.albedo_texture != null else 0]
+	if not _materials.has(key):
+		var material := ShaderMaterial.new()
+		material.resource_name = source.resource_name
+		material.shader = FOLIAGE_SHADER
+		material.set_shader_parameter("albedo_texture", source.albedo_texture)
+		material.set_shader_parameter("albedo_color", source.albedo_color)
+		material.set_shader_parameter("use_vertex_color", source.vertex_color_use_as_albedo)
+		material.set_shader_parameter("scissor", source.alpha_scissor_threshold if source.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.0)
+		_materials[key] = material
+	return _materials[key]
 
 
 ## Troca o material de todas as malhas do modelo.
@@ -166,7 +210,7 @@ static func window_material() -> StandardMaterial3D:
 		material.roughness = 0.3
 		material.emission_enabled = true
 		material.emission = WINDOW_LIGHT
-		material.emission_energy_multiplier = 1.3
+		material.emission_energy_multiplier = 1.1
 		_materials["window"] = material
 	return _materials["window"]
 
@@ -312,10 +356,12 @@ static func surface_material(kind: String, tint := Color.WHITE) -> StandardMater
 	material.albedo_color = tint
 	material.normal_enabled = true
 	material.normal_texture = load(map[1])
+	material.normal_scale = SURFACE_RELIEF
 	material.uv1_triplanar = true
 	material.uv1_world_triplanar = true
 	material.uv1_scale = Vector3.ONE * float(map[2])
-	material.roughness = 0.9
+	material.roughness = 1.0
+	material.metallic_specular = 0.25
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_materials[key] = material
 	return material

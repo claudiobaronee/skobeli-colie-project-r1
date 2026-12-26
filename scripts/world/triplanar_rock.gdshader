@@ -14,6 +14,8 @@ uniform float rock_tile = 0.35;
 uniform float grass_tile = 0.42;
 uniform float grass_amount = 0.0;
 uniform float sharpness = 4.0;
+// Relevo da pedra (1 = o da textura).
+uniform float relief : hint_range(0.0, 1.0) = 0.6;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -24,7 +26,8 @@ void vertex() {
 }
 
 vec3 unpack(vec3 c) {
-	return c * 2.0 - 1.0;
+	vec3 v = c * 2.0 - 1.0;
+	return vec3(v.xy * relief, v.z);
 }
 
 void fragment() {
@@ -53,6 +56,6 @@ void fragment() {
 
 	ALBEDO = albedo;
 	NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
-	ROUGHNESS = 0.92;
-	SPECULAR = 0.3;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.2;
 }
