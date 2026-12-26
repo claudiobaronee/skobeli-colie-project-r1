@@ -39,7 +39,7 @@ const UPGRADE_PATHS: Array[String] = [
 ]
 
 ## As peças de armadura, set por set, na ordem dos espaços (elmo, peitoral,
-## escudo, botas). Só se acham na masmorra.
+## escudo, botas). Vêm da masmorra ou da bancada (ArmorData.recipe).
 const ARMOR_PATHS: Array[String] = [
 	"res://data/armor/couro_elmo.tres",
 	"res://data/armor/couro_peitoral.tres",
@@ -57,6 +57,14 @@ const ARMOR_PATHS: Array[String] = [
 	"res://data/armor/rei_peitoral.tres",
 	"res://data/armor/rei_escudo.tres",
 	"res://data/armor/rei_botas.tres",
+	"res://data/armor/bronze_elmo.tres",
+	"res://data/armor/bronze_peitoral.tres",
+	"res://data/armor/bronze_escudo.tres",
+	"res://data/armor/bronze_botas.tres",
+	"res://data/armor/prata_elmo.tres",
+	"res://data/armor/prata_peitoral.tres",
+	"res://data/armor/prata_escudo.tres",
+	"res://data/armor/prata_botas.tres",
 ]
 
 ## O que sai das paredes mineradas da masmorra (MineralData). Minério novo:
@@ -64,7 +72,13 @@ const ARMOR_PATHS: Array[String] = [
 const MINERAL_PATHS: Array[String] = [
 	"res://data/minerals/pedra.tres",
 	"res://data/minerals/carvao.tres",
+	"res://data/minerals/cobre.tres",
+	"res://data/minerals/estanho.tres",
 	"res://data/minerals/ferro.tres",
+	"res://data/minerals/prata.tres",
+	"res://data/minerals/granito.tres",
+	"res://data/minerals/basalto.tres",
+	"res://data/minerals/obsidiana.tres",
 ]
 
 ## O que vai na barra de 1 a 9 da masmorra (ToolData): espadas, picaretas e
@@ -74,20 +88,27 @@ const TOOL_PATHS: Array[String] = [
 	"res://data/tools/picareta_de_pedra.tres",
 	"res://data/tools/espada_de_pedra.tres",
 	"res://data/tools/tocha_de_carvao.tres",
+	"res://data/tools/picareta_de_bronze.tres",
+	"res://data/tools/espada_de_bronze.tres",
 	"res://data/tools/picareta_de_ferro.tres",
 	"res://data/tools/espada_de_ferro.tres",
+	"res://data/tools/picareta_de_prata.tres",
+	"res://data/tools/espada_de_prata.tres",
 ]
 ## A espada com que todo explorador começa (não se fabrica nem se perde).
 const STARTER_TOOL := "espada_velha"
 
 ## Os sets: nome, o bônus de vestir as quatro peças (em texto, para o painel)
 ## e o que ele muda: corações a mais, segundos a mais de tocha, dano a mais
-## do golpe de espada. As peças de um set "boss" só caem do Rei Esqueleto.
+## do golpe de espada, força a mais para cavar ("mining"). As peças de um set
+## "boss" só caem do Rei Esqueleto, e as de um "crafted" só se fabricam.
 const ARMOR_SETS := {
 	"couro_do_batedor": {"name": "Couro do Batedor", "bonus": "A tocha dura 30 s a mais", "torch": 30.0},
 	"ferro_da_guarda": {"name": "Ferro da Guarda", "bonus": "+2 corações", "hearts": 2},
 	"pele_do_barbaro": {"name": "Pele do Bárbaro", "bonus": "O golpe de espada tira o dobro", "damage": 1},
 	"reliquias_do_rei": {"name": "Relíquias do Rei", "bonus": "+1 coração e +1 de dano", "hearts": 1, "damage": 1, "boss": true},
+	"bronze_do_mineiro": {"name": "Bronze do Mineiro", "bonus": "Cada golpe cava mais", "mining": 1, "crafted": true},
+	"prata_da_lua": {"name": "Prata da Lua", "bonus": "+1 coração e a tocha dura 60 s a mais", "hearts": 1, "torch": 60.0, "crafted": true},
 }
 
 static var _ingredients: Dictionary = {}
@@ -197,6 +218,28 @@ static func tool(id: String) -> ToolData:
 		if item.id == id:
 			return item
 	return null
+
+
+## A picareta mais simples que quebra um mineral de `min_tier`, ou null.
+static func pickaxe_for(min_tier: int) -> ToolData:
+	var best: ToolData = null
+	for item in tools():
+		if item.kind == ToolData.Kind.PICKAXE and item.mining_tier >= min_tier and (best == null or item.mining_tier < best.mining_tier):
+			best = item
+	return best
+
+
+## Uma receita da bancada como texto: "5 pedra, 2 ferro".
+static func recipe_text(materials: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for mineral_id in materials:
+		parts.append("%d %s" % [int(materials[mineral_id]), short_mineral(String(mineral_id)).to_lower()])
+	return ", ".join(parts)
+
+
+## O nome curto de um mineral: "Ferro" em vez de "Minério de ferro".
+static func short_mineral(id: String) -> String:
+	return item_name(id).trim_prefix("Minério de ").capitalize()
 
 
 static func mineral(id: String) -> MineralData:

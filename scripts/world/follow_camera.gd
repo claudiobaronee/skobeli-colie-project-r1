@@ -37,6 +37,8 @@ const BOB_SIZE := 0.012
 
 var target: Node3D
 var _camera: Camera3D
+## Até onde ela vê, em metros (o padrão do Godot; a masmorra encurta).
+var view_distance := 4000.0
 ## Inclinação para cima e para baixo, em radianos.
 var _pitch := deg_to_rad(PITCH_DEGREES)
 var _key_turn_velocity := 0.0
@@ -65,6 +67,7 @@ func _ready() -> void:
 	_add_key_action("camera_right", KEY_RIGHT)
 
 	_camera = Camera3D.new()
+	_camera.far = view_distance
 	_camera.name = "Camera"
 	_camera.fov = FOV
 	_camera.near = 0.1

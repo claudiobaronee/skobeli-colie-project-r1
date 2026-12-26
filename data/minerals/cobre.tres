@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MineralData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/mineral_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/copper_ore.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "cobre"
+name = "Minério de cobre"
+icon = ExtResource("2_icon")
+hardness = 5
+min_yield = 1
+max_yield = 1
+vein_color = Color(0.16, 0.62, 0.5, 1)
+min_level = 1
+vein_chance = 0.045
+min_tier = 1

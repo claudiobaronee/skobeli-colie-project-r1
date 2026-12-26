@@ -7,7 +7,7 @@ extends Resource
 
 enum Kind { SWORD, PICKAXE, TORCH }
 ## O desenho do modelo na mão (ToolModels).
-enum Look { OLD, STONE, IRON }
+enum Look { OLD, STONE, IRON, BRONZE, SILVER }
 
 @export var id: String
 @export var name: String
@@ -24,6 +24,8 @@ enum Look { OLD, STONE, IRON }
 @export var recipe: Dictionary = {}
 ## Quantas unidades saem de uma fabricação (as tochas saem várias).
 @export var makes := 1
+## A era dela (Era.LIST), que a separa na bancada.
+@export var era := 0
 ## A cor da lâmina, da cabeça da picareta (o boneco na mão).
 @export var color := Color("cfd6db")
 ## Ordem na bancada de trabalho.
@@ -40,10 +42,7 @@ func is_craftable() -> bool:
 
 ## A receita como texto: "5 pedra, 2 minério de ferro".
 func recipe_text() -> String:
-	var parts: PackedStringArray = []
-	for mineral_id in recipe:
-		parts.append("%d %s" % [int(recipe[mineral_id]), Catalog.item_name(String(mineral_id)).to_lower()])
-	return ", ".join(parts)
+	return Catalog.recipe_text(recipe)
 
 
 ## Uma linha do que ela faz, para as dicas.

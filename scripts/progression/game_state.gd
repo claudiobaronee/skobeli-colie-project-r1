@@ -483,10 +483,10 @@ static func full_set() -> String:
 
 
 ## Tudo o que a armadura vestida dá, peças e set somados: hearts (total de
-## corações), reduction, block, dash_cooldown, torch (segundos a mais) e
-## damage (dano a mais do golpe).
+## corações), reduction, block, dash_cooldown, torch (segundos a mais),
+## damage (dano a mais do golpe) e mining (força a mais para cavar).
 static func armor_stats() -> Dictionary:
-	var stats := {"hearts": BASE_HEARTS, "reduction": 0.0, "block": 0.0, "dash_cooldown": 0.0, "torch": 0.0, "damage": 0, "set": ""}
+	var stats := {"hearts": BASE_HEARTS, "reduction": 0.0, "block": 0.0, "dash_cooldown": 0.0, "torch": 0.0, "damage": 0, "mining": 0, "set": ""}
 	for piece in equipped_armor():
 		stats["hearts"] += piece.hearts
 		stats["reduction"] += piece.reduction
@@ -500,15 +500,20 @@ static func armor_stats() -> Dictionary:
 		stats["hearts"] += int(bonus.get("hearts", 0))
 		stats["torch"] += float(bonus.get("torch", 0.0))
 		stats["damage"] += int(bonus.get("damage", 0))
+		stats["mining"] += int(bonus.get("mining", 0))
 	return stats
 
 
 ## Peças que ainda não foram achadas, para os baús e os esqueletos sortearem.
-## As dos sets "boss" só saem com `from_boss`: o rei as deixa cair.
+## As dos sets "boss" só saem com `from_boss`: o rei as deixa cair. As dos sets
+## "crafted" só se fabricam.
 static func missing_armor(from_boss := false) -> Array[ArmorData]:
 	var list: Array[ArmorData] = []
 	for piece in Catalog.armors():
-		if not armor_owned.has(piece.id) and bool(Catalog.ARMOR_SETS[piece.set_id].get("boss", false)) == from_boss:
+		var piece_set: Dictionary = Catalog.ARMOR_SETS[piece.set_id]
+		if bool(piece_set.get("crafted", false)):
+			continue
+		if not armor_owned.has(piece.id) and bool(piece_set.get("boss", false)) == from_boss:
 			list.append(piece)
 	return list
 
@@ -541,11 +546,20 @@ static func hotbar_tool(slot: int) -> ToolData:
 	return Catalog.tool(hotbar[slot])
 
 
-## No primeiro espaço vazio da barra (se ela ainda não tem a ferramenta).
+## No primeiro espaço vazio da barra (se ela ainda não tem a ferramenta). Com a
+## barra cheia, fica no lugar da mais antiga do mesmo tipo.
 static func _put_on_hotbar(tool_id: String) -> void:
 	if hotbar.has(tool_id):
 		return
 	var free := hotbar.find("")
+	if free < 0:
+		var item := Catalog.tool(tool_id)
+		for slot in range(hotbar.size()):
+			var other := Catalog.tool(hotbar[slot])
+			if item == null or other == null or other.id == Catalog.STARTER_TOOL or other.kind != item.kind or other.era >= item.era:
+				continue
+			if free < 0 or other.era < Catalog.tool(hotbar[free]).era:
+				free = slot
 	if free >= 0:
 		hotbar[free] = tool_id
 
@@ -563,12 +577,25 @@ static func why_not_craft(item: ToolData, backpack: Dictionary = {}) -> String:
 		return "Não se fabrica."
 	if debug_mode or (not item.stacks() and tool_count(item.id) > 0):
 		return "Você já tem."
-	var missing: PackedStringArray = []
-	for mineral_id in item.recipe:
-		var lacking := int(item.recipe[mineral_id]) - craft_stock(String(mineral_id), backpack)
+	return _missing_materials(item.recipe, backpack)
+
+
+## O mesmo para uma peça de armadura.
+static func why_not_craft_armor(piece: ArmorData) -> String:
+	if piece == null or not piece.is_craftable():
+		return "Não se fabrica."
+	if owns_armor(piece.id):
+		return "Você já tem."
+	return _missing_materials(piece.recipe, {})
+
+
+static func _missing_materials(recipe: Dictionary, backpack: Dictionary) -> String:
+	var missing := {}
+	for mineral_id in recipe:
+		var lacking := int(recipe[mineral_id]) - craft_stock(String(mineral_id), backpack)
 		if lacking > 0:
-			missing.append("%d %s" % [lacking, Catalog.item_name(String(mineral_id)).to_lower()])
-	return "Falta " + ", ".join(missing) + "." if not missing.is_empty() else ""
+			missing[mineral_id] = lacking
+	return "Falta " + Catalog.recipe_text(missing) + "." if not missing.is_empty() else ""
 
 
 ## Fabrica: gasta primeiro o que está na mochila (que muda no lugar) e
@@ -576,8 +603,29 @@ static func why_not_craft(item: ToolData, backpack: Dictionary = {}) -> String:
 static func craft(item: ToolData, backpack: Dictionary = {}) -> bool:
 	if why_not_craft(item, backpack) != "":
 		return false
-	for mineral_id in item.recipe:
-		var needed := int(item.recipe[mineral_id])
+	_spend_materials(item.recipe, backpack)
+	tools[item.id] = tool_count(item.id) + item.makes
+	_put_on_hotbar(item.id)
+	save_game()
+	return true
+
+
+## Fabrica uma peça de armadura com os minerais de casa; ela vai para o
+## manequim, e já vestida se o espaço dela estava vazio.
+static func craft_armor(piece: ArmorData) -> bool:
+	if why_not_craft_armor(piece) != "":
+		return false
+	_spend_materials(piece.recipe, {})
+	armor_owned.append(piece.id)
+	if equipped_piece(piece.slot_key()) == null:
+		armor_equipped[piece.slot_key()] = piece.id
+	save_game()
+	return true
+
+
+static func _spend_materials(recipe: Dictionary, backpack: Dictionary) -> void:
+	for mineral_id in recipe:
+		var needed := int(recipe[mineral_id])
 		var from_bag := mini(needed, int(backpack.get(mineral_id, 0)))
 		if from_bag > 0:
 			backpack[mineral_id] = int(backpack[mineral_id]) - from_bag
@@ -587,10 +635,6 @@ static func craft(item: ToolData, backpack: Dictionary = {}) -> bool:
 			minerals[mineral_id] = mineral_stock(String(mineral_id)) - (needed - from_bag)
 			if int(minerals[mineral_id]) <= 0:
 				minerals.erase(mineral_id)
-	tools[item.id] = tool_count(item.id) + item.makes
-	_put_on_hotbar(item.id)
-	save_game()
-	return true
 
 
 ## Gasta uma unidade (uma tocha fincada). A que acaba sai da barra. No modo

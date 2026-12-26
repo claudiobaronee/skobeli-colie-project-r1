@@ -3,7 +3,8 @@ extends RefCounted
 ## As espadas e picaretas modeladas em código, em facetas, no estilo dos
 ## modelos KayKit. As formas vêm de LowPoly. Há um desenho por
 ## ToolData.Look: a velha é gasta e enferrujada, a de pedra é lascada e
-## amarrada com corda, a de ferro é polida e tem guarda curva.
+## amarrada com corda, a de bronze é larga e curta, a de ferro é polida e tem
+## guarda curva, e a de prata é comprida, fina e tem pedras azuis.
 ##
 ## Todas ficam de pé, com o cabo na origem (onde a mão segura), em metros.
 
@@ -13,6 +14,7 @@ const CORD := Color("c9ab76")
 const BRASS := Color("d9a441")
 const RUST := Color("8a4a2a")
 const GEM := Color("c4303a")
+const BLUE_GEM := Color("3a6ae0")
 
 
 static func sword(look: ToolData.Look, color: Color) -> Node3D:
@@ -42,6 +44,19 @@ static func _build_sword(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumb
 			for height in [0.158, 0.172, 0.186]:
 				_cord_loop(matte, rng, Vector3(0.0, height, 0.0), Vector3(0.041, 0.0, 0.0), Vector3(0.0, 0.0, 0.025))
 			LowPoly.knob(matte, rng, Vector3(0.0, -0.085, 0.0), 0.028, color.darkened(0.15))
+		ToolData.Look.BRONZE:
+			_blade(metal, rng, color, 0.66, 0.045, false)
+			_guard(metal, rng, color.darkened(0.3), 0.095, -0.02)
+			_grip(matte, rng, -0.07, 0.1, 0.02, LEATHER, true)
+			LowPoly.knob(metal, rng, Vector3(0.0, -0.092, 0.0), 0.036, color.darkened(0.2))
+		ToolData.Look.SILVER:
+			_blade(metal, rng, color, 0.84, 0.032, false)
+			_guard(metal, rng, color.darkened(0.2), 0.15, 0.06)
+			_grip(matte, rng, -0.085, 0.1, 0.018, Color("2a3560"), true)
+			LowPoly.knob(metal, rng, Vector3(0.0, -0.108, 0.0), 0.032, color)
+			for side in [-1.0, 1.0]:
+				LowPoly.knob(metal, rng, Vector3(0.0, -0.108, side * 0.025), 0.015, BLUE_GEM)
+				LowPoly.knob(metal, rng, Vector3(0.0, 0.122, side * 0.024), 0.017, BLUE_GEM)
 		ToolData.Look.IRON:
 			_blade(metal, rng, color, 0.76, 0.036, false)
 			_guard(metal, rng, color.darkened(0.45), 0.135, 0.045)
@@ -158,7 +173,7 @@ static func _build_pickaxe(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNu
 		LowPoly.section(Vector3(0.0, 0.612, 0.0), Vector3.RIGHT, Vector3.BACK, LowPoly.ring(8, 0.034, 0.031)),
 	], [dark], 0.05)
 	for side in [-1.0, 1.0]:
-		LowPoly.knob(metal, rng, Vector3(0.0, 0.565, side * 0.038), 0.013, BRASS)
+		LowPoly.knob(metal, rng, Vector3(0.0, 0.565, side * 0.038), 0.013, BLUE_GEM if look == ToolData.Look.SILVER else BRASS)
 
 
 ## O cabo: madeira de oito lados que afina no meio e alarga embaixo, com a

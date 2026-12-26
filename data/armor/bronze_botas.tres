@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "bronze_botas"
+name = "Grevas de Bronze"
+set_id = "bronze_do_mineiro"
+slot = 3
+recipe = {"cobre": 4, "estanho": 1}
+era = 1
+hearts = 0
+reduction = 0.03
+block = 0
+dash_cooldown = 0.05
+parts = Array[String](["Knight/Knight_LegLeft", "Knight/Knight_LegRight"])
+hides = Array[String](["legs"])
+tint = Color(1, 0.66, 0.36, 1)
+shield_color = Color(0.72, 0.45, 0.2, 1)
+shield_trim = Color(0.35, 0.5, 0.42, 1)
+shield_round = true

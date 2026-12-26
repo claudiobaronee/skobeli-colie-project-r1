@@ -5,8 +5,10 @@ extends Node3D
 ## metros (positivo = rocha, negativo = ar) e cada golpe tira rocha só de uma
 ## área em volta de onde acertou, abrindo uma cratera (dig). A superfície é
 ## refeita por "surface nets" em pedaços de CHUNK × CHUNK colunas: ao cavar,
-## só os pedaços em volta do golpe são refeitos, a malha e a colisão. O chão e
-## o teto dos túneis são os do andar (DungeonFloor); a rocha só faz os lados.
+## só os pedaços em volta do golpe são refeitos, a malha e a colisão. O chão é
+## o do andar (DungeonFloor), plano; a rocha faz os lados e o teto: reto nas
+## salas de tijolo, alto e torto nas cavernas (layout.cave) e, nos túneis, o que
+## o golpe abrir. A conta da malha roda em várias threads (_compute_chunk).
 ##
 ## O que se cava vem do ladrilho do layout: o veio dele (layout.vein_at) diz o
 ## mineral de cada ponto. Minério duro tira menos por golpe
@@ -36,8 +38,8 @@ signal refused(point: Vector3, reason: String)
 const STONE := "pedra"
 const TILE := DungeonLayout.TILE
 const VOXEL := 0.4
-## Pontos na altura: de 0,2 m a 3,0 m (passa do teto, que fica em 2,4 m).
-const HEIGHT := 8
+## Pontos na altura: de 0,2 m a 5,4 m. A última fileira é sempre rocha.
+const HEIGHT := 14
 const TOP := HEIGHT * VOXEL
 const CHUNK := 8
 ## Quanta rocha (m³) dá um item.
@@ -49,6 +51,8 @@ const DIG_RADIUS_PER_POWER := 0.13
 const DIG_RADIUS_MAX := 1.3
 const DIG_STRENGTH := 1.6
 const DIG_STRETCH_Y := 2.3
+## Para cima a área quase não se estica, para o túnel não virar um poço.
+const DIG_STRETCH_UP := 1.1
 ## A primeira fileira, junto do chão, sai mais fácil (o túnel fica plano).
 const FLOOR_BONUS := 2.5
 ## Fileiras que precisam estar livres para uma coluna contar como passagem
@@ -58,10 +62,17 @@ const SHADER := preload("res://scripts/world/rock_mass.gdshader")
 const COLLISION_LAYER := DungeonTavern.WALL_LAYER | 1
 const BEDROCK_THICKNESS := 8.0
 const NO_TILE := Vector2i(-99999, -99999)
+## O teto das salas de tijolo e dos bolsões.
+const ROOM_CEILING := 2.4
+## O quanto a parede das cavernas entra e sai, em metros, e a que distância da
+## borda do ladrilho a passagem fica sempre livre.
+const CAVE_LUMP := 0.75
+const CAVE_CLEAR := 0.45
+enum Space { ROCK, ROOM, CAVE }
 
 var layout: DungeonLayout
-## As paredes de tijolo na frente da rocha: [{"node": Node3D, "rect": Rect2}]
-## (rect no chão, em x e z).
+## As paredes de tijolo na frente da rocha: [{"node": Node3D, "rect": Rect2
+## (no chão, em x e z), "low" e "high": de que altura a que altura}].
 var covers: Array[Dictionary] = []
 ## Pontos nas colunas x e z.
 var columns := Vector2i.ZERO
@@ -75,24 +86,32 @@ var _noise: FastNoiseLite
 var _chunks: Dictionary = {}
 var _shapes: Dictionary = {}
 var _body: StaticBody3D
-var _room_tiles: Dictionary = {}
+## O teto das salas mais altas: índice da sala -> metros (a do trono).
+var _tall_rooms: Dictionary = {}
+## Por ladrilho, com uma volta de rocha em torno do andar: que espaço é
+## (Space) e a altura do teto dele.
+var _spaces := PackedByteArray()
+var _ceilings := PackedFloat32Array()
+var _grid := Vector2i.ZERO
+## A cor do veio de cada mineral (as threads leem daqui, não do Catalog).
+var _vein_colors: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _built := false
 
 
-func _init(p_layout: DungeonLayout) -> void:
+func _init(p_layout: DungeonLayout, tall_rooms := {}) -> void:
 	name = "RockMass"
 	layout = p_layout
+	_tall_rooms = tall_rooms
+	for mineral in Catalog.minerals():
+		if mineral.vein_color.a > 0.0:
+			_vein_colors[mineral.id] = Color(mineral.vein_color, 1.0)
 	_rng.seed = layout.seed_value + 77
 	_noise = FastNoiseLite.new()
 	_noise.seed = layout.seed_value
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = 0.7
-	for room in layout.rooms:
-		var rect: Rect2i = room["rect"]
-		for x in range(rect.position.x, rect.end.x):
-			for y in range(rect.position.y, rect.end.y):
-				_room_tiles[Vector2i(x, y)] = true
+	_map_spaces()
 	var span := DungeonLayout.GRID * DungeonLayout.CELL
 	columns = Vector2i(roundi(span.x * TILE / VOXEL), roundi(span.y * TILE / VOXEL))
 	_fill()
@@ -116,11 +135,37 @@ func build_now() -> void:
 		return
 	_built = true
 	var count := _chunk_count()
+	var chunks: Array = []
 	for cx in range(count.x):
 		for cz in range(count.y):
 			# Pedaço sem nada aberto por perto é rocha pura: não tem superfície.
 			if _near_open(Vector2i(cx, cz)):
-				_rebuild_chunk(Vector2i(cx, cz))
+				chunks.append(Vector2i(cx, cz))
+	_rebuild_chunks(chunks)
+
+
+## Refaz vários pedaços: a conta em paralelo, a malha e a colisão aqui.
+func _rebuild_chunks(chunks: Array) -> void:
+	var results: Array = []
+	results.resize(chunks.size())
+	_in_parallel(chunks.size(), func(index: int) -> void: results[index] = _compute_chunk(chunks[index]))
+	for result: Dictionary in results:
+		_apply_chunk(result)
+
+
+## Quantas threads fazem a conta. Mais do que isso piora: elas disputam os
+## mesmos vetores e, com 24, a conta sai mais lenta que numa só.
+const THREADS := 4
+
+
+## Roda task(0) a task(count - 1) nas threads do Godot e espera todas.
+static func _in_parallel(count: int, task: Callable) -> void:
+	if count <= 1:
+		for index in range(count):
+			task.call(index)
+		return
+	var group := WorkerThreadPool.add_group_task(task, count, THREADS, true)
+	WorkerThreadPool.wait_for_group_task_completion(group)
 
 
 func _near_open(chunk: Vector2i) -> bool:
@@ -139,11 +184,11 @@ func _index(x: int, y: int, z: int) -> int:
 	return (z * columns.x + x) * HEIGHT + y
 
 
-## O valor do ponto; fora da altura é ar, fora do andar é rocha.
+## O valor do ponto; embaixo do chão é ar, fora do andar e em cima é rocha.
 func sample(x: int, y: int, z: int) -> float:
-	if y < 0 or y >= HEIGHT:
+	if y < 0:
 		return -1.0
-	if x < 0 or z < 0 or x >= columns.x or z >= columns.y:
+	if y >= HEIGHT or x < 0 or z < 0 or x >= columns.x or z >= columns.y:
 		return 1.0
 	return density[_index(x, y, z)]
 
@@ -152,42 +197,94 @@ static func point_position(x: int, y: int, z: int) -> Vector3:
 	return Vector3((x + 0.5) * VOXEL, (y + 0.5) * VOXEL, (z + 0.5) * VOXEL)
 
 
-## A rocha começa cheia, menos nas salas e nos bolsões. Em volta das salas a
-## borda é reta (a parede de tijolo cobre); em volta dos bolsões ela é
-## calombuda, empurrada por um ruído.
-func _fill() -> void:
-	density.resize(columns.x * columns.y * HEIGHT)
-	density.fill(1.0)
-	var near: Dictionary = {}
+## Que espaço é cada ladrilho e o teto dele.
+func _map_spaces() -> void:
+	_grid = DungeonLayout.GRID * DungeonLayout.CELL + Vector2i.ONE * 2
+	_spaces.resize(_grid.x * _grid.y)
+	_ceilings.resize(_grid.x * _grid.y)
+	_ceilings.fill(ROOM_CEILING)
 	for tile: Vector2i in layout.floor_tiles:
-		for dx in range(-1, 2):
-			for dy in range(-1, 2):
-				near[tile + Vector2i(dx, dy)] = true
-	for z in range(columns.y):
-		for x in range(columns.x):
-			var px := (x + 0.5) * VOXEL
-			var pz := (z + 0.5) * VOXEL
-			if not near.has(Vector2i(floori(px / TILE), floori(pz / TILE))):
-				continue
-			var room_distance := _signed_distance(px, pz, true)
-			var open_distance := _signed_distance(px, pz, false)
-			for y in range(HEIGHT):
-				var lump := _noise.get_noise_3d(px, (y + 0.5) * VOXEL, pz) * 0.45
-				var value := minf(room_distance, open_distance + lump) / VOXEL
-				density[_index(x, y, z)] = clampf(value, -1.0, 1.0)
+		_spaces[_tile_index(tile)] = Space.CAVE
+		_ceilings[_tile_index(tile)] = float(layout.cave.get(tile, ROOM_CEILING))
+	for index in range(layout.rooms.size()):
+		var rect: Rect2i = layout.rooms[index]["rect"]
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				_spaces[_tile_index(Vector2i(x, y))] = Space.ROOM
+				_ceilings[_tile_index(Vector2i(x, y))] = float(_tall_rooms.get(index, ROOM_CEILING))
+
+
+func _tile_index(tile: Vector2i) -> int:
+	return (tile.y + 1) * _grid.x + tile.x + 1
+
+
+## A rocha começa cheia, menos nos espaços abertos. As salas têm a borda e o
+## teto retos (a parede de tijolo cobre os lados); as cavernas, as galerias e os
+## bolsões são calombudos, empurrados por um ruído.
+func _fill() -> void:
+	var rows: Array = []
+	rows.resize(columns.y)
+	_in_parallel(columns.y, func(z: int) -> void: rows[z] = _fill_row(z))
+	for row: PackedFloat32Array in rows:
+		density.append_array(row)
 	initial = density.duplicate()
 
 
-## Distância do ponto à borda do espaço aberto (negativa dentro dele): só as
-## salas (rooms) ou só o resto do chão aberto (os bolsões).
-func _signed_distance(px: float, pz: float, rooms: bool) -> float:
-	var tile := Vector2i(floori(px / TILE), floori(pz / TILE))
-	var inside := _open_kind(tile, rooms)
+func _fill_row(z: int) -> PackedFloat32Array:
+	var row := PackedFloat32Array()
+	row.resize(columns.x * HEIGHT)
+	row.fill(1.0)
+	var pz := (z + 0.5) * VOXEL
+	var tile_z := floori(pz / TILE)
+	for x in range(columns.x):
+		var px := (x + 0.5) * VOXEL
+		var tile := Vector2i(floori(px / TILE), tile_z)
+		var near := 0
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				near |= 1 << _spaces[_tile_index(tile + Vector2i(dx, dz))]
+		var by_room := near & (1 << Space.ROOM) != 0
+		var by_cave := near & (1 << Space.CAVE) != 0
+		if not by_room and not by_cave:
+			continue
+		var room_side := _signed_distance(px, pz, tile, Space.ROOM) if by_room else TILE
+		var cave_side := _signed_distance(px, pz, tile, Space.CAVE) if by_cave else TILE
+		var room_top := _ceilings[_tile_index(tile)]
+		var cave_top := _cave_ceiling(px, pz) if by_cave else 0.0
+		for y in range(HEIGHT - 1):
+			var py := (y + 0.5) * VOXEL
+			var value := TILE
+			if by_room:
+				value = maxf(room_side, py - room_top)
+			if by_cave:
+				var lump := _noise.get_noise_3d(px, py, pz) * 0.35 + _noise.get_noise_3d(px * 0.3, py * 0.3, pz * 0.3) * 0.65
+				var side := cave_side + lump * CAVE_LUMP
+				if cave_side < -CAVE_CLEAR and py < 2.0:
+					side = minf(side, -0.2)
+				value = minf(value, maxf(side, py - cave_top + lump * 0.5))
+			row[x * HEIGHT + y] = clampf(value / VOXEL, -1.0, 1.0)
+	return row
+
+
+## O teto da caverna no ponto, misturando os quatro ladrilhos em volta.
+func _cave_ceiling(px: float, pz: float) -> float:
+	var fx := px / TILE - 0.5
+	var fz := pz / TILE - 0.5
+	var x := floori(fx)
+	var z := floori(fz)
+	var near := lerpf(_ceilings[_tile_index(Vector2i(x, z))], _ceilings[_tile_index(Vector2i(x + 1, z))], fx - x)
+	var far := lerpf(_ceilings[_tile_index(Vector2i(x, z + 1))], _ceilings[_tile_index(Vector2i(x + 1, z + 1))], fx - x)
+	return lerpf(near, far, fz - z)
+
+
+## Distância do ponto à borda dos espaços do tipo `kind` (negativa dentro).
+func _signed_distance(px: float, pz: float, tile: Vector2i, kind: int) -> float:
+	var inside := _spaces[_tile_index(tile)] == kind
 	var best := TILE
 	for dx in range(-1, 2):
 		for dz in range(-1, 2):
 			var other := tile + Vector2i(dx, dz)
-			if other == tile or _open_kind(other, rooms) == inside:
+			if (_spaces[_tile_index(other)] == kind) == inside:
 				continue
 			var qx := clampf(px, other.x * TILE, (other.x + 1) * TILE)
 			var qz := clampf(pz, other.y * TILE, (other.y + 1) * TILE)
@@ -195,10 +292,12 @@ func _signed_distance(px: float, pz: float, rooms: bool) -> float:
 	return -best if inside else best
 
 
-func _open_kind(tile: Vector2i, rooms: bool) -> bool:
-	if rooms:
-		return _room_tiles.has(tile)
-	return layout.is_open(tile) and not _room_tiles.has(tile)
+## A altura do teto em cima do ponto (onde a rocha recomeça, subindo do chão).
+func ceiling_at(point: Vector3) -> float:
+	var height := 1.0
+	while height < TOP and not is_solid(Vector3(point.x, height, point.z)):
+		height += 0.1
+	return height
 
 
 ## O valor no ponto do mundo, misturando os oito pontos em volta.
@@ -249,7 +348,7 @@ func mineral_at(tile: Vector2i) -> String:
 
 ## Onde a linha de `origin` para `direction` encosta na rocha, até `reach`
 ## metros: {"point", "tile", "mineral", "bedrock"}; vazio se não encosta (ou
-## bate no chão ou no teto).
+## bate no chão).
 func aim(origin: Vector3, direction: Vector3, reach: float) -> Dictionary:
 	if direction.length() < 0.01:
 		return {}
@@ -257,7 +356,7 @@ func aim(origin: Vector3, direction: Vector3, reach: float) -> Dictionary:
 	var point := origin
 	var distance := 0.0
 	while distance <= reach:
-		if point.y < 0.0 or point.y > DungeonFloor.WALL_HEIGHT:
+		if point.y < 0.0:
 			return {}
 		var tile := DungeonLayout.world_to_tile(point)
 		if not in_span(point):
@@ -294,10 +393,11 @@ func dig(point: Vector3, power: int, tier: int) -> String:
 			var mineral := Catalog.mineral(mineral_id)
 			var hardness := maxi(mineral.hardness if mineral != null else 4, 1)
 			var blocked := tier < (mineral.min_tier if mineral != null else 0)
-			for y in range(maxi(low.y, 0), mini(high.y + 1, HEIGHT)):
+			for y in range(maxi(low.y, 0), mini(high.y + 1, HEIGHT - 1)):
 				var spot := point_position(x, y, z)
 				var offset := spot - point
-				var falloff := 1.0 - Vector3(offset.x, offset.y / DIG_STRETCH_Y, offset.z).length() / radius
+				var stretch := DIG_STRETCH_UP if offset.y > 0.0 else DIG_STRETCH_Y
+				var falloff := 1.0 - Vector3(offset.x, offset.y / stretch, offset.z).length() / radius
 				if falloff <= 0.0:
 					continue
 				var index := _index(x, y, z)
@@ -327,8 +427,7 @@ func dig(point: Vector3, power: int, tier: int) -> String:
 	var dirty: Dictionary = {}
 	_mark_dirty(dirty, low.x - 1, low.z - 1, high.x + 1, high.z + 1)
 	_drop_covers(freed, dirty)
-	for chunk in dirty:
-		_rebuild_chunk(chunk)
+	_rebuild_chunks(dirty.keys())
 	var hit_mineral := mineral_at(DungeonLayout.world_to_tile(point))
 	var chip_mineral := Catalog.mineral(hit_mineral)
 	var chip_color := chip_mineral.vein_color if chip_mineral != null and chip_mineral.vein_color.a > 0.0 else Color(0.72, 0.66, 0.6)
@@ -339,7 +438,8 @@ func dig(point: Vector3, power: int, tier: int) -> String:
 		while float(removed[mineral_id]) >= VOLUME_PER_ITEM:
 			removed[mineral_id] = float(removed[mineral_id]) - VOLUME_PER_ITEM
 			var mineral := Catalog.mineral(mineral_id)
-			loot.emit(point, mineral_id, mineral.roll_yield(_rng) if mineral != null and mineral_id != STONE else 1)
+			var item := mineral.drop_id() if mineral != null else STONE
+			loot.emit(point, item, mineral.roll_yield(_rng) if item != STONE else 1)
 	for tile: Vector2i in opened_tiles:
 		if layout.is_rock(tile) and _tile_clear(tile):
 			layout.mine(tile)
@@ -374,9 +474,10 @@ func solid_fraction(tile: Vector2i) -> float:
 	return float(solid) / float(per_tile * per_tile * CLEAR_ROWS)
 
 
-## Uma parede de tijolo na frente da rocha: a área dela no chão (x, z).
-func add_cover(node: Node3D, rect: Rect2) -> void:
-	covers.append({"node": node, "rect": rect})
+## Uma parede de tijolo na frente da rocha: a área dela no chão (x, z) e de que
+## altura a que altura ela vai.
+func add_cover(node: Node3D, rect: Rect2, low := 0.0, high := ROOM_CEILING) -> void:
+	covers.append({"node": node, "rect": rect, "low": low, "high": high})
 
 
 func _drop_covers(freed: Array[Vector3], dirty: Dictionary) -> void:
@@ -387,7 +488,7 @@ func _drop_covers(freed: Array[Vector3], dirty: Dictionary) -> void:
 		var area: Rect2 = cover["rect"]
 		var rect := area.grow(0.25)
 		for spot in freed:
-			if rect.has_point(Vector2(spot.x, spot.z)):
+			if spot.y > float(cover["low"]) and spot.y < float(cover["high"]) and rect.has_point(Vector2(spot.x, spot.z)):
 				var node: Node3D = cover["node"]
 				if is_instance_valid(node):
 					node.queue_free()
@@ -432,10 +533,12 @@ const _EDGES: Array[Vector2i] = [
 ]
 
 
-## Refaz a malha e a colisão de um pedaço: um vértice em cada cubo de oito
+## A conta da malha e da colisão de um pedaço: um vértice em cada cubo de oito
 ## pontos que tem rocha e ar (no meio de onde a superfície corta as arestas) e
-## um quadrado em cada aresta que vai da rocha ao ar.
-func _rebuild_chunk(chunk: Vector2i) -> void:
+## um quadrado em cada aresta que vai da rocha ao ar. Roda fora da thread
+## principal: só lê o campo, não mexe em nó nem em recurso. Devolve o que
+## _apply_chunk põe na cena.
+func _compute_chunk(chunk: Vector2i) -> Dictionary:
 	var count := _chunk_count()
 	# Os pontos donos das arestas deste pedaço (os pedaços da beira levam
 	# também a borda do andar).
@@ -479,7 +582,7 @@ func _rebuild_chunk(chunk: Vector2i) -> void:
 						if axis == 0:
 							d1 = local[column + stride + py]
 						elif axis == 1:
-							# Sem tampa embaixo nem em cima: o chão e o teto são do andar.
+							# Sem tampa embaixo: o chão é do andar.
 							if py < 0 or py >= HEIGHT - 1:
 								continue
 							d1 = local[column + py + 1]
@@ -507,7 +610,15 @@ func _rebuild_chunk(chunk: Vector2i) -> void:
 						if not hidden.is_empty() and _is_hidden((a + b + c2 + d) * 0.25, hidden):
 							continue
 						indices.append_array([corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]])
-	_apply_chunk(chunk, vertices, normals, colors, uvs, indices, faces)
+	var arrays := []
+	if not indices.is_empty():
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+	return {"chunk": chunk, "arrays": arrays, "faces": faces}
 
 
 ## O vértice do cubo `cell` (índice local do canto menor): devolve o número dele.
@@ -540,10 +651,7 @@ func _cell_vertex(local: PackedFloat32Array, dims: Vector3i, base: Vector3i, cel
 			best = i
 	var solid := world_cell + _CORNERS[best]
 	var tile := Vector2i(floori((solid.x + 0.5) * VOXEL / TILE), floori((solid.z + 0.5) * VOXEL / TILE))
-	var ore := Color(0, 0, 0, 0)
-	var mineral := Catalog.mineral(layout.vein_at(tile))
-	if mineral != null and mineral.vein_color.a > 0.0:
-		ore = Color(mineral.vein_color, 1.0)
+	var ore: Color = _vein_colors.get(layout.vein_at(tile), Color(0, 0, 0, 0))
 	var hurt := 0.0
 	if solid.x >= 0 and solid.z >= 0 and solid.x < columns.x and solid.z < columns.y and solid.y >= 0 and solid.y < HEIGHT:
 		var index := _index(solid.x, solid.y, solid.z)
@@ -556,37 +664,34 @@ func _cell_vertex(local: PackedFloat32Array, dims: Vector3i, base: Vector3i, cel
 	return vertices.size() - 1
 
 
-## As áreas de parede que caem neste pedaço.
-func _covers_in(p_min: Vector3i, p_max: Vector3i) -> Array[Rect2]:
+## As paredes que caem neste pedaço.
+func _covers_in(p_min: Vector3i, p_max: Vector3i) -> Array[Dictionary]:
 	var bounds := Rect2(Vector2(p_min.x, p_min.z) * VOXEL, Vector2(p_max.x - p_min.x + 2, p_max.z - p_min.z + 2) * VOXEL).grow(VOXEL)
-	var found: Array[Rect2] = []
+	var found: Array[Dictionary] = []
 	for cover in covers:
-		var rect: Rect2 = cover["rect"]
-		if bounds.intersects(rect):
-			found.append(rect)
+		if bounds.intersects(cover["rect"]):
+			found.append(cover)
 	return found
 
 
-func _is_hidden(center: Vector3, hidden: Array[Rect2]) -> bool:
-	for rect in hidden:
-		if rect.has_point(Vector2(center.x, center.z)):
+## A parede esconde a face da rocha (menos o teto, que fica logo acima dela).
+func _is_hidden(center: Vector3, hidden: Array[Dictionary]) -> bool:
+	for cover in hidden:
+		if center.y > float(cover["low"]) and center.y < float(cover["high"]) - 0.1 and (cover["rect"] as Rect2).has_point(Vector2(center.x, center.z)):
 			return true
 	return false
 
 
-func _apply_chunk(chunk: Vector2i, vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, indices: PackedInt32Array, faces: PackedVector3Array) -> void:
+## Põe na cena o que _compute_chunk calculou.
+func _apply_chunk(result: Dictionary) -> void:
+	var chunk: Vector2i = result["chunk"]
+	var arrays: Array = result["arrays"]
+	var faces: PackedVector3Array = result["faces"]
 	var instance: MeshInstance3D = _chunks.get(chunk)
-	if indices.is_empty():
+	if arrays.is_empty():
 		if instance != null:
 			instance.mesh = null
 	else:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = vertices
-		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_COLOR] = colors
-		arrays[Mesh.ARRAY_TEX_UV] = uvs
-		arrays[Mesh.ARRAY_INDEX] = indices
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		if instance == null:

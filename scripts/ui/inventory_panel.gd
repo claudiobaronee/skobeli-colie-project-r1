@@ -193,7 +193,7 @@ func _slot_tile(slot_key: String) -> Control:
 		button.tooltip_text = "%s\n%s\n%s\nClique para tirar." % [piece.name, Catalog.armor_set_name(piece.set_id), piece.describe()]
 		button.pressed.connect(_unequip.bind(slot_key))
 	else:
-		button.tooltip_text = "%s: nada vestido.\nAs peças vêm da masmorra." % ArmorData.SLOT_NAMES[slot]
+		button.tooltip_text = "%s: nada vestido.\nAs peças vêm da masmorra ou da bancada." % ArmorData.SLOT_NAMES[slot]
 	return tile
 
 

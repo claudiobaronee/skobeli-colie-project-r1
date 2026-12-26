@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "prata_botas"
+name = "Grevas de Prata"
+set_id = "prata_da_lua"
+slot = 3
+recipe = {"prata": 5, "ferro": 1}
+era = 3
+hearts = 0
+reduction = 0.05
+block = 0
+dash_cooldown = 0.15
+parts = Array[String](["Knight/Knight_LegLeft", "Knight/Knight_LegRight"])
+hides = Array[String](["legs"])
+tint = Color(0.8, 0.92, 1.25, 1)
+shield_color = Color(0.75, 0.82, 0.92, 1)
+shield_trim = Color(0.2, 0.35, 0.7, 1)
+shield_round = false

@@ -25,13 +25,14 @@ descreve as regras, os controles e o cardápio.
   salvas em `user://configuracoes.cfg`. As teclas padrão ficam em `GameSettings.DEFAULT_KEYS`;
   ação nova aparece sozinha no menu, dê um nome a ela em `GameSettings.ACTION_LABELS`.
 - `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pela boca de caverna do morro do vilarejo, em frente à porta da taverna.
+  As eras (`Era`, em `scripts/progression/`): Pedra, Bronze, Ferro e Prata. O campo `era` de `ToolData` e `ArmorData` diz a aba da bancada, e a picareta de uma era quebra (`mining_tier`) o minério (`min_tier`) da seguinte.
   A armadura: `ArmorData` (Resources em `data/armor/`, listados no `Catalog` com os sets em
   `Catalog.ARMOR_SETS`), a coleção e o que está vestido em `GameState` (`armor_stats()` soma os bônus),
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.
   `DungeonLayout` gera a planta do andar a partir de uma semente (`GameState.dungeon_seed()`),
-  com as salas soltas dentro da rocha maciça, sem corredor (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`),
-  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `RockMass` a rocha em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
-  rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`),
+  com uma rede de cavernas naturais ligada à entrada (`layout.caverns` e `layout.cave`), as salas soltas dentro da rocha maciça (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`) e a câmara selada (`layout.vault`, cercada pela rocha `seal` do nível),
+  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `CaveHalls` enfeita as cavernas, `RockMass` a rocha e o teto em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
+  rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`; as contas rodam em 4 threads, mais do que isso fica mais lento),
   `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço, `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
   KayKit e a aranha de `assets/opengameart_spider/`; vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta

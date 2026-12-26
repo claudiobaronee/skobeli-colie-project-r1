@@ -28,6 +28,9 @@ func _initialize() -> void:
 	await _test_throne()
 	await _test_mining()
 	await _test_hold_attack()
+	_test_caves()
+	await _test_caves_in_scene()
+	await _test_eras()
 	print("masmorra: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
 	quit(1 if _failures > 0 else 0)
 
@@ -403,7 +406,9 @@ func _test_rogue() -> void:
 			if enemy.kind != "rogue":
 				continue
 			rogues += 1
-			_check(enemy.hidden and enemy.cover != null, "semente %d: todo rogue começa escondido atrás de uma pedra" % seed_value)
+			# Nas cavernas não há pedra: ele só espera invisível.
+			var in_room := layout_room(run, enemy.global_position) >= 0
+			_check(enemy.hidden and (enemy.cover != null or not in_room), "semente %d: todo rogue começa escondido atrás de uma pedra" % seed_value)
 			_check(enemy.invisible and not enemy._model.visible, "semente %d: todo rogue começa invisível" % seed_value)
 			_check(enemy.notice_radius >= DungeonLayout.ROOM_MIN * DungeonLayout.TILE * 0.5, "semente %d: o raio de ameaça é metade da sala" % seed_value)
 			if enemy.cover != null:
@@ -549,8 +554,8 @@ func _test_bandits() -> void:
 		await physics_frame
 	_check(is_equal_approx(run.difficulty, 3.0), "o Covil começa na dificuldade 3")
 	_check(run.dungeon_floor.find_child("ExitHole", false, false) != null, "a escada sobe por um buraco escuro no teto")
-	var ceiling := run.dungeon_floor.find_child("StoneCeiling", false, false)
-	_check(ceiling != null and ceiling.get_child_count() > 1, "o teto é feito em pedaços, para pegar a luz das tochas")
+	var overhead := run.layout.room_center(run.layout.entrance) + Vector3(1.0, 0.0, 1.0)
+	_check(absf(run.dungeon_floor.rock_mass.ceiling_at(overhead) - RockMass.ROOM_CEILING) < 0.3, "o teto da sala é a rocha, na altura das paredes")
 	var kinds := {}
 	var guards: Array[String] = []
 	for enemy in run.enemies:
@@ -659,7 +664,7 @@ func _test_library() -> void:
 			var room := layout_room(run, enemy.position)
 			_check(["cultist", "cult_mage", "summoner"].has(enemy.kind), "a Biblioteca só tem cultistas e invocadores")
 			_check(not run.dungeon_floor.on_shelf(enemy.position, 0.3), "ninguém nasce dentro de uma estante")
-			if enemy.kind == "summoner":
+			if enemy.kind == "summoner" and room >= 0:
 				rooms[room] = int(rooms.get(room, 0)) + 1
 				_check(rooms[room] == 1, "no máximo um invocador por sala")
 			if room == run.layout.treasure:
@@ -698,7 +703,8 @@ func _test_throne() -> void:
 		_check(run.king != null and run.king.slam_damage == 10, "o rei está no trono, e o golpe em área tira 10")
 		_check(run.torch_carrier != run.king, "a tocha de reserva não fica com o rei")
 		_check(layout_room(run, run.dungeon_floor.chest_spot) == run.layout.treasure, "o baú fica dentro da sala do trono")
-		_check(run.find_child("ThroneCeiling", true, false) != null, "a sala do trono tem teto alto")
+		var hall := run.layout.room_center(run.layout.treasure) + Vector3(1.0, 0.0, 1.0)
+		_check(run.dungeon_floor.rock_mass.ceiling_at(hall) > DungeonFloor.THRONE_CEILING - 0.3, "a sala do trono tem teto alto")
 		if seed_value == 11:
 			await _test_king(run)
 		run.queue_free()
@@ -862,6 +868,21 @@ func _test_summoning(run: DungeonRun) -> void:
 	await create_timer(0.4).timeout
 	_check(not is_instance_valid(bolt), "a estante segura o tiro")
 	# Do outro lado da estante, o cultista a contorna.
+	# Numa estante com espaço dos dois lados.
+	for other: Dictionary in run.dungeon_floor.shelves:
+		var normal := Vector3.BACK.rotated(Vector3.UP, float(other["yaw"]))
+		var roomy := true
+		for side in [-1.6, 0.0, 1.6]:
+			for along in [-2.2, 0.0, 2.2]:
+				var probe := PhysicsPointQueryParameters3D.new()
+				probe.position = other["center"] + normal * side + normal.cross(Vector3.UP) * along + Vector3(0.0, 0.6, 0.0)
+				if side == 0.0 and along == 0.0:
+					continue
+				roomy = roomy and not run.dungeon_floor.rock_mass.is_solid(probe.position) and run.get_world_3d().direct_space_state.intersect_point(probe).is_empty()
+		if roomy:
+			shelf = other
+			across = normal
+			break
 	var cultist := run.spawn_enemy("cultist", shelf["center"] + across * 0.9)
 	run.explorer.global_position = shelf["center"] - across * 1.6 + Vector3(0.0, 0.1, 0.0)
 	cultist._alert()
@@ -888,12 +909,15 @@ func layout_room(run: DungeonRun, point: Vector3) -> int:
 
 
 ## A rocha maciça: todo ladrilho do bloco que não é sala nem bolsão é rocha;
-## há veios de carvão e ferro; os bolsões só se alcançam cavando; e cavando
+## cada nível tem os minérios da sua era; os bolsões só se alcançam cavando; e cavando
 ## tudo, o andar inteiro abre.
 func _test_layout_rock() -> void:
 	var ores := {}
-	for seed_value in range(1, 60):
-		var layout := DungeonLayout.generate(seed_value)
+	for level in range(1, 7):
+		ores[level] = {}
+	for seed_value in range(1, 61):
+		var level := seed_value % 6 + 1
+		var layout := DungeonLayout.generate(seed_value, level)
 		var span := DungeonLayout.GRID * DungeonLayout.CELL
 		var solid := true
 		for x in range(span.x):
@@ -904,7 +928,7 @@ func _test_layout_rock() -> void:
 		_check(not layout.is_open(Vector2i(-1, 0)) and not layout.is_rock(Vector2i(-1, 0)), "semente %d: fora do bloco não se cava" % seed_value)
 		for tile in layout.rock:
 			if String(layout.rock[tile]) != "":
-				ores[layout.rock[tile]] = true
+				ores[level][layout.rock[tile]] = true
 		var open := layout.reachable_tiles()
 		var mined := layout.reachable_tiles(true)
 		_check(not layout.pockets.is_empty(), "semente %d: há bolsões escondidos" % seed_value)
@@ -916,13 +940,134 @@ func _test_layout_rock() -> void:
 			layout.mine(tile)
 		_check(layout.reachable_tiles().size() == layout.floor_tiles.size(), "semente %d: cavando tudo, todo o chão se alcança" % seed_value)
 		_check(layout.rock.is_empty() and layout.dug.size() == rock_count, "semente %d: o que se cava vira túnel" % seed_value)
-	_check(ores.has("carvao") and ores.has("ferro"), "a rocha tem veios de carvão e de ferro")
+	for level in range(1, 7):
+		var found: Dictionary = ores[level]
+		_check(found.has("carvao") and found.has("cobre"), "o nível %d tem carvão e cobre" % level)
+		_check(found.has("estanho") == (level >= 2), "o estanho só aparece a partir das Catacumbas (nível %d)" % level)
+		_check(found.has("ferro") == (level >= 3), "o ferro só aparece a partir do Covil (nível %d)" % level)
+		_check(found.has("prata") == (level >= 5), "a prata só aparece a partir da Biblioteca (nível %d)" % level)
+
+
+## As cavernas: da sala de entrada se anda por todas sem cavar, com um salão de
+## cada tipo; as salas e a câmara selada ficam fechadas, e a câmara tem um anel
+## inteiro de rocha dura.
+func _test_caves() -> void:
+	for seed_value in range(1, 61):
+		var level := seed_value % 6 + 1
+		var layout := DungeonLayout.generate(seed_value, level)
+		var open := layout.reachable_tiles()
+		var kinds := {}
+		var all_linked := true
+		for cavern in layout.caverns:
+			kinds[cavern["kind"]] = true
+			all_linked = all_linked and open.has(cavern["center"])
+		_check(layout.caverns.size() >= DungeonLayout.MIN_CAVERNS and kinds.size() == DungeonLayout.CAVERN_KINDS.size(), "semente %d: há cavernas de todos os tipos" % seed_value)
+		_check(all_linked, "semente %d: da entrada se chega a todas as cavernas sem cavar" % seed_value)
+		_check(open.size() > 250, "semente %d: a caverna é grande (%d ladrilhos)" % [seed_value, open.size()])
+		_check(layout.reachable_rooms() == 1, "semente %d: as salas de tijolo só se alcançam cavando" % seed_value)
+		var center := DungeonLayout.world_to_tile(layout.vault_center())
+		_check(not open.has(center), "semente %d: a câmara está selada" % seed_value)
+		var sealed := true
+		var inside: Rect2i = layout.vault["rect"]
+		var ring := inside.grow(1)
+		for x in range(ring.position.x, ring.end.x):
+			for y in range(ring.position.y, ring.end.y):
+				if not inside.has_point(Vector2i(x, y)):
+					sealed = sealed and layout.vein_at(Vector2i(x, y)) == layout.vault["rock"]
+		_check(sealed, "semente %d: a câmara tem um anel de rocha dura" % seed_value)
+		_check(layout.signature() == DungeonLayout.generate(seed_value, level).signature(), "semente %d: a mesma semente dá as mesmas cavernas" % seed_value)
+
+
+## Na cena: dá para andar em pé pelas cavernas, nada nasce dentro da rocha, a
+## câmara pede a picareta da era e dá o tesouro, e o cadeado sai da bússola.
+func _test_caves_in_scene() -> void:
+	for level in [1, 6]:
+		GameState.new_game()
+		var run: DungeonRun = (load("res://dungeon.tscn") as PackedScene).instantiate()
+		run.seed_override = 7
+		run.level_override = level
+		run.return_scene = ""
+		root.add_child(run)
+		await physics_frame
+		await physics_frame
+		var rock_mass := run.dungeon_floor.rock_mass
+		var stuck := 0
+		var highest := 0.0
+		for tile: Vector2i in run.layout.cave:
+			var spot := DungeonLayout.tile_to_world(tile)
+			for height in [0.3, 1.0, 1.7]:
+				stuck += 1 if rock_mass.is_solid(spot + Vector3(0.0, height, 0.0)) else 0
+			highest = maxf(highest, rock_mass.ceiling_at(spot))
+		_check(stuck == 0, "nível %d: o meio de todo ladrilho de caverna é livre (%d presos)" % [level, stuck])
+		_check(highest > 3.4, "nível %d: os salões têm teto alto (%.1f m)" % [level, highest])
+		var in_caves := 0
+		for enemy in run.enemies:
+			_check(not rock_mass.is_solid(enemy.global_position + Vector3(0.0, 0.9, 0.0)), "nível %d: %s não nasce dentro da rocha" % [level, enemy.kind])
+			in_caves += 1 if run.layout.is_cave(DungeonLayout.world_to_tile(enemy.global_position)) else 0
+		_check(in_caves >= run.layout.caverns.size(), "nível %d: há mobs nas cavernas" % level)
+		_check(not run.loot.is_empty(), "nível %d: há coisas soltas nas cavernas" % level)
+
+		var seal := Catalog.mineral(run.layout.vault["rock"])
+		var ring: Rect2i = (run.layout.vault["rect"] as Rect2i).grow(1)
+		var wall := Vector2i(ring.position.x, ring.position.y + 2)
+		var point := DungeonLayout.tile_to_world(wall) + Vector3(0.0, 1.0, 0.0)
+		var firm := rock_mass.density_at(point)
+		rock_mass.dig(point, 9, seal.min_tier - 1)
+		_check(is_equal_approx(rock_mass.density_at(point), firm), "nível %d: %s pede uma picareta melhor" % [level, seal.name])
+		var pickaxe := Catalog.pickaxe_for(seal.min_tier)
+		_check(pickaxe != null and rock_mass.dig(point, 1, pickaxe.mining_tier) == "dug", "nível %d: a %s quebra" % [level, pickaxe.name if pickaxe != null else "?"])
+		var locked := run.compass_marks().filter(func(mark: Dictionary) -> bool: return mark["kind"] == "vault").size()
+		run.layout.mine(wall)
+		run._on_rock_opened(wall)
+		var unlocked := run.compass_marks().filter(func(mark: Dictionary) -> bool: return mark["kind"] == "vault").size()
+		_check(locked == 1 and unlocked == 0, "nível %d: o cadeado sai da bússola quando a câmara abre" % level)
+		for index in range(run.dungeon_floor.caches.size()):
+			if bool(run.dungeon_floor.caches[index]["vault"]):
+				var before := run.loot.size()
+				run.open_cache(index)
+				_check(run.loot.size() >= before + 6, "nível %d: o baú da câmara dá o tesouro" % level)
+		run.queue_free()
+		await process_frame
+
+
+## As eras: cada picareta quebra o minério da próxima, e tudo se fabrica na
+## bancada com o que a era anterior alcança.
+func _test_eras() -> void:
+	GameState.new_game()
+	_check(Era.current() == 0, "o jogo começa na Era da Pedra")
+	for entry: Array in [["picareta_de_pedra", 0], ["picareta_de_bronze", 1], ["picareta_de_ferro", 2], ["picareta_de_prata", 3]]:
+		var pickaxe := Catalog.tool(entry[0])
+		var reach := 0
+		for owned in Catalog.tools():
+			if GameState.tool_count(owned.id) > 0:
+				reach = maxi(reach, owned.mining_tier)
+		for mineral_id in pickaxe.recipe:
+			_check(Catalog.mineral(mineral_id).min_tier <= reach, "a %s só pede o que já se alcança" % pickaxe.name)
+			GameState.minerals[mineral_id] = int(pickaxe.recipe[mineral_id])
+		_check(GameState.craft(pickaxe), "fabrica a %s" % pickaxe.name)
+		_check(Era.current() == entry[1], "com ela, a era é a %s" % Era.name_of(entry[1]))
+	var bench := WorkbenchPanel.new()
+	root.add_child(bench)
+	bench.open()
+	bench.show_era(1)
+	await process_frame
+	var piece := Catalog.armor("bronze_elmo")
+	_check(bench.find_child("Craft_bronze_elmo", true, false) != null and bench.find_child("Craft_prata_elmo", true, false) == null, "a aba do Bronze só tem as coisas do Bronze")
+	_check(not bench.craft_armor(piece), "sem minério não sai armadura")
+	for mineral_id in piece.recipe:
+		GameState.minerals[mineral_id] = int(piece.recipe[mineral_id])
+	_check(bench.craft_armor(piece) and GameState.is_equipped(piece.id), "com o minério, o elmo sai e já fica vestido")
+	for mineral_id in piece.recipe:
+		_check(GameState.mineral_stock(mineral_id) == 0, "o elmo gasta o minério")
+	_check(not GameState.missing_armor().has(Catalog.armor("bronze_botas")), "a armadura de bronze não cai na masmorra")
+	bench.queue_free()
+	await process_frame
 
 
 ## Na cena: o explorador cava o bloco à frente da sala de entrada com a
 ## espada velha (4 golpes na pedra), a parede de tijolo cai junto, a pedra
 ## vai para a mochila e, na volta, para os minerais. Com 5 pedras fabrica a
-## picareta de pedra, que vai para a barra e cava em 2 golpes; o ferro pede
+## picareta de pedra, que vai para a barra e cava em 2 golpes; o cobre pede
 ## picareta; e o carvão vira tochas que se fincam no chão.
 func _test_mining() -> void:
 	GameState.new_game()
@@ -935,13 +1080,25 @@ func _test_mining() -> void:
 	for enemy in run.enemies.duplicate():
 		enemy.queue_free()
 	run.enemies.clear()
+	# Sem o que já estava solto nas cavernas.
+	for pickup in run.loot:
+		pickup.queue_free()
+	run.loot.clear()
 	var rock_mass := run.dungeon_floor.rock_mass
 	_check(rock_mass.get_child_count() > 1, "a rocha em volta das salas tem malha")
 	_check(run.explorer.tool != null and run.explorer.tool.id == Catalog.STARTER_TOOL, "a descida começa com a espada velha na mão")
 	_check(run.hud.find_child("Slot_9", true, false) != null, "a barra tem 9 espaços")
 	# O explorador para na borda direita da sala de entrada, olhando para a rocha.
 	var rect: Rect2i = run.layout.rooms[run.layout.entrance]["rect"]
-	var stand := Vector2i(rect.end.x - 1, rect.position.y + rect.size.y / 2)
+	# Longe da passagem para as cavernas, que também fica nessa parede.
+	var stand := Vector2i(rect.end.x - 1, rect.position.y)
+	for row in range(rect.position.y, rect.end.y):
+		var clear := true
+		for x in range(rect.end.x, rect.end.x + 2):
+			for y in range(row - 1, row + 2):
+				clear = clear and run.layout.is_rock(Vector2i(x, y)) and run.layout.vein_at(Vector2i(x, y)) == ""
+		if clear:
+			stand.y = row
 	var target := stand + Vector2i.RIGHT
 	run.explorer.global_position = DungeonLayout.tile_to_world(stand) + Vector3(0.0, 0.05, 0.0)
 	run.explorer.rotation.y = PI * 0.5
@@ -955,7 +1112,7 @@ func _test_mining() -> void:
 	for mark in marks:
 		rooms_marked += 1 if mark["kind"] == "room" or mark["kind"] == "treasure" else 0
 		treasure_marked = treasure_marked or mark["kind"] == "treasure"
-	_check(rooms_marked == run.layout.rooms.size() - 1 and treasure_marked, "a bússola marca toda sala escondida e a do baú")
+	_check(rooms_marked == DungeonRun.COMPASS_ROOMS + 1 and treasure_marked, "a bússola marca as salas escondidas mais perto e a do baú")
 	run.hud.set_compass(run.explorer.rotation.y, [])
 	var ahead := run.hud.compass_x(PI * 0.5)
 	var to_right := run.hud.compass_x(atan2(5.0, 1.0))
@@ -1017,27 +1174,27 @@ func _test_mining() -> void:
 		print("  golpes de picareta de pedra para abrir um ladrilho: %d" % pick_hits)
 		_check(run.layout.is_open(next) and pick_hits < sword_hits, "a picareta cava mais rápido que a espada (%d)" % pick_hits)
 
-	# Ferro pede picareta.
-	var iron := RockMass.NO_TILE
+	# Cobre pede picareta.
+	var copper := RockMass.NO_TILE
 	for tile in run.layout.rock:
-		if run.layout.rock[tile] == "ferro":
-			iron = tile
+		if run.layout.rock[tile] == "cobre":
+			copper = tile
 			break
-	_check(iron != RockMass.NO_TILE, "o andar tem ferro")
-	if iron != RockMass.NO_TILE:
-		var spot := DungeonLayout.tile_to_world(iron) + Vector3(0.0, 1.2, 0.0)
+	_check(copper != RockMass.NO_TILE, "o andar tem cobre")
+	if copper != RockMass.NO_TILE:
+		var spot := DungeonLayout.tile_to_world(copper) + Vector3(0.0, 1.2, 0.0)
 		var before := rock_mass.density_at(spot)
-		_check(rock_mass.dig(spot, 1, 0) == "tier" and is_equal_approx(rock_mass.density_at(spot), before), "a espada não tira ferro")
-		var found := {"ferro": 0}
+		_check(rock_mass.dig(spot, 1, 0) == "tier" and is_equal_approx(rock_mass.density_at(spot), before), "a espada não tira cobre")
+		var found := {"cobre": 0}
 		var on_loot := func(_point: Vector3, mineral: String, amount: int) -> void:
 			found[mineral] = int(found.get(mineral, 0)) + amount
 		rock_mass.loot.connect(on_loot)
 		var tries := 0
-		while int(found["ferro"]) == 0 and tries < 25:
+		while int(found["cobre"]) == 0 and tries < 25:
 			rock_mass.dig(spot + Vector3((tries / 5 - 2) * 0.35, 0.0, (tries % 5 - 2) * 0.35), 2, 1)
 			tries += 1
 		rock_mass.loot.disconnect(on_loot)
-		_check(int(found["ferro"]) > 0, "a picareta tira o ferro e ele dá minério de ferro")
+		_check(int(found["cobre"]) > 0, "a picareta tira o cobre e ele dá minério de cobre")
 	_check(rock_mass.dig(Vector3(-1.0, 1.2, 5.0), 99, 9) == "bedrock", "fora do andar a rocha não quebra")
 
 	# Tochas: 1 carvão dá 3, e cada uma se finca no chão.

@@ -395,6 +395,9 @@ func _draw_compass() -> void:
 		if kind == "stairs":
 			compass.draw_texture_rect(UiIcons.STAIRS, Rect2(Vector2(x - 13, line_y - 13), Vector2(26, 26)), false)
 			continue
+		if kind == "vault":
+			_draw_padlock(Vector2(x, line_y))
+			continue
 		var gold := kind == "treasure" or kind == "chest"
 		var color := UiIcons.ACCENT if gold else UiIcons.CREAM
 		var radius := 15.0 if gold else 12.0
@@ -417,6 +420,15 @@ func _draw_compass() -> void:
 		labels.append(x)
 		var gold := String(mark["kind"]) != "room"
 		compass.draw_string(font, Vector2(x - 30, COMPASS_SIZE.y + 1), "%d m" % roundi(float(mark["meters"])), HORIZONTAL_ALIGNMENT_CENTER, 60, 15, Color(UiIcons.ACCENT if gold else UiIcons.CREAM, 0.85))
+
+
+## O cadeado da câmara selada: a alça e o corpo com o furo da chave.
+func _draw_padlock(center: Vector2) -> void:
+	compass.draw_arc(center + Vector2(0, -4), 7.0, PI, TAU, 12, UiTheme.WOOD_EDGE, 7.0)
+	compass.draw_arc(center + Vector2(0, -4), 7.0, PI, TAU, 12, UiTheme.BRASS_LIGHT, 3.0)
+	compass.draw_rect(Rect2(center + Vector2(-12, -4), Vector2(24, 17)), UiTheme.WOOD_EDGE)
+	compass.draw_rect(Rect2(center + Vector2(-10, -2), Vector2(20, 13)), UiTheme.BRASS_LIGHT)
+	compass.draw_circle(center + Vector2(0, 4), 3.0, UiTheme.WOOD_EDGE)
 
 
 ## A barra de 1 a 9: nove quadrados de madeira com o número, o ícone e,

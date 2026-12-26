@@ -870,6 +870,7 @@ func _build_tavern_panels() -> void:
 	workbench_panel = WorkbenchPanel.new()
 	workbench_panel.name = "WorkbenchPanel"
 	add_child(workbench_panel)
+	workbench_panel.armor_crafted.connect(func(_piece: ArmorData) -> void: _dress_waiter())
 	inventory_panel = InventoryPanel.new()
 	inventory_panel.name = "InventoryPanel"
 	inventory_panel.can_open = func() -> bool: return not _panel_open() and placing.is_empty()

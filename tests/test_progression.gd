@@ -362,7 +362,10 @@ func _test_debug_mode() -> void:
 	for mineral in Catalog.minerals():
 		_check(GameState.mineral_stock(mineral.id) > 0, "no modo debug há " + mineral.id)
 	for item in Catalog.tools():
-		_check(GameState.tool_count(item.id) > 0 and GameState.hotbar.has(item.id), "no modo debug a barra tem " + item.id)
+		_check(GameState.tool_count(item.id) > 0, "no modo debug há " + item.id)
+	# São mais ferramentas do que espaços: ficam as das eras mais novas.
+	for tool_id in ["espada_velha", "tocha_de_carvao", "espada_de_ferro", "picareta_de_prata", "espada_de_prata"]:
+		_check(GameState.hotbar.has(tool_id), "no modo debug a barra tem " + tool_id)
 	_check(Menu.from_board([stew] as Array[RecipeData]).choose_for(GuestGroup.PROFILE_HURRIED, 2, GameState.usable_pantry()) != null, "no modo debug o cliente pode pedir qualquer prato")
 	_check(GameState.why_not_buy(Catalog.upgrade("ampliacao_2")) == "", "no modo debug a segunda ampliação não pede a primeira")
 	_check(GameState.consume(stew, 4), "no modo debug servir não gasta")

@@ -37,31 +37,33 @@ extends RefCounted
 ## - floor: o chão especial ("water": poças; "webs": teias; "library":
 ##   poças com livros e estantes caídas; "throne": a sala do baú é a do
 ##   trono, de teto alto; "": nada).
+## - seal: a rocha dura em volta da câmara selada (um MineralData): granito pede
+##   picareta de bronze; basalto, a de ferro; obsidiana, a de prata.
 
 const LEVELS: Array[Dictionary] = [
-	{"id": 1, "name": "Cripta rasa", "difficulty": 2.0, "unlock_recipe": "", "floor": "",
+	{"id": 1, "name": "Cripta rasa", "difficulty": 2.0, "unlock_recipe": "", "floor": "", "seal": "granito",
 		"mobs": {"basic": "minion", "sneaky": "rogue", "heavy": "warrior"}, "guards": ["warrior", "minion"],
 		"rare": ["cogumelo_das_cavernas"], "scroll": "ensopado_de_cogumelo",
 		"chest": {"cogumelo_das_cavernas": 3, "especiarias": 3}},
-	{"id": 2, "name": "Catacumbas alagadas", "difficulty": 2.5, "unlock_recipe": "ensopado_de_cogumelo", "floor": "water",
+	{"id": 2, "name": "Catacumbas alagadas", "difficulty": 2.5, "unlock_recipe": "ensopado_de_cogumelo", "floor": "water", "seal": "granito",
 		"mobs": {"only": "mage"}, "guards": ["mage", "mage"],
 		"rare": ["peixe_cego", "musgo_luminoso"], "scroll": "peixe_cego_na_brasa",
 		"chest": {"peixe_cego": 2, "musgo_luminoso": 2, "especiarias": 2}},
-	{"id": 3, "name": "Covil dos saqueadores", "difficulty": 3.0, "unlock_recipe": "peixe_cego_na_brasa", "floor": "",
+	{"id": 3, "name": "Covil dos saqueadores", "difficulty": 3.0, "unlock_recipe": "peixe_cego_na_brasa", "floor": "", "seal": "basalto",
 		"mobs": {"basic": "ranger", "sneaky": "ranger", "heavy": "barbarian", "heavy_chance": 0.35},
 		"guards": ["barbarian", "barbarian", "ranger", "ranger", "ranger"],
 		"rare": ["carne_de_caca"], "scroll": "assado_de_caca",
 		"chest": {"carne_de_caca": 3, "especiarias": 2}},
-	{"id": 4, "name": "Ninho das aranhas", "difficulty": 3.5, "unlock_recipe": "assado_de_caca", "floor": "webs",
+	{"id": 4, "name": "Ninho das aranhas", "difficulty": 3.5, "unlock_recipe": "assado_de_caca", "floor": "webs", "seal": "basalto",
 		"mobs": {"only": "spider"}, "guards": ["spider_mother", "spider_mother", "spider", "spider"],
 		"rare": ["ovo_de_aranha"], "scroll": "omelete_do_ninho",
 		"chest": {"ovo_de_aranha": 3, "legumes": 2}},
-	{"id": 5, "name": "Biblioteca afundada", "difficulty": 4.0, "unlock_recipe": "omelete_do_ninho", "floor": "library",
+	{"id": 5, "name": "Biblioteca afundada", "difficulty": 4.0, "unlock_recipe": "omelete_do_ninho", "floor": "library", "seal": "obsidiana",
 		"mobs": {"basic": "cultist", "sneaky": "cult_mage", "heavy": "summoner", "heavy_max": 1},
 		"guards": ["cultist", "cultist", "cult_mage", "cult_mage", "summoner"],
 		"rare": ["ervas_raras"], "scroll": "torta_de_ervas", "extra_scrolls": ["cha_de_ervas"],
 		"chest": {"ervas_raras": 4, "especiarias": 2}},
-	{"id": 6, "name": "Salão do Rei Esqueleto", "difficulty": 5.0, "unlock_recipe": "cha_de_ervas", "floor": "throne",
+	{"id": 6, "name": "Salão do Rei Esqueleto", "difficulty": 5.0, "unlock_recipe": "cha_de_ervas", "floor": "throne", "seal": "obsidiana",
 		"mobs": {"basic": "royal_guard", "sneaky": "royal_mage", "heavy": "royal_guard"}, "guards": ["skeleton_king"],
 		"rare": ["trufa_negra"], "scroll": "banquete_do_rei",
 		"chest": {"trufa_negra": 4, "especiarias": 2}},
