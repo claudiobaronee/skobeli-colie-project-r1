@@ -29,6 +29,8 @@ var _skip_button: Button
 var _sensitivity_slider: HSlider
 var _sensitivity_label: Label
 var _fov_slider: HSlider
+var _shake_slider: HSlider
+var _shake_label: Label
 var _fov_label: Label
 var _invert_check: CheckButton
 var _music_slider: HSlider
@@ -232,6 +234,13 @@ func _build_camera_tab() -> Control:
 		_camera_setting_changed())
 	box.add_child(_setting_row("Campo de visão", _fov_slider, _fov_label))
 
+	_shake_slider = _make_slider(0.0, 1.0, 0.05)
+	_shake_label = Label.new()
+	_shake_slider.value_changed.connect(func(value: float) -> void:
+		settings.camera_shake = value
+		_camera_setting_changed())
+	box.add_child(_setting_row("Tremor da câmera", _shake_slider, _shake_label))
+
 	_invert_check = CheckButton.new()
 	_invert_check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_invert_check.toggled.connect(func(on: bool) -> void:
@@ -349,6 +358,8 @@ func _refresh() -> void:
 	_sensitivity_label.text = "%.2fx" % settings.mouse_sensitivity
 	_fov_slider.value = settings.fov
 	_fov_label.text = "%d°" % roundi(settings.fov)
+	_shake_slider.value = settings.camera_shake
+	_shake_label.text = "%d%%" % roundi(settings.camera_shake * 100.0)
 	_invert_check.button_pressed = settings.invert_y
 	_music_slider.value = settings.music_volume
 	_music_label.text = "%d%%" % roundi(settings.music_volume * 100.0)

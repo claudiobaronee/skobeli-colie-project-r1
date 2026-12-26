@@ -15,7 +15,7 @@ Protótipo em Godot 4 para testar um turno curto de atendimento num restaurante 
 - `Esc`: pausa e abre o menu. Na aba **Controles**, clique na tecla de uma ação e aperte a nova (se ela já era de outra ação, as duas trocam). Na aba **Câmera**: sensibilidade do mouse, campo de visão e eixo Y invertido. Na aba **Som**: volume da música e dos efeitos. Tudo fica salvo e volta na próxima vez que o jogo abrir; **Restaurar padrões** desfaz a aba aberta.
 - `E`: executar a ação mostrada sobre a cabeça do atendente (a tecla E com o ícone do que ela faz). Apertado no meio de uma tarefa (lavar, encher, esfregar), ele termina a tarefa se for na hora certa ou fica guardado para logo depois dela.
 - `Shift` (segurando): correr.
-- `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.
+- `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo. Apertado um pouco antes de a pausa acabar, ele sai assim que pode (o clique do golpe também).
 - `Q`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição. `E` na porta faz o grupo escolhido seguir o garçom, e `E` numa mesa livre o senta ali.
 - `T`: na masmorra, acender a tocha de reserva.
 - `Tab`: abrir e fechar a tela de personagem e inventário (pausa o jogo), em qualquer lugar.

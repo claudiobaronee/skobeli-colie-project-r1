@@ -13,6 +13,9 @@ func _initialize() -> void:
 	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
 	GameState.save_path = "user://save_teste.json"
 	Story.quiet = true
+	# Aqui se contam passos da física; a parada do tempo tem o teste dela (test_feel).
+	GameFeel.config.hitstop_critical = 0.0
+	GameFeel.config.hitstop_heavy = 0.0
 	await process_frame
 	_test_layout()
 	_test_bring_home()

@@ -46,6 +46,9 @@ const ATTACK_ANIMATION_SPEED := 2.0
 ## Depois de levar um golpe ele pisca e fica intocável por este tempo.
 const INVULNERABLE_TIME := 0.8
 const KNOCKBACK := 5.0
+## O empurrão soma à velocidade a cada passo da física, e foi afinado a 60 por
+## segundo. Contado assim, ele é o mesmo numa parada de impacto.
+const KNOCK_RATE := 60.0
 const ANIMATIONS := {
 	"idle": "Idle_A",
 	"walk": "Walking_A",
@@ -99,6 +102,12 @@ var _swing_left := 0.0
 var _combo := 0
 var _invulnerable := 0.0
 var _knock := Vector3.ZERO
+## Que parte da vida cheia o último golpe levado tirou, e se o escudo o segurou.
+var last_hurt := 0.0
+var last_blocked := false
+## Quando cada inimigo esteve por último no arco do golpe que está descendo
+## (tempo do golpe): quem acabou de sair ainda leva (GameFeelConfig.hit_grace).
+var _in_reach: Dictionary = {}
 var _steps := Sfx.Steps.new()
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -210,6 +219,7 @@ func _physics_process(delta: float) -> void:
 	# Pisca enquanto está intocável depois de um golpe.
 	model.visible = dead or _invulnerable <= 0.0 or _dash_left > 0.0 or int(_invulnerable * 12.0) % 2 == 0
 	if _hit_in >= 0.0:
+		_remember_reach()
 		_hit_in -= delta
 		if _hit_in < 0.0:
 			swing_hits()
@@ -234,20 +244,23 @@ func _physics_process(delta: float) -> void:
 	elif blocking:
 		speed = WALK_SPEED * BLOCK_SPEED * (1.0 - slow)
 
-	if _dash_left > 0.0:
+	var dashing := _dash_left > 0.0
+	if dashing:
 		_dash_left = maxf(_dash_left - delta, 0.0)
 		velocity.x = _dash_direction.x * DASH_SPEED
 		velocity.z = _dash_direction.z * DASH_SPEED
 	else:
 		var step := 1.0 - exp(-WALK_EASE * delta)
-		velocity.x = lerpf(velocity.x, direction.x * speed, step) + _knock.x
-		velocity.z = lerpf(velocity.z, direction.z * speed, step) + _knock.z
+		velocity.x = lerpf(velocity.x, direction.x * speed, step) + _knock.x * delta * KNOCK_RATE
+		velocity.z = lerpf(velocity.z, direction.z * speed, step) + _knock.z * delta * KNOCK_RATE
 	if is_on_floor():
 		velocity.y = 0.0
 	else:
 		velocity.y -= _gravity * delta
 	var before := global_position
 	move_and_slide()
+	if dashing and _dash_left <= 0.0:
+		GameFeel.dash_land(get_parent() as Node3D, global_position, _dash_direction, camera)
 	if _dash_left <= 0.0:
 		var walked := Vector2(global_position.x - before.x, global_position.z - before.z).length()
 		_steps.walk(walked if moving else 0.0, running, "terra")
@@ -286,6 +299,7 @@ func attack() -> bool:
 	_attack_cooldown = tool.swing_time() if tool != null else ATTACK_COOLDOWN
 	_swing_left = _attack_cooldown
 	_hit_in = tool.hit_delay() if tool != null else ATTACK_HIT_DELAY
+	_in_reach.clear()
 	Sfx.play("golpe", -3.0, 1.0, 0.1)
 	_warn_enemies()
 	return true
@@ -311,12 +325,27 @@ func in_swing(enemy: SkeletonEnemy) -> bool:
 	return distance <= 0.6 or facing().dot(to_enemy / distance) >= (CLUB_ARC_COS if wide else ATTACK_ARC_COS)
 
 
+## Guarda quem está no arco agora, para a tolerância do golpe. Quem está no meio
+## de uma esquiva não entra: esquivar continua valendo.
+func _remember_reach() -> void:
+	for node in get_tree().get_nodes_in_group(SkeletonEnemy.GROUP):
+		var enemy := node as SkeletonEnemy
+		if enemy != null and enemy.is_alive() and not enemy.is_dodging() and in_swing(enemy):
+			_in_reach[enemy.get_instance_id()] = _hit_in
+
+
+## O inimigo saiu do arco há tão pouco que o golpe ainda o pega.
+func _just_left(enemy: SkeletonEnemy) -> bool:
+	var seen_at: Variant = _in_reach.get(enemy.get_instance_id())
+	return seen_at != null and float(seen_at) - _hit_in <= GameFeel.config.hit_grace
+
+
 ## Acerta todo esqueleto vivo dentro do arco à frente. Devolve quantos.
 func swing_hits() -> int:
 	var hits := 0
 	for node in get_tree().get_nodes_in_group(SkeletonEnemy.GROUP):
 		var enemy := node as SkeletonEnemy
-		if enemy == null or not enemy.is_alive() or not in_swing(enemy):
+		if enemy == null or not enemy.is_alive() or not (in_swing(enemy) or _just_left(enemy)):
 			continue
 		var to_enemy := enemy.global_position - global_position
 		to_enemy.y = 0.0
@@ -374,6 +403,7 @@ func dash() -> bool:
 	_invulnerable = maxf(_invulnerable, DASH_TIME + 0.1)
 	_swing_left = 0.0
 	_hit_in = -1.0
+	GameFeel.dash_start(get_parent(), global_position, _dash_direction)
 	_play("dash")
 	Sfx.play("dash", -4.0)
 	_action_lock = DASH_TIME + 0.12
@@ -392,7 +422,10 @@ func take_hit(damage: float, from_direction: Vector3) -> bool:
 	if invincible:
 		_invulnerable = INVULNERABLE_TIME * 0.5
 		return false
+	last_hurt = damage_taken(damage, blocked) / max_health
+	last_blocked = blocked
 	health = maxf(health - damage_taken(damage, blocked), 0.0)
+	GameFeel.burst(get_parent(), global_position + Vector3(0.0, 1.0, 0.0) - from_direction * 0.6, -from_direction, clampf(last_hurt / GameFeel.config.hurt_critical_fraction, 0.0, 1.0), GameFeel.BLOCKED if blocked else GameFeel.HURT, 0.035)
 	_invulnerable = INVULNERABLE_TIME * (0.5 if blocked else 1.0)
 	_hit_in = -1.0
 	Sfx.play("bloqueio" if blocked else "dano")

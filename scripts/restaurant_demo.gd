@@ -193,6 +193,8 @@ var belt: ToolBelt
 var settings := GameSettings.new()
 var pause_menu: PauseMenu
 var dash_time_left := 0.0
+## O dash apertado um pouco cedo demais.
+var _dash_buffer := InputBuffer.new()
 var dash_cooldown := 0.0
 var dash_direction := Vector3.ZERO
 ## While above zero the waiter is busy with a chore and can't move: washing
@@ -478,7 +480,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif key_event.is_action_pressed("interact"):
 		_perform_interaction()
 	elif key_event.is_action_pressed("dash"):
-		_start_dash()
+		if not _start_dash():
+			_dash_buffer.press(&"dash")
 	elif key_event.is_action_pressed("select_next_group") and not shift_finished:
 		guest_queue.select_next(_selected_group())
 	elif key_event.is_action_pressed("restart_shift") and shift_finished:
@@ -522,7 +525,11 @@ func _physics_process(delta: float) -> void:
 		speed *= SPILL_SLOWDOWN
 
 	dash_cooldown = maxf(dash_cooldown - delta, 0.0)
-	if dash_time_left > 0.0:
+	if _dash_buffer.wants(&"dash") and not _panel_open() and not build.is_active() and _start_dash():
+		_dash_buffer.clear()
+	_dash_buffer.update(delta)
+	var dashing := dash_time_left > 0.0
+	if dashing:
 		dash_time_left = maxf(dash_time_left - delta, 0.0)
 		player.velocity.x = dash_direction.x * DASH_SPEED
 		player.velocity.z = dash_direction.z * DASH_SPEED
@@ -550,6 +557,8 @@ func _physics_process(delta: float) -> void:
 	var before := player.global_position
 	player.move_and_slide()
 	_keep_player_in_room(before)
+	if dashing and dash_time_left <= 0.0:
+		GameFeel.dash_land(self, player.global_position, dash_direction, follow_camera)
 	if dash_time_left <= 0.0:
 		var walked := Vector2(player.global_position.x - before.x, player.global_position.z - before.z).length()
 		_steps.walk(walked if moving else 0.0, running, _ground_under_player())
@@ -1101,6 +1110,7 @@ func _apply_camera_settings() -> void:
 	if follow_camera == null:
 		return
 	follow_camera.mouse_sensitivity = settings.mouse_sensitivity
+	follow_camera.shake_scale = settings.camera_shake
 	follow_camera.invert_y = settings.invert_y
 	follow_camera.set_fov(settings.fov)
 
@@ -1840,9 +1850,10 @@ func _empty_hand(hand: int) -> void:
 
 ## Space: a quick burst toward where the waiter is walking, or where he
 ## faces when standing still. Not while washing or in the middle of serving.
-func _start_dash() -> void:
+## Devolve false se ainda não dá.
+func _start_dash() -> bool:
 	if shift_finished or player == null or dash_cooldown > 0.0 or task_time_left > 0.0 or waiter_action_lock > 0.0:
-		return
+		return false
 	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	var direction := Vector3.ZERO
 	if follow_camera != null:
@@ -1866,6 +1877,8 @@ func _start_dash() -> void:
 	_play_waiter_action("dash")
 	Sfx.play("dash", -4.0)
 	waiter_action_lock = minf(waiter_action_lock, DASH_TIME + 0.15)
+	GameFeel.dash_start(self, player.global_position, dash_direction)
+	return true
 
 
 ## The dirty dishes go into the tub and the waiter washes them for a while,

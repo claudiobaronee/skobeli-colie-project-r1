@@ -19,6 +19,8 @@ extends CharacterBody3D
 ## aranha do Ninho é um bicho com as animações dela (CREATURES).
 
 signal died(enemy: SkeletonEnemy)
+## Levou um golpe (antes de `died`, se foi o último).
+signal hit_taken(enemy: SkeletonEnemy, amount: int, knock: float, direction: Vector3)
 ## O mago lança uma bola de gelo (DungeonRun cria a IceBolt).
 signal cast(enemy: SkeletonEnemy, from: Vector3, direction: Vector3)
 ## O invocador terminou de chamar um esqueleto (DungeonRun o põe na sala).
@@ -535,6 +537,9 @@ func _physics_process(delta: float) -> void:
 			wanted = _dodge_velocity
 			if _timer <= 0.0:
 				state = State.CHASE
+				if not invisible:
+					GameFeel.dust(get_parent(), global_position, _dodge_velocity.normalized(), 0.7)
+					GameFeel.squash(_model, GameFeel.config.squash_enemy * 0.5)
 		State.ATTACK:
 			_face(target.global_position, delta)
 			_timer -= delta
@@ -874,6 +879,7 @@ func take_hit(amount: int, direction: Vector3, knock := 1.0) -> bool:
 	health -= amount
 	reveal()
 	_knock = direction * KNOCKBACK * knock
+	_react(amount, direction, knock)
 	_flash = 0.15
 	_hit_pending = false
 	if health <= 0:
@@ -885,6 +891,14 @@ func take_hit(amount: int, direction: Vector3, knock := 1.0) -> bool:
 	_cooldown = maxf(_cooldown, 0.4)
 	_play("hit", 1.4)
 	return true
+
+
+## Achata, solta lascas e avisa quem ouve `hit_taken` (a câmera e a parada).
+func _react(amount: int, direction: Vector3, knock: float) -> void:
+	var strength := GameFeel.force(amount, knock)
+	GameFeel.squash(_model, GameFeel.config.squash_enemy * lerpf(0.45, 1.0, strength))
+	GameFeel.burst(get_parent(), global_position + Vector3(0.0, body_height * 0.6, 0.0), direction, 1.0 if health <= 0 else strength, GameFeel.BONE)
+	hit_taken.emit(self, amount, knock, direction)
 
 
 ## O golpe final: o esqueleto some na hora numa nuvenzinha de poeira, como os

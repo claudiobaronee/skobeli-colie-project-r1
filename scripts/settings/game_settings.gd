@@ -74,6 +74,8 @@ const FOV_MAX := 100.0
 var mouse_sensitivity := 1.0
 var invert_y := false
 var fov := 60.0
+## Quanto a câmera treme nos golpes, de 0 (nada) a 1.
+var camera_shake := 1.0
 ## Os volumes, de 0 a 1.
 var music_volume := 0.6
 var effects_volume := 0.9
@@ -152,6 +154,7 @@ func restore_default_camera() -> void:
 	mouse_sensitivity = 1.0
 	invert_y = false
 	fov = 60.0
+	camera_shake = 1.0
 	save_file()
 
 
@@ -173,6 +176,7 @@ func save_file() -> void:
 	file.set_value("camera", "sensibilidade", mouse_sensitivity)
 	file.set_value("camera", "inverter_y", invert_y)
 	file.set_value("camera", "campo_de_visao", fov)
+	file.set_value("camera", "tremor", camera_shake)
 	file.set_value("som", "musica", music_volume)
 	file.set_value("som", "efeitos", effects_volume)
 	var error := file.save(PATH)
@@ -194,6 +198,7 @@ func load_file() -> void:
 	mouse_sensitivity = clampf(float(file.get_value("camera", "sensibilidade", mouse_sensitivity)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	invert_y = bool(file.get_value("camera", "inverter_y", invert_y))
 	fov = clampf(float(file.get_value("camera", "campo_de_visao", fov)), FOV_MIN, FOV_MAX)
+	camera_shake = clampf(float(file.get_value("camera", "tremor", camera_shake)), 0.0, 1.0)
 	music_volume = clampf(float(file.get_value("som", "musica", music_volume)), 0.0, 1.0)
 	effects_volume = clampf(float(file.get_value("som", "efeitos", effects_volume)), 0.0, 1.0)
 

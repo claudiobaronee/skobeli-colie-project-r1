@@ -258,6 +258,8 @@ func impact(what: String) -> void:
 	elif what != "":
 		tail = _swing.get("hit")
 	_freeze = float(HIT_STOP.get(what, 0.0))
+	if what != "":
+		GameFeel.squash(model, GameFeel.config.squash_tool)
 	_swing = {}
 	_play(tail)
 

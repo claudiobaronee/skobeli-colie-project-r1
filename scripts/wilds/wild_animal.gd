@@ -110,6 +110,10 @@ func scare(from: Vector3) -> void:
 ## Uma flechada vinda de `from`. Devolve se ele caiu.
 func hit(damage: int, from: Vector3) -> bool:
 	life -= damage
+	var away := center() - from
+	away.y = 0.0
+	GameFeel.squash(_model, GameFeel.config.squash_enemy * 0.7)
+	GameFeel.burst(get_parent(), center(), away.normalized(), 1.0 if life <= 0 else GameFeel.force(damage), GameFeel.FUR, 0.07)
 	if life > 0:
 		scare(from)
 		return false
