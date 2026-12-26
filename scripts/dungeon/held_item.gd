@@ -16,8 +16,8 @@ enum Ease { LINEAR, IN, OUT, IN_OUT, BACK }
 
 ## Posição e giro (graus) de descanso, por tipo (ToolData.Kind).
 const REST := {
-	ToolData.Kind.SWORD: [Vector3(0.04, -0.06, 0.02), Vector3(-30.0, 10.0, -25.0)],
-	ToolData.Kind.PICKAXE: [Vector3(0.02, -0.085, 0.02), Vector3(-28.0, 0.0, -22.0)],
+	ToolData.Kind.SWORD: [Vector3(0.04, -0.045, 0.01), Vector3(-20.0, 4.0, -14.0)],
+	ToolData.Kind.PICKAXE: [Vector3(0.02, -0.07, 0.01), Vector3(-18.0, 0.0, -12.0)],
 	ToolData.Kind.TORCH: [Vector3(0.02, -0.1, 0.0), Vector3(-15.0, 0.0, -12.0)],
 	ToolData.Kind.AXE: [Vector3(-0.05, -0.13, 0.0), [Vector3(0.42, 0.86, -0.2), Vector3(-0.45, 0.1, -0.9)]],
 	ToolData.Kind.BOW: [Vector3(-0.12, -0.02, -0.06), Vector3(0.0, 12.0, -2.0)],
@@ -31,6 +31,9 @@ const LIFT := Vector3(0.0, 0.065, -0.03)
 ## A altura do punho no cabo, por tipo.
 const GRIP_HEIGHT := {ToolData.Kind.SWORD: 0.01, ToolData.Kind.PICKAXE: 0.08, ToolData.Kind.TORCH: 0.1, ToolData.Kind.AXE: 0.2, ToolData.Kind.BOW: 0.0, ToolData.Kind.ROD: 0.04,
 	ToolData.Kind.CLUB: 0.1, ToolData.Kind.STAFF: 0.07}
+## Quanto a mão gira no cabo (graus) no que se segura com uma só: o cabo cruza
+## a palma na diagonal e o punho fica reto, na linha do antebraço.
+const ONE_HAND_TURN := Vector3(22.0, 20.0, 0.0)
 ## A outra mão, no fim do cabo do que se segura com as duas.
 const SECOND_GRIP := {ToolData.Kind.AXE: -0.045, ToolData.Kind.CLUB: -0.04}
 ## Quanto a mão para no impacto.
@@ -194,6 +197,8 @@ func set_tool(tool: ToolData) -> void:
 		second = _add_hand(1.0 if bow else -1.0, float(SECOND_GRIP.get(tool.kind, 0.0)))
 	# O arco vai na esquerda, e a direita puxa a corda.
 	hand = _add_hand(-1.0 if bow and left_free else 1.0, float(GRIP_HEIGHT[tool.kind]))
+	if not bow and not SECOND_GRIP.has(tool.kind):
+		hand.rotation_degrees = ONE_HAND_TURN
 	_pose_position = EQUIP_FROM[0]
 	_pose_rotation = _quat(EQUIP_FROM[1])
 	_play([[0.24, null, null, Ease.BACK]])
