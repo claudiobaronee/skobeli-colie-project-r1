@@ -35,6 +35,9 @@ const ATTACK_HIT_DELAY := 0.2
 const ATTACK_RANGE := 2.1
 const ATTACK_ARC_COS := 0.42
 const ATTACK_DAMAGE := 1
+## O bastão varre mais longe e pega também quem está dos lados.
+const CLUB_RANGE := 2.5
+const CLUB_ARC_COS := -0.3
 ## Minerar: até que distância dos olhos o golpe chega na rocha para onde
 ## ele olha.
 const MINE_REACH := 2.3
@@ -261,6 +264,12 @@ func is_alive() -> bool:
 	return not dead
 
 
+## Ganha vida (o cajado da lua), até o máximo.
+func heal(hearts: float) -> void:
+	if not dead:
+		health = minf(health + hearts, max_health)
+
+
 ## Para onde ele está virado, no chão.
 func facing() -> Vector3:
 	return Vector3(sin(rotation.y), 0.0, cos(rotation.y))
@@ -274,9 +283,9 @@ func attack() -> bool:
 	var clip_name := "attack_a" if _combo == 0 else "attack_b"
 	_play(clip_name, ATTACK_ANIMATION_SPEED)
 	_action_lock = _clip_length(clip_name) / ATTACK_ANIMATION_SPEED * 0.8
-	_swing_left = ATTACK_COOLDOWN
-	_attack_cooldown = ATTACK_COOLDOWN
-	_hit_in = ATTACK_HIT_DELAY
+	_attack_cooldown = tool.swing_time() if tool != null else ATTACK_COOLDOWN
+	_swing_left = _attack_cooldown
+	_hit_in = tool.hit_delay() if tool != null else ATTACK_HIT_DELAY
 	Sfx.play("golpe", -3.0, 1.0, 0.1)
 	_warn_enemies()
 	return true
@@ -296,9 +305,10 @@ func in_swing(enemy: SkeletonEnemy) -> bool:
 	var to_enemy := enemy.global_position - global_position
 	to_enemy.y = 0.0
 	var distance := to_enemy.length()
-	if distance > ATTACK_RANGE:
+	var wide := tool != null and tool.kind == ToolData.Kind.CLUB
+	if distance > (CLUB_RANGE if wide else ATTACK_RANGE):
 		return false
-	return distance <= 0.6 or facing().dot(to_enemy / distance) >= ATTACK_ARC_COS
+	return distance <= 0.6 or facing().dot(to_enemy / distance) >= (CLUB_ARC_COS if wide else ATTACK_ARC_COS)
 
 
 ## Acerta todo esqueleto vivo dentro do arco à frente. Devolve quantos.
@@ -310,7 +320,7 @@ func swing_hits() -> int:
 			continue
 		var to_enemy := enemy.global_position - global_position
 		to_enemy.y = 0.0
-		if enemy.take_hit(attack_damage(), to_enemy.normalized() if to_enemy.length() > 0.01 else facing()):
+		if enemy.take_hit(attack_damage(), to_enemy.normalized() if to_enemy.length() > 0.01 else facing(), tool.knockback if tool != null else 1.0):
 			hits += 1
 	var what := "enemy" if hits > 0 else ""
 	var aim := rock_in_reach()

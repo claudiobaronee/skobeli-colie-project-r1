@@ -20,16 +20,14 @@ extends Resource
 @export var tier := 1
 ## O ingrediente que ensina a receita na primeira vez que se acha ("" nenhum).
 @export var learned_from := ""
-## A receita sai do baú das ruínas.
-@export var from_ruins := false
+
 ## Uma bebida (o chá): não vai para a lousa, e uma porção serve o grupo todo.
 @export var drink := false
 
 
 ## Como se descobre a receita, para as dicas.
 func where_to_learn() -> String:
-	if from_ruins:
-		return "Dizem que o pergaminho está nas ruínas, do outro lado do rio."
+
 	if learned_from != "":
 		var ingredient := Catalog.ingredient(learned_from)
 		return "Se aprende ao achar um ingrediente novo %s." % (ingredient.origin() if ingredient != null else "")

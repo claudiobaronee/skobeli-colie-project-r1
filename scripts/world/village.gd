@@ -4,7 +4,7 @@ extends Node3D
 ## caminhos de terra e uma praça de pedra, casas de enxaimel com janelas
 ## acesas, o poço e uma barraca de feira na frente da taverna, uma horta
 ## cercada, um celeiro com uma carroça e postes de lampião. A leste uma trilha
-## segue para o lado de fora (Wilds: a floresta, o rio e as ruínas), e o chão e
+## segue para o lado de fora (Wilds: a floresta e o rio), e o chão e
 ## o rio dele também são feitos aqui. O limite do mapa é a floresta fechada, que
 ## some na névoa; a
 ## boca de caverna da masmorra (montada pela DungeonTavern, em frente à
@@ -101,8 +101,7 @@ func _paint_mask() -> void:
 	for segment in segments:
 		_paint_capsule(segment[0], segment[1], segment[2] * 0.5, 0)
 	_paint_capsule(Vector2(w * 0.5, -10.5), Vector2(w * 0.5, -10.5), 5.0, 1)
-	var ruins := WildsMap.ruins_center(w)
-	_paint_capsule(Vector2(ruins.x, ruins.z), Vector2(ruins.x, ruins.z), WildsMap.RUINS_RADIUS - 2.0, 1)
+
 	var farm := _farm_area()
 	_paint_capsule(farm.get_center() - Vector2(farm.size.x * 0.5 - 2.2, 0.0), farm.get_center() + Vector2(farm.size.x * 0.5 - 2.2, 0.0), farm.size.y * 0.5 - 0.6, 2)
 

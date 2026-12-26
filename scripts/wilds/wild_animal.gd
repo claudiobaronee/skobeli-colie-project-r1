@@ -7,6 +7,7 @@ extends Node3D
 
 enum State { GRAZE, WALK, FLEE, DOWN }
 
+const GROUP := "wild_animal"
 ## De quão perto ele percebe o garçom andando e correndo.
 const NOTICE := 6.5
 const NOTICE_RUN := 12.0
@@ -39,6 +40,7 @@ func _init(spec: Dictionary, p_room_width: float) -> void:
 	key = spec["key"]
 	deer = spec["deer"]
 	name = ("Deer_" if deer else "Rabbit_") + key
+	add_to_group(GROUP)
 	room_width = p_room_width
 	position = spec["spot"]
 	life = int(stats()["life"])

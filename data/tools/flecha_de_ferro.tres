@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ToolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/arrow_iron.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "flecha_de_ferro"
+name = "Flecha de ferro"
+icon = ExtResource("2_icon")
+kind = 8
+look = 2
+damage = 2
+recipe = {"madeira":1,"ferro":1}
+makes = 8
+era = 2
+color = Color(0.835, 0.867, 0.886, 1)
+order = 12

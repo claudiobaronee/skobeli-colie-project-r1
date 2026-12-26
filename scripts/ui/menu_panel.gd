@@ -113,7 +113,7 @@ func _refresh() -> void:
 		row.add_child(check)
 	if hidden > 0:
 		var more := _label(24, Color(_text_color(), 0.6))
-		more.text = "Mais %d receitas por descobrir: na masmorra, na floresta, no rio e nas ruínas." % hidden
+		more.text = "Mais %d receitas por descobrir: na masmorra, na floresta e no rio." % hidden
 		more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_recipe_list.add_child(more)
 	if GameState.knows(Drink.TEA_RECIPE):

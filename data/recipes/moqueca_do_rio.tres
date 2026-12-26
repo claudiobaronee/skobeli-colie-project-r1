@@ -14,4 +14,4 @@ model_scale = 0.24
 icon = ExtResource("2_icon")
 ingredients = Dictionary[String, int]({"bagre":1,"tucunare":1,"legumes":1})
 tier = 2
-from_ruins = true
+learned_from = "tucunare"

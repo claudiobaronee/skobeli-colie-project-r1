@@ -1,7 +1,7 @@
 extends SceneTree
 ## Testes da masmorra: a planta do andar (mesma semente, mesmo andar; toda
 ## sala alcançável), a volta com a mochila (inteira pela escada ou pela
-## tocha, metade ao desmaiar), uma ida por dia, e a cena de verdade: espada
+## tocha, metade ao desmaiar), quantas idas quiser por dia, e a cena de verdade: espada
 ## acertando esqueleto, saque caindo e indo para a mochila.
 ## Rodar: godot --headless --path . -s tests/test_dungeon.gd
 ## Sai com código 1 se algum teste falhar.
@@ -139,16 +139,16 @@ func _test_enemy_stats() -> void:
 func _test_bring_home() -> void:
 	GameState.new_game()
 	var day := GameState.day
-	_check(not GameState.dungeon_done_today(), "dá para descer à masmorra no começo do dia")
-	_check(GameState.dungeon_seed() == GameState.dungeon_seed(), "a semente do dia não muda")
+	var first_seed := GameState.dungeon_seed()
+	_check(first_seed == GameState.dungeon_seed(), "a semente da descida não muda")
 	var kept := GameState.bring_home({"cogumelo_das_cavernas": 5, "carne": 3}, false)
 	_check(GameState.stock("cogumelo_das_cavernas") == 5, "pela escada, a mochila inteira vai para a despensa")
 	_check(GameState.stock("carne") == GameState.START_PANTRY["carne"] + 3, "ingredientes comuns somam ao que já havia")
 	_check(int(kept.get("cogumelo_das_cavernas", 0)) == 5, "bring_home devolve o que entrou")
-	_check(GameState.dungeon_done_today(), "uma ida à masmorra por dia")
+	var second_seed := GameState.dungeon_seed()
+	_check(second_seed != first_seed, "no mesmo dia se desce de novo, a outro andar")
 	GameState.finish_day(0, 0)
-	_check(GameState.day == day + 1 and not GameState.dungeon_done_today(), "no dia seguinte dá para descer de novo")
-	_check(GameState.dungeon_seed() != hash([GameState.world_seed, day]), "cada dia tem o seu andar")
+	_check(GameState.day == day + 1 and GameState.dungeon_seed() not in [first_seed, second_seed], "cada dia tem os seus andares")
 
 	GameState.new_game()
 	GameState.bring_home({"cogumelo_das_cavernas": 5, "carne": 3, "legumes": 1}, true)
@@ -161,8 +161,9 @@ func _test_bring_home() -> void:
 	var recipes: Array[String] = ["ensopado_de_cogumelo"]
 	GameState.bring_home({}, true, recipes)
 	_check(GameState.knows("ensopado_de_cogumelo"), "o pergaminho ensina a receita, mesmo desmaiando")
+	var seed_now := GameState.dungeon_seed()
 	GameState.load_game()
-	_check(GameState.knows("ensopado_de_cogumelo") and GameState.dungeon_done_today(), "receita e ida do dia ficam no save")
+	_check(GameState.knows("ensopado_de_cogumelo") and GameState.dungeon_seed() == seed_now, "receita e contagem de idas ficam no save")
 
 
 func _test_run() -> void:
@@ -232,8 +233,9 @@ func _test_run() -> void:
 	# Voltar pela escada leva a mochila para a despensa.
 	var mushrooms_carried := int(run.backpack.get("cogumelo_das_cavernas", 0))
 	var pantry_before := GameState.stock("cogumelo_das_cavernas")
+	var trips := GameState.dungeon_trips
 	run.finish("stairs")
-	_check(run.finished and GameState.dungeon_done_today(), "a expedição acaba e conta como a ida do dia")
+	_check(run.finished and GameState.dungeon_trips == trips + 1, "a expedição acaba e conta como uma ida")
 	_check(GameState.stock("cogumelo_das_cavernas") == pantry_before + mushrooms_carried, "a escada leva a mochila inteira")
 	_check(not GameState.expedition_note.is_empty(), "a taverna recebe o aviso do que voltou")
 	run.queue_free()
@@ -334,8 +336,8 @@ func _test_tavern_cave() -> void:
 	_check(scene.player.global_position.x > -DungeonTavern.HALL_MARGIN, "e para antes da parede da caverna")
 	scene.player.global_position = scene.DUNGEON_CAVE_SPOT + Vector3(0.5, 0.0, 0.0)
 	_check(scene._get_available_action().get("kind") == "dungeon", "perto da caverna, E desce à masmorra")
-	GameState.dungeon_day = GameState.day
-	_check(scene._get_available_action().get("kind") == "blocked", "depois da ida do dia, a caverna fica fechada")
+	GameState.bring_home({}, false)
+	_check(scene._get_available_action().get("kind") == "dungeon", "depois de voltar, dá para descer de novo no mesmo dia")
 	scene.queue_free()
 	await process_frame
 
@@ -1250,8 +1252,8 @@ func _test_debug_keys() -> void:
 	_check(not hero.invincible and not GameState.debug_damage, "o F2 não faz nada sem o F1")
 	_press(run, KEY_F1)
 	_check(hero.invincible and not hero.take_hit(1.0, Vector3.RIGHT), "o F1 liga sem dano")
-	run.select_slot(GameState.hotbar.find("espada_de_ferro"))
-	_check(hero.tool != null and hero.tool.id == "espada_de_ferro", "o F1 põe todas as ferramentas na barra")
+	run.select_slot(GameState.hotbar.find("espada_de_prata"))
+	_check(hero.tool != null and hero.tool.id == "espada_de_prata", "o F1 põe todas as ferramentas na barra")
 	hero._invulnerable = 0.0
 	_press(run, KEY_F2)
 	var before := hero.health

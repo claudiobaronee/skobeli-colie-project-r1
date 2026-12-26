@@ -18,13 +18,14 @@ Protótipo em Godot 4 para testar um turno curto de atendimento numa taverna med
 - `Espaço`: dash, um impulso rápido para onde o garçom está andando (ou olhando, se estiver parado), com uma pausa curta antes do próximo.
 - `Q`: escolher o próximo grupo da fila; `1`, `2` e `3` escolhem o grupo por posição. `E` na porta faz o grupo escolhido seguir o garçom, e `E` numa mesa livre o senta ali.
 - `T`: na masmorra, acender a tocha de reserva.
-- `Tab`: abrir e fechar a tela de personagem e inventário (pausa o jogo), na taverna e na masmorra.
+- `Tab`: abrir e fechar a tela de personagem e inventário (pausa o jogo), em qualquer lugar.
 - `Enter`: abrir o salão e começar o turno.
 - `X`: desistir de posicionar uma mesa.
-- `F1`: modo debug, só para testar: dinheiro, ingredientes, minérios e ferramentas sem limite, todas as receitas, armaduras e níveis da masmorra, melhorias sem pedir reputação nem ordem, e a caverna abre de novo no mesmo dia; dentro da masmorra, sem dano e tocha infinita. Não fica salvo: ao desligar, volta o que você tinha (as melhorias compradas ficam).
+- `F1`: modo debug, só para testar: dinheiro, ingredientes, minérios e ferramentas sem limite, todas as receitas, armaduras e níveis da masmorra, melhorias sem pedir reputação nem ordem; dentro da masmorra, sem dano e tocha infinita. Não fica salvo: ao desligar, volta o que você tinha (as melhorias compradas ficam).
 - `F2`: com o `F1` ligado, dentro da masmorra, liga e desliga o dano dos mobs (começa desligado).
-- Clique do mouse: golpe com o que está na mão (espada, picareta) na masmorra; na floresta, machadada, vara ou arco (segurar puxa a corda, soltar atira). Segurando, os golpes saem sem parar, no mesmo ritmo; a tocha se finca uma por clique.
-- `1` a `9` ou rodinha do mouse: escolher o espaço da barra (o que vai na mão), só na masmorra.
+- Clique do mouse: usa o que está na mão, antes de abrir o salão, na floresta e na masmorra. Espada, picareta, machado e bastão golpeiam (segurando, os golpes saem sem parar); com o arco, segurar puxa a corda e soltar atira; o cajado lança a magia; a tocha se finca uma por clique, na masmorra.
+- `1` a `9` ou rodinha do mouse: escolher o espaço da barra (o que vai na mão), na taverna antes de abrir, na floresta e na masmorra. Fora da masmorra, o mesmo número de novo guarda e deixa as mãos livres.
+- `F`: com o arco na mão, trocar de flecha.
 - `K` ou botão direito (segurar): erguer o escudo, só na masmorra e com um escudo vestido.
 - `R`: durante o turno, perto do balcão, devolver a ele uma bebida (cerveja ou chá) da mão; depois do resumo final, passar para o próximo dia.
 
@@ -49,21 +50,20 @@ Cada dia traz um plano (`scripts/progression/day_plan.gd`), sorteado com a semen
 - **Movimento** (`scripts/progression/traffic.gd`, também em regras: avaliação, reputação, mesas e evento): uma taverna nova recebe 10 grupos por turno. Cada estrela de avaliação acima de 3 traz 15% a mais (abaixo, a menos), e cada 12 estrelas somadas, mais um grupo, até o limite de 2 grupos por mesa: comprar mesas e ampliar o salão abre espaço para mais gente. Vêm no mínimo 6.
 - **Hora do rush**: em 30% do turno, mais ou menos no meio, os grupos chegam de 1,4 (primeiro dia) a 1,8 vez mais depressa; no resto do tempo há calmaria. Quem encontra a fila cheia espera 6 segundos por uma vaga antes de ir embora.
 
-## Floresta, rio e ruínas
+## Floresta e rio
 
-A leste do vilarejo, seguindo a trilha depois da placa, fica o lado de fora (`scripts/wilds/`). Vai-se até lá antes de abrir o salão, quantas vezes quiser, sem relógio; apertar `Enter` lá longe já começa o turno dentro da taverna. A ferramenta certa aparece sozinha na mão: o machado perto de uma árvore, a vara de frente para o rio e o arco no resto. O que se pega vai direto para a despensa e o baú de casa.
+A leste do vilarejo, seguindo a trilha depois da placa, fica o lado de fora (`scripts/wilds/`). Vai-se até lá antes de abrir o salão, quantas vezes quiser, sem relógio; apertar `Enter` lá longe já começa o turno dentro da taverna. Nada aparece sozinho na mão: escolha a ferramenta na barra de `1` a `9` (a dica na tela diz qual número apertar, ou o que falta fabricar). O que se pega vai direto para a despensa e o baú de casa.
 
-- **Lenha**: `E` (ou o clique) dá machadadas, e segurando elas saem em sequência. Uma árvore cai com 6 golpes do machado velho, que o garçom já tem, 3 do **machado de pedra** e 2 do **de ferro**, dá 2 ou 3 madeiras e volta em 4 dias. A madeira é o que amplia o restaurante (20 para **Ampliar o salão**, 45 para o **Salão grande**, além das moedas) e fabrica o arco (8), a vara (5) e os machados na bancada.
+- **Lenha**: `E` (ou o clique) dá machadadas, e segurando elas saem em sequência. O primeiro machado, o **de pedra**, leva só 5 pedras na bancada. A árvore cai com 4 golpes dele, 3 do **de bronze** e 2 do **de ferro**, vira toras que voam para a mão, dá 2 ou 3 madeiras e volta em 4 dias. A madeira é o que amplia o restaurante (20 para **Ampliar o salão**, 45 para o **Salão grande**, além das moedas) e fabrica o arco (8), a vara (5) e os machados na bancada.
 - **Colheita**: amoras, mel e ervas do mato, que voltam em 2 dias.
-- **Caça**: com o arco de caça, segure o clique para puxar a corda (o anel da mira fecha) e solte. O coelho cai com uma flecha; o veado, com uma bem puxada ou duas fracas. Os bichos fogem de quem chega perto, e de bem mais longe de quem corre. Vá até o bicho e aperte `E` para recolher.
+- **Caça**: com qualquer arco, segure o clique para puxar a corda (o anel da mira fecha) e solte. As magias e as armas de perto também servem. O coelho cai com uma flecha; o veado, com uma bem puxada ou duas fracas. Os bichos fogem de quem chega perto, e de bem mais longe de quem corre. Vá até o bicho e aperte `E` para recolher.
 - **Pesca**: com a vara, `E` de frente para o rio (o trapiche é o melhor lugar) lança a linha. Quando a boia afundar, aperte de novo para fisgar, segure para puxar e solte antes de a barra da linha chegar ao fim. Todo dia há lambari e mais dois ou três peixes, sorteados com a semente do save (o dourado é o mais raro e o mais bravo), e se pega até 8 por dia.
-- **Ruínas**, do outro lado da ponte: um enigma por dia, em rodízio (tocar as runas na ordem, virar os guardiões para os símbolos ou acender os nove braseiros), explicado na laje da entrada. Resolvido, o baú abre, com moedas e materiais; os dois primeiros trazem as receitas da moqueca do rio e da torta de amora, e depois, às vezes, uma peça de armadura.
 
 A primeira vez que se pega um ingrediente novo ensina a receita dele. Se um prato desses está em alta, os peixes dele estão no rio naquele dia.
 
 ## Masmorra
 
-Antes de abrir o salão, uma vez por dia, dá para descer à masmorra pela boca de caverna no morro do vilarejo, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada dia tem um andar novo, gerado a partir de uma semente do save, num bloco de **rocha maciça** de 120 × 80 m. A escada de volta fica na sala de entrada (sempre no lado esquerdo do bloco).
+Antes de abrir o salão, quantas vezes quiser, dá para descer à masmorra pela boca de caverna no morro do vilarejo, bem em frente à porta da fila: saia pela porta, chegue perto da caverna e aperte `E`. Cada descida tem um andar novo, gerado a partir de uma semente do save, num bloco de **rocha maciça** de 120 × 80 m. A escada de volta fica na sala de entrada (sempre no lado esquerdo do bloco).
 
 Da sala de entrada sai uma rede de **cavernas naturais**: de seis a oito salões tortos, de teto alto e com colunas de rocha, ligados por galerias com voltas e becos sem saída. Dá para explorar tudo isso sem cavar. Cada salão tem um tema (`scripts/dungeon/cave_halls.gd`): **cristais**, com um filão do minério mais novo do nível na parede; **lago**, que atrasa quem pisa; **cogumelos gigantes**; e **acampamento** abandonado. Neles há mobs e coisas soltas para pegar.
 
@@ -75,7 +75,7 @@ A rocha tirada vira **pedra** (uma a cada 1,5 m³). A rocha tem **veios** em bol
 
 **Eras.** O progresso é por eras (`scripts/progression/era.gd`), como em Valheim: a picareta de cada era quebra o minério da seguinte. Com a de pedra se tira cobre e estanho, que fazem as coisas de bronze; a de bronze quebra ferro; a de ferro, prata. Fabricar a picareta de uma era começa essa era.
 
-**Barra e craft.** Embaixo da tela fica a barra de 1 a 9, com o que vai na mão: começa só com a **espada velha** (1 de dano, cava 1 por golpe). Na **bancada de trabalho**, do lado de fora da taverna entre a porta e a caverna (`E` perto dela, antes de abrir o salão), se fabricam ferramentas e armaduras com os minerais do baú de casa, numa aba por era. A ferramenta entra no primeiro espaço vazio da barra (com ela cheia, no lugar da mais antiga do mesmo tipo) e fica no save:
+**Barra, mochila e craft.** Embaixo da tela fica a barra de 1 a 9, com o que vai na mão. Ela e a mochila são as mesmas na taverna, na floresta e na masmorra (no turno, a barra dá lugar às mãos do garçom). Começa só com a **espada velha** (1 de dano, cava 1 por golpe). Na **bancada de trabalho**, do lado de fora da taverna entre a porta e a caverna (`E` perto dela, antes de abrir o salão), se fabricam ferramentas e armaduras com os minerais do baú de casa, numa aba por era. A ferramenta entra no primeiro espaço vazio da barra (com ela cheia, no lugar da mais antiga do mesmo tipo, que vai para a mochila) e fica no save. Na aba Mochila do `Tab` se arruma a barra: clique numa ferramenta e depois no lugar dela.
 
 | Ferramenta | Receita | Faz |
 | --- | --- | --- |
@@ -88,6 +88,18 @@ A rocha tirada vira **pedra** (uma a cada 1,5 m³). A rocha tem **veios** em bol
 | Espada de ferro | 5 ferros e 2 carvões | 4 de dano |
 | Picareta de prata | 5 pratas e 2 ferros | cava 17 por golpe e quebra obsidiana |
 | Espada de prata | 5 pratas e 2 ferros | 5 de dano |
+| Bastão de madeira | 6 madeiras | 2 de dano em tudo à frente e dos lados, empurra longe, mais lento |
+| Bastão de ferro | 4 madeiras e 4 ferros | 5 de dano, igual |
+| Arco de caça | 8 madeiras | 2 de dano mais o da flecha; vem com 10 flechas de pedra |
+| Arco reforçado | 10 madeiras, 3 cobres e 1 estanho | 3 de dano |
+| Arco de guerra | 12 madeiras e 4 ferros | 4 de dano |
+| Arco da lua | 12 madeiras e 5 pratas | 6 de dano |
+| Cajado de fogo | 8 madeiras e 4 carvões | bola que explode (3), pega quem está em volta e deixa queimando |
+| Cajado de gelo | 8 madeiras, 3 cobres e 3 estanhos | três estilhaços (2 cada) que deixam o alvo lento |
+| Cajado do trovão | 8 madeiras, 5 ferros e 3 carvões | raio (5) que pula em até quatro inimigos |
+| Cajado da lua | 10 madeiras e 6 pratas | três luas (4 cada) que perseguem os inimigos e devolvem um quarto de coração por acerto |
+
+As **flechas** saem de 1 madeira e 1 material: pedra (8 por vez), carvão (6, **de fogo**, deixa queimando), cobre (8, +1 de dano), ferro (8, +2) e prata (10, +3 e atravessa). Sem puxar a corda toda, a flecha tira metade. A que erra fica fincada, e a que acerta às vezes cai inteira: passe por perto para recolher (menos a de fogo). As **magias** gastam a mana da barra azul, que enche sozinha (`scripts/weapons/magic.gd` tem o gasto e a força de cada uma). O gelo quase não segura o Rei Esqueleto.
 
 As ferramentas ficam em `data/tools/` (`ToolData`); a armadura soma o dano dela por cima.
 
@@ -125,7 +137,7 @@ Os esqueletos (vida, dano e velocidade ficam todos em `scripts/dungeon/enemy_sta
 - As pedras grandes (do tamanho do personagem ou maiores), nas salas da masmorra e no morro da caverna, têm colisão: não dá para atravessá-las, e elas tapam a visão dos esqueletos.
 - O explorador tem 6 corações e uma espada: o clique (ou segurá-lo) golpeia em arco à frente, e o dash (`Espaço`) desvia e deixa intocável por um instante.
 - Esqueletos ficam parados até ver o explorador, correm atrás e golpeiam de perto. No golpe final, o esqueleto some numa nuvenzinha de poeira, como os clientes que perdem a paciência, e dela saltam ingredientes para o chão, quase sempre cogumelo das cavernas; basta passar por cima para pôr na mochila. O baú do fundo tem cogumelos, especiarias e, enquanto o ensopado não é conhecido, o pergaminho da receita.
-- A tocha dura 240 segundos. Em cada descida, um esqueleto sorteado carrega uma **tocha de reserva**, que salta do saque quando ele vira poeira (uma por dia). Com ela, um ícone de tocha aparece no HUD, e `T` a acende: a luz volta ao máximo, mas a dificuldade da descida sobe 0,5 na hora, também para os esqueletos de pé (vida multiplicada pela dificuldade, arredondada para cima, e dano multiplicado, arredondado para baixo). A dificuldade aparece ao lado da tocha e volta à base do nível na descida seguinte; uma tocha não acesa se perde na volta. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
+- A tocha dura 240 segundos. Em cada descida, um esqueleto sorteado carrega uma **tocha de reserva**, que salta do saque quando ele vira poeira (uma por descida). Com ela, um ícone de tocha aparece no HUD, e `T` a acende: a luz volta ao máximo, mas a dificuldade da descida sobe 0,5 na hora, também para os esqueletos de pé (vida multiplicada pela dificuldade, arredondada para cima, e dano multiplicado, arredondado para baixo). A dificuldade aparece ao lado da tocha e volta à base do nível na descida seguinte; uma tocha não acesa se perde na volta. Subir a escada (`E` perto dela) ou deixar a tocha apagar leva a mochila inteira para a despensa. Se os corações acabam, o explorador desmaia e volta só com metade (arredondada para baixo); um pergaminho achado nunca se perde.
 - Depois da volta, a caverna fica fechada até o dia seguinte.
 
 ### Armadura
@@ -135,7 +147,7 @@ As peças de armadura vêm da masmorra ou da bancada: os esqueletos guerreiros �
 - São quatro espaços: elmo (corações a mais), peitoral (menos dano), escudo (segure `K` ou o botão direito para bloquear os golpes de frente; o explorador anda mais devagar) e botas (o dash recarrega mais rápido).
 - Seis sets de quatro peças, cada um com um bônus quando está completo: **Couro do Batedor** (a tocha dura 30 s a mais), **Ferro da Guarda** (+2 corações), **Bronze do Mineiro** (cada golpe cava mais), **Prata da Lua** (+1 coração e a tocha dura 60 s a mais), **Pele do Bárbaro** (o golpe de espada tira o dobro) e **Relíquias do Rei** (+1 coração e +1 de dano; as peças só caem do Rei Esqueleto).
 - Para vestir, use o **manequim** na parede da frente, à direita do baú (`E` perto dele, antes de abrir o salão). O painel mostra o boneco com o que está vestido, o total na masmorra e as peças de cada set (as que faltam aparecem como "???"). O garçom também usa a armadura no salão, e os corações a mais aparecem azulados no HUD da masmorra.
-- A tela de **personagem e inventário** (`Tab`) mostra o boneco vestido, os espaços (elmo, peitoral, escudo, botas e espada), o que a armadura dá e o bônus de set, ou quantas peças faltam para ele. Nas abas: as peças achadas (um clique veste ou tira, também no meio da masmorra; os corações não passam do novo máximo), a mochila da descida, a despensa e as receitas. Passe o mouse sobre um item para ver a dica. O jogo fica pausado com a tela aberta.
+- A tela de **personagem e inventário** (`Tab`) mostra o boneco vestido, os espaços (elmo, peitoral, escudo, botas e o que está na mão), o que a armadura dá e o bônus de set, ou quantas peças faltam para ele. Nas abas: a mochila (a barra de 1 a 9, as armas e ferramentas fora dela, as flechas e o que se pegou na descida), as peças achadas (um clique veste ou tira, também no meio da masmorra; os corações não passam do novo máximo), a despensa e as receitas. Passe o mouse sobre um item para ver a dica. O jogo fica pausado com a tela aberta.
 - Com o `F1` ligado, todas as peças ficam disponíveis no manequim para testar.
 - As peças são arquivos `.tres` em `data/armor/`.
 
@@ -143,7 +155,7 @@ As receitas, os ingredientes e as melhorias são arquivos `.tres` em `data/`, ed
 
 ## Ciclo do turno
 
-1. Grupos de uma a quatro pessoas esperam na fila no vilarejo, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. A porta tem 2 m de largura, abre para fora quando o dia começa e fecha no resumo do fim do turno. O garçom pode sair por ela e andar pelo vilarejo, pela floresta, pelo rio e pelas ruínas, até a mata fechada que cerca o mapa; as casas, o poço, a barraca, as cercas e as árvores soltas têm colisão. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
+1. Grupos de uma a quatro pessoas esperam na fila no vilarejo, do lado de fora da porta, que fica na parede lateral perto da frente da taverna; o primeiro da fila é o que está mais perto da porta. A porta tem 2 m de largura, abre para fora quando o dia começa e fecha no resumo do fim do turno. O garçom pode sair por ela e andar pelo vilarejo, pela floresta e pelo rio, até a mata fechada que cerca o mapa; as casas, o poço, a barraca, as cercas e as árvores soltas têm colisão. Metade dos grupos é **barulhenta e com pressa** (Bárbaro e Ranger) e metade é **silenciosa e tranquila** (Mago e Ladino, com ou sem capuz); o grupo todo é do mesmo perfil, e cada cliente mantém o mesmo boneco da fila até a mesa. Os perfis têm paciência diferente. O Knight é só o garçom.
 2. Acomode um grupo numa mesa livre que comporte o grupo. As três mesas da frente têm dois lugares e as três do fundo, quatro (as mesas não mostram o número de lugares). Na porta, `E` tira o grupo da fila e ele passa a andar atrás do garçom, com o balão de paciência em cima (a paciência da fila continua gastando e, se acabar no caminho, o grupo some em poeira). As mesas livres em que ele cabe mostram um bonequinho; `E` perto de uma delas senta o grupo ali, e `E` de volta na porta o devolve ao começo da fila. **Barulho:** um grupo silencioso perde paciência 50% mais rápido para cada mesa vizinha (a menos de 4,5 m, com as mesas do primeiro dia só as do lado) com um grupo barulhento; os barulhentos não se incomodam. Por isso vale escolher onde sentar cada um. Sobre cada grupo da fila aparece um balão com sua posição, um bonequinho por pessoa e uma barra de paciência que vai do verde ao vermelho; um X vermelho marca quem não cabe em nenhuma mesa livre. Escolha com `Q` ou `1`-`3` qual grupo levar: o escolhido ganha contorno amarelo e é o que `E` chama. Sem escolha, `E` chama o primeiro grupo que cabe numa mesa livre.
 3. Anote o pedido na mesa. Cada grupo escolhe um prato do cardápio, e a cozinha prepara automaticamente no tempo do prato.
 4. Retire o pedido no balcão com a animação de pegar; o prato acompanha a mão do atendente. Ele tem duas mãos e cada uma carrega uma coisa: um pedido para entregar ou a louça suja de uma mesa. Dá para levar dois pedidos, ou um pedido e uma louça ao mesmo tempo; os dois quadros embaixo da tela mostram o ícone do que cada mão carrega.
@@ -175,14 +187,14 @@ No fornecedor: arroz $1, feijoada $3, carne $3, legumes $2 e especiarias $4 a un
 | Lambari frito (aprende-se pescando um lambari) | 6 s | $24 | lambari, especiarias |
 | Ensopado de coelho (caçando um coelho) | 9 s | $36 | coelho, legumes, ervas do mato |
 | Truta com ervas (pescando uma truta) | 9 s | $38 | truta, ervas do mato |
-| Torta de amora (baú das ruínas) | 10 s | $44 | 2 amoras, mel |
-| Moqueca do rio (baú das ruínas) | 11 s | $58 | bagre, tucunaré, legumes |
+| Torta de amora (primeira amora) | 10 s | $44 | 2 amoras, mel |
+| Moqueca do rio (primeiro tucunaré) | 11 s | $58 | bagre, tucunaré, legumes |
 | Dourado na brasa (pescando um dourado) | 11 s | $80 | dourado, ervas do mato |
 
 | Rodada de cerveja (opcional) | o garçom enche no barril | $3 |
 | Rodada de chá de ervas (opcional, receita da Biblioteca afundada) | o garçom faz na chaleira, 3 s | $6 | 1 erva rara para o grupo todo |
 
-A conta é o preço vezes o número de pessoas do grupo. O restaurante só tem o prato executivo e os pratos que vêm da masmorra, da floresta, do rio e das ruínas. Com mais de um prato na lousa, grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
+A conta é o preço vezes o número de pessoas do grupo. O restaurante só tem o prato executivo e os pratos que vêm da masmorra, da floresta e do rio. Com mais de um prato na lousa, grupos com pressa preferem os pratos rápidos; grupos tranquilos preferem os mais caros. O cardápio do turno é montado por `scripts/dining_room/menu.gd` a partir da lousa do cardápio.
 
 ### Paciência e gorjeta
 

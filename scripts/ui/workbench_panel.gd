@@ -16,6 +16,8 @@ signal armor_crafted(piece: ArmorData)
 
 const WIDTH := 1240.0
 const CARD_SIZE := Vector2(372.0, 112.0)
+## Quantas linhas de cartões aparecem sem rolar.
+const ROWS := 4
 const SLOT_SIZE := 78.0
 
 var _stock: HBoxContainer
@@ -55,11 +57,14 @@ func _build_content() -> void:
 	_cards.columns = 3
 	_cards.add_theme_constant_override("h_separation", 12)
 	_cards.add_theme_constant_override("v_separation", 12)
-	# Toda aba ocupa a altura da maior, para o painel não pular.
-	_cards.custom_minimum_size.y = CARD_SIZE.y * 2.0 + 12.0
-	_content.add_child(_cards)
+	# Toda aba ocupa a mesma altura, para o painel não pular; o resto se rola.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = (CARD_SIZE.y + 12.0) * float(ROWS)
+	scroll.add_child(_cards)
+	_content.add_child(scroll)
 	var note := _label(19, Color(_text_color(), 0.75))
-	note.text = "Os minerais vêm da masmorra: cave a rocha e traga na mochila. A madeira vem da floresta, a leste do vilarejo. Na masmorra, troque o que está na mão com 1 a 9 ou a rodinha do mouse."
+	note.text = "Os minerais vêm da masmorra: cave a rocha e traga na mochila. A madeira vem da floresta, a leste do vilarejo. O que você fabrica entra na barra de 1 a 9, que vale em todo lugar, e o resto fica na mochila (%s)." % GameSettings.key_text("inventario")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = WIDTH - 80.0
 	_content.add_child(note)
@@ -224,10 +229,11 @@ func craft(item: ToolData) -> bool:
 	crafted.emit(item)
 	if item.stacks():
 		_hint.text = "+%d %s." % [item.makes, item.name.to_lower()]
-	elif item.for_dungeon():
-		_hint.text = "%s pronta: está na barra de 1 a 9." % item.name
 	else:
-		_hint.text = "%s: aparece na sua mão na floresta." % item.name
+		var slot := GameState.hotbar.find(item.id)
+		_hint.text = "%s: %s." % [item.name, "aperte %d para pegar" % (slot + 1) if slot >= 0 else "está na mochila (%s), a barra está cheia" % GameSettings.key_text("inventario")]
+		for extra in item.gives:
+			_hint.text += " Veio com %d %s." % [int(item.gives[extra]), Catalog.tool(extra).name.to_lower()]
 	if Era.current() > before:
 		_hint.text = "Começou a %s! %s" % [Era.name_of(Era.current()), _hint.text]
 		Sfx.play("achado")

@@ -71,18 +71,33 @@ static func _build_rod(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumber
 	LowPoly.tube(matte, rng, [_v(-0.018, 0.2, -0.045), _v(0.034, 0.2, -0.045)], [0.03, 0.03], CORD)
 
 
-static func arrow() -> Node3D:
-	return LowPoly.model("Arrow", "flecha", _build_arrow)
+## As penas de cada flecha.
+const FEATHERS := {
+	ToolData.Look.OLD: Color("c9372c"), ToolData.Look.STONE: Color("e8dcc4"), ToolData.Look.BRONZE: Color("5a8a4a"),
+	ToolData.Look.IRON: Color("a03a34"), ToolData.Look.SILVER: Color("6f8fe0"),
+}
+
+
+static func arrow(tool: ToolData = null) -> Node3D:
+	var look := tool.look if tool != null else ToolData.Look.STONE
+	var color := tool.color if tool != null else Color("9e9993")
+	var burns := tool != null and tool.burns
+	return LowPoly.model("Arrow", "flecha%d%s%s" % [look, color.to_html(), burns], _build_arrow.bind(look, color, burns))
 
 
 ## A flecha aponta para -z, com a ponta em z = -0.36.
-static func _build_arrow(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator) -> void:
+static func _build_arrow(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator, look: ToolData.Look, color: Color, burns: bool) -> void:
 	LowPoly.tube(matte, rng, [_v(0, 0, 0.36), _v(0, 0, -0.3)], [0.008, 0.008], WOOD)
-	LowPoly.tube(metal, rng, [_v(0, 0, -0.28), _v(0, 0, -0.3), _v(0, 0, -0.38)], [0.012, 0.02, 0.001], Color("c9ced6"))
+	if burns:
+		# Um pano enrolado, com carvão, no lugar da ponta.
+		LowPoly.tube(matte, rng, [_v(0, 0, -0.26), _v(0, 0, -0.31), _v(0, 0, -0.35), _v(0, 0, -0.39)], [0.012, 0.026, 0.024, 0.008], Color("4a3026"), 0.2)
+	else:
+		LowPoly.tube(matte if look == ToolData.Look.STONE else metal, rng, [_v(0, 0, -0.27), _v(0, 0, -0.3), _v(0, 0, -0.4)], [0.012, 0.023, 0.001], color, 0.14 if look == ToolData.Look.STONE else 0.05)
+		LowPoly.tube(matte, rng, [_v(0, 0, -0.25), _v(0, 0, -0.28)], [0.012, 0.012], CORD)
 	for turn: float in [0.0, TAU / 3.0, TAU / 3.0 * 2.0]:
 		var out := _v(sin(turn), cos(turn), 0) * 0.04
 		for side: float in [-0.001, 0.001]:
-			LowPoly.face(matte, _v(0, 0, 0.34), _v(0, 0, 0.2), out + _v(0, 0, 0.35), Vector3(-out.y, out.x, 0) * side * 1000.0, Color("b23a2a"))
+			LowPoly.face(matte, _v(0, 0, 0.34), _v(0, 0, 0.2), out + _v(0, 0, 0.35), Vector3(-out.y, out.x, 0) * side * 1000.0, FEATHERS[look])
 
 
 # --- Bichos -----------------------------------------------------------------------
@@ -181,6 +196,29 @@ static func hive() -> Node3D:
 	return LowPoly.model("Hive", "colmeia", func(_metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator) -> void:
 		LowPoly.tube(matte, rng, [_v(0, 0.05, 0), _v(0, -0.06, 0), _v(0, -0.16, 0), _v(0, -0.28, 0), _v(0, -0.38, 0), _v(0, -0.44, 0)], [0.03, 0.11, 0.17, 0.18, 0.13, 0.05], Color("d99a3a"), 0.12)
 		LowPoly.knob(matte, rng, _v(0, -0.3, 0.165), 0.035, Color("3a2414")))
+
+
+## Uma tora curta, deitada no eixo x, como a que sai da árvore cortada.
+static func log_piece() -> Node3D:
+	return LowPoly.model("Log", "tora", func(_metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator) -> void:
+		LowPoly.tube(matte, rng, [_v(-0.3, 0, 0), _v(-0.1, 0.008, 0), _v(0.12, -0.006, 0), _v(0.3, 0, 0)], [0.105, 0.11, 0.108, 0.1], Color("5e4430"), 0.14)
+		for side: float in [-1.0, 1.0]:
+			LowPoly.tube(matte, rng, [_v(side * 0.29, 0, 0), _v(side * 0.312, 0, 0)], [0.092, 0.09], Color("d9b27a"), 0.08)
+			LowPoly.tube(matte, rng, [_v(side * 0.3, 0, 0), _v(side * 0.318, 0, 0)], [0.045, 0.042], Color("b98a52"), 0.05))
+
+
+## A cunha clara que o machado abre no tronco, virada para +z; `depth` é quanto
+## da árvore já foi (0 a 1).
+static func notch() -> Node3D:
+	return LowPoly.model("Notch", "corte", func(_metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator) -> void:
+		for row: Array in [[0.0, 0.022, Color("7a4a26")], [0.034, 0.03, Color("e6c48c")], [-0.034, 0.03, Color("d9b077")], [0.062, 0.012, Color("4a2c1a")], [-0.062, 0.012, Color("4a2c1a")]]:
+			LowPoly.loft(matte, rng, [
+				LowPoly.section(_v(-0.2, row[0], -0.09), Vector3.UP, Vector3.BACK, LowPoly.ring(6, 0.004)),
+				LowPoly.section(_v(-0.1, row[0], -0.02), Vector3.UP, Vector3.BACK, LowPoly.ring(6, float(row[1]) * 0.8, 0.014)),
+				LowPoly.section(_v(0.0, row[0], 0.0), Vector3.UP, Vector3.BACK, LowPoly.ring(6, float(row[1]), 0.016)),
+				LowPoly.section(_v(0.1, row[0], -0.02), Vector3.UP, Vector3.BACK, LowPoly.ring(6, float(row[1]) * 0.8, 0.014)),
+				LowPoly.section(_v(0.2, row[0], -0.09), Vector3.UP, Vector3.BACK, LowPoly.ring(6, 0.004)),
+			], [row[2]], 0.07))
 
 
 ## O toco que sobra da árvore cortada.

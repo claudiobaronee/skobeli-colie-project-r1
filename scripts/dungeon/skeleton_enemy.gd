@@ -246,7 +246,8 @@ func _ready() -> void:
 	add_to_group(GROUP)
 	var creature: Dictionary = CREATURES.get(kind, {})
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = float(creature.get("radius", body_radius))
+	body_radius = float(creature.get("radius", body_radius))
+	capsule.radius = body_radius
 	capsule.height = maxf(body_height, capsule.radius * 2.0)
 	var collider := CollisionShape3D.new()
 	collider.shape = capsule
@@ -466,6 +467,45 @@ func is_alive() -> bool:
 	return state != State.DEAD
 
 
+## A que velocidade ele vive agora (1; menos quando está gelado), e quanto o
+## gelo o segura.
+var pace := 1.0
+var chilled_pace := 0.35
+var _ailments: Ailments
+
+
+func _ail() -> Ailments:
+	if _ailments == null:
+		_ailments = Ailments.new(self)
+		add_child(_ailments)
+	return _ailments
+
+
+## Pega fogo: perde 1 de vida `ticks` vezes.
+func ignite(ticks: int) -> void:
+	if is_alive():
+		_ail().ignite(ticks)
+
+
+## Fica gelado, lento, por este tempo.
+func chill(seconds: float) -> void:
+	if is_alive():
+		_ail().chill(seconds)
+
+
+## Perde vida sem levar um golpe (o fogo): não para o que fazia.
+func sear(amount: int) -> void:
+	if state == State.DEAD:
+		return
+	health -= amount
+	reveal()
+	_flash = 0.1
+	if health <= 0:
+		_die()
+	else:
+		_alert()
+
+
 func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_dodge_cooldown = maxf(_dodge_cooldown - delta, 0.0)
@@ -473,6 +513,9 @@ func _physics_process(delta: float) -> void:
 		_summon_wait = maxf(_summon_wait - delta, 0.0)
 	_knock = _knock.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
 	_update_flash(delta)
+	delta *= pace
+	if _animation != null:
+		_animation.speed_scale = pace
 	var wanted := Vector3.ZERO
 	match state:
 		State.DEAD:
@@ -513,8 +556,8 @@ func _physics_process(delta: float) -> void:
 		State.CHASE:
 			wanted = _chase(delta)
 	if state != State.DEAD:
-		velocity.x = wanted.x + _knock.x
-		velocity.z = wanted.z + _knock.z
+		velocity.x = wanted.x * pace + _knock.x
+		velocity.z = wanted.z * pace + _knock.z
 	if is_on_floor():
 		velocity.y = 0.0
 	else:
@@ -823,13 +866,14 @@ func is_dodging() -> bool:
 	return state == State.DODGE
 
 
-## Levou um golpe de espada: perde vida, é empurrado e para o que fazia.
-func take_hit(amount: int, direction: Vector3) -> bool:
+## Levou um golpe: perde vida, é empurrado (`knock` vezes o da espada) e para o
+## que fazia.
+func take_hit(amount: int, direction: Vector3, knock := 1.0) -> bool:
 	if state == State.DEAD or state == State.DODGE:
 		return false
 	health -= amount
 	reveal()
-	_knock = direction * KNOCKBACK
+	_knock = direction * KNOCKBACK * knock
 	_flash = 0.15
 	_hit_pending = false
 	if health <= 0:
@@ -866,12 +910,18 @@ func _face(point: Vector3, delta: float) -> void:
 
 
 func _update_flash(delta: float) -> void:
-	if _flash <= 0.0 and _flash_material.albedo_color.a <= 0.0:
-		return
 	_flash = maxf(_flash - delta, 0.0)
-	_flash_material.albedo_color.a = 0.7 if _flash > 0.0 else 0.0
+	# Branco num golpe; azulado enquanto está gelado.
+	var tint := Color(1.0, 0.95, 0.85, 0.7) if _flash > 0.0 else (FROST if pace < 1.0 else Color(1.0, 0.95, 0.85, 0.0))
+	if tint == _flash_material.albedo_color:
+		return
+	_flash_material.albedo_color = tint
 	for mesh in _model.find_children("*", "MeshInstance3D", true, false):
-		(mesh as MeshInstance3D).material_overlay = _flash_material if _flash > 0.0 else null
+		(mesh as MeshInstance3D).material_overlay = _flash_material if tint.a > 0.0 else null
+
+
+## A cor por cima de quem está gelado.
+const FROST := Color(0.45, 0.8, 1.0, 0.42)
 
 
 func _play(clip_name: String, play_speed := 1.0) -> void:

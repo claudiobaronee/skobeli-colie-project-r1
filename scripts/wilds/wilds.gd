@@ -1,23 +1,15 @@
 class_name Wilds
 extends Node3D
 ## O lado de fora, a leste do vilarejo: a floresta (lenha, plantas e caça), o
-## rio (pesca) e as ruínas (enigma e baú), que o garçom visita antes de abrir o
-## salão. O mapa e as regras estão em WildsMap; aqui ficam as coisas de cada
-## dia, a ferramenta que aparece na mão conforme o que está perto (machado,
-## arco ou vara) e o que E e o clique fazem. A cena principal (restaurant_demo)
-## chama update a cada quadro, action e hints para a tela e interact no E.
+## rio (pesca), que o garçom visita antes de abrir o salão. O mapa e as regras
+## estão em WildsMap; aqui ficam as coisas de cada dia e o que E e o clique fazem
+## com a ferramenta que o jogador pôs na mão (ToolBelt): cortar pede o machado e
+## pescar, a vara. A cena principal (restaurant_demo) chama update a cada
+## quadro, action e hints para a tela e interact no E.
 
 ## A que distância se corta, colhe e recolhe.
 const REACH := 2.3
-const CHOP_DELAY := 0.2
-const CHOP_COOLDOWN := 0.62
-## Quanto tempo o arco leva para puxar todo, e a velocidade da flecha.
-const DRAW_TIME := 0.75
-const ARROW_SPEED_MIN := 13.0
-const ARROW_SPEED_MAX := 36.0
-const ARROW_COOLDOWN := 0.45
-## Quanto a ferramenta espera para trocar, para não piscar entre duas.
-const SWITCH_TIME := 0.22
+
 const LOST_TEXTS := {
 	"cedo": "Recolheu a linha antes de o peixe morder.",
 	"tarde": "O peixe levou a isca. Aperte assim que a boia afundar!",
@@ -35,25 +27,19 @@ var waiter_hands: WaiterHands
 var trees: Array[WildTree] = []
 var plants: Array[WildPlant] = []
 var animals: Array[WildAnimal] = []
-var ruins: Ruins
 var fishing := Fishing.new()
+var belt: ToolBelt
 var held: HeldItem
 ## A ferramenta na mão agora (null: mão livre).
-var tool: ToolData
+var tool: ToolData:
+	get:
+		return belt.tool if belt != null else null
 ## Dá para usar as coisas agora (antes do turno, sem painel aberto).
 var enabled := false
 
 var _day_content: Node3D
-var _screen: WildsHud
 var _target: Dictionary = {}
-var _switch_left := 0.0
-var _chop_left := -1.0
-var _chop_target: WildTree
 var _cooldown := 0.0
-var _drawing := false
-var _draw_time := 0.0
-## Quantas flechas já soltou: depois das primeiras, a dica do arco some.
-var _shots := 0
 var _cast_from := Vector3.ZERO
 var _cast_spot := Vector3.ZERO
 var _bobber: Node3D
@@ -66,18 +52,19 @@ func _init(p_room_width: float, p_room_size: float) -> void:
 	room_size = p_room_size
 
 
-## Liga ao garçom, à câmera e à tela.
-func attach(p_player: CharacterBody3D, p_camera: FollowCamera, p_hud: Hud, p_hands: WaiterHands) -> void:
-	player = p_player
-	camera = p_camera
-	hud = p_hud
-	waiter_hands = p_hands
-	held = HeldItem.new()
-	held.camera = camera
-	camera.hand_anchor(0).add_child(held)
-	_screen = WildsHud.new()
-	_screen.fishing = fishing
-	add_child(_screen)
+## Liga ao garçom, pelo que ele leva na mão.
+func attach(p_belt: ToolBelt) -> void:
+	belt = p_belt
+	player = belt.player
+	camera = belt.camera
+	hud = belt.hud
+	waiter_hands = belt.hands
+	held = belt.held
+	belt.aim.fishing = fishing
+	belt.take_click = _take_click
+	belt.locked = fishing.is_active
+	belt.landed.connect(_on_landed)
+	belt.ranged.struck.connect(_on_struck)
 
 
 func _ready() -> void:
@@ -91,14 +78,14 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(held):
-		held.queue_free()
-	if is_instance_valid(waiter_hands):
-		waiter_hands.show_hand(0, true)
+	fishing.cancel()
+	if is_instance_valid(belt):
+		belt.landed.disconnect(_on_landed)
+		belt.ranged.struck.disconnect(_on_struck)
 
 
-## Põe as coisas de hoje: as árvores e plantas que já voltaram, os bichos que
-## não foram caçados e o enigma do dia.
+## Põe as coisas de hoje: as árvores e plantas que já voltaram e os bichos que
+## não foram caçados.
 func refresh() -> void:
 	fishing.cancel()
 	_target = {}
@@ -124,9 +111,7 @@ func refresh() -> void:
 			animal.trees = trees
 			_day_content.add_child(animal)
 			animals.append(animal)
-	ruins = Ruins.new(RuinPuzzle.make(GameState.world_seed, GameState.day), not GameState.wild_ready("ruinas", WildsMap.DAILY))
-	ruins.position = WildsMap.ruins_center(room_width)
-	_day_content.add_child(ruins)
+
 
 
 ## O garçom está do lado de fora do vilarejo.
@@ -150,19 +135,26 @@ func update(delta: float, p_enabled: bool) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	if not enabled:
 		fishing.cancel()
-		_drawing = false
 		_target = {}
 	else:
 		_target = find_target()
+		if _aims_at("tree") and _holds(ToolData.Kind.AXE) and Input.is_action_pressed("interact"):
+			# Segurando o E, uma machadada sai atrás da outra.
+			belt.swing()
 	_update_fishing(delta)
-	_update_chop(delta)
-	_update_bow(delta)
-	_update_tool(delta)
+
+
+func _holds(kind: ToolData.Kind) -> bool:
+	return tool != null and tool.kind == kind
+
+
+func _aims_at(kind: String) -> bool:
+	return String(_target.get("kind", "")) == kind
 
 
 # --- O que está perto ---------------------------------------------------------------
 
-## O que E faz agora: "kind" (animal, plant, ruin, tree ou water) e o alvo.
+## O que E faz agora: "kind" (animal, plant, tree ou water) e o alvo.
 func find_target() -> Dictionary:
 	var here := player.global_position
 	var ahead := camera.ground_forward()
@@ -182,10 +174,7 @@ func find_target() -> Dictionary:
 	for plant in plants:
 		if plant.ripe:
 			consider.call("plant", plant, plant.global_position, 0.4, 0.2)
-	var piece := ruins.nearest(here)
-	if piece >= 0:
-		best = {"kind": "ruin", "thing": piece}
-		return best
+
 	for tree in trees:
 		if tree.standing:
 			consider.call("tree", tree, tree.global_position, 0.3, 0.55)
@@ -212,6 +201,9 @@ func water_spot() -> Vector3:
 
 ## O ícone da ação para o balão de E, ou vazio. "blocked" se falta a ferramenta.
 func action() -> Dictionary:
+	if belt != null and not belt.is_ready() and _aims_at("tree"):
+		# No meio da machadada o balão sairia na frente do corte.
+		return {}
 	if not enabled:
 		return {}
 	if fishing.is_active():
@@ -222,13 +214,23 @@ func action() -> Dictionary:
 		"plant":
 			return {"kind": "wilds", "icon": UiIcons.ingredient((_target["thing"] as WildPlant).id)}
 		"tree":
-			return {"kind": "wilds", "icon": GameState.best_tool(ToolData.Kind.AXE).icon}
-		"ruin":
-			return {"kind": "wilds", "icon": UiIcons.STAR if int(_target["thing"]) == Ruins.CHEST_PIECE else UiIcons.HAND}
+			return {"kind": "wilds", "icon": tool.icon} if _holds(ToolData.Kind.AXE) else {"kind": "blocked", "icon": Catalog.tool("machado_de_pedra").icon}
 		"water":
-			var ready := GameState.best_tool(ToolData.Kind.ROD) != null and WildsMap.fish_left() > 0
-			return {"kind": "wilds" if ready else "blocked", "icon": UiIcons.ROD}
+			return {"kind": "wilds" if _holds(ToolData.Kind.ROD) and WildsMap.fish_left() > 0 else "blocked", "icon": UiIcons.ROD}
 	return {}
+
+
+## O que falta para usar uma ferramenta deste tipo: fabricar, pôr na barra ou
+## pegar na mão. `first` é a mais simples.
+func _missing(kind: ToolData.Kind, first: String) -> Array:
+	var best := GameState.best_tool(kind)
+	if best == null:
+		var simple := Catalog.tool(first)
+		return ["!", "fabrique %s na bancada (%s)" % [simple.name.to_lower(), simple.recipe_text()]]
+	var slot := GameState.hotbar.find(best.id)
+	if slot >= 0:
+		return [str(slot + 1), "pegar %s" % best.name.to_lower()]
+	return [GameSettings.key_text("inventario"), "%s está na mochila: ponha na barra" % best.name.to_lower()]
 
 
 ## As dicas do alto da tela, no formato de Hud.set_hint.
@@ -245,18 +247,16 @@ func hints() -> Array:
 			return [[key, "segure para puxar, solte antes de a linha arrebentar"]]
 	match String(_target.get("kind", "")):
 		"water":
-			if GameState.best_tool(ToolData.Kind.ROD) == null:
-				return [["!", "fabrique a vara de pesca na bancada (%s)" % Catalog.tool("vara_de_pesca").recipe_text()]]
 			if WildsMap.fish_left() <= 0:
 				return [["!", "os peixes já se espantaram por hoje"]]
+			if not _holds(ToolData.Kind.ROD):
+				return [_missing(ToolData.Kind.ROD, "vara_de_pesca")]
 			return [[key, "pescar. Hoje tem " + fish_text()]]
 		"tree":
-			return [[key, "cortar lenha"]]
-		"ruin":
-			return [[key, "abrir o baú" if int(_target["thing"]) == Ruins.CHEST_PIECE else "mexer"]]
+			return [[key, "cortar lenha (segure)"] if _holds(ToolData.Kind.AXE) else _missing(ToolData.Kind.AXE, "machado_de_pedra")]
 		"plant", "animal":
 			return [[key, "recolher"]]
-	if _shots < 3 and tool != null and tool.kind == ToolData.Kind.BOW and ruins.global_position.distance_to(player.global_position) > WildsMap.RUINS_RADIUS + 2.0:
+	if belt.ranged.shots < 3 and _holds(ToolData.Kind.BOW) and GameState.arrow() != null:
 		return [["Clique", "segure para puxar o arco e solte"]]
 	return []
 
@@ -286,66 +286,62 @@ func interact() -> void:
 		"plant":
 			_pick(_target["thing"])
 		"tree":
-			_swing_at(_target["thing"])
-		"ruin":
-			_touch_ruin(int(_target["thing"]))
+			if _holds(ToolData.Kind.AXE):
+				belt.swing()
 		"water":
 			_cast(_target["thing"])
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not enabled or not event.is_action("attack"):
+## O clique que é da pesca: lança, fisga e puxa.
+func _take_click() -> bool:
+	if not enabled:
+		return false
+	if fishing.is_active():
+		fishing.press()
+		return true
+	if _holds(ToolData.Kind.ROD) and _aims_at("water"):
+		_cast(_target["thing"])
+		return true
+	return false
+
+
+## O golpe chegou: o machado na árvore à frente, ou qualquer arma num bicho.
+func _on_landed(used: ToolData) -> void:
+	if not enabled or used == null:
 		return
-	if event.is_action_pressed("attack"):
-		# O clique que prende o mouse na janela não conta.
-		if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	_target = find_target()
+	if used.kind == ToolData.Kind.AXE and _aims_at("tree"):
+		chop(_target["thing"])
+		return
+	for animal in animals:
+		var to := animal.global_position - player.global_position
+		to.y = 0.0
+		if animal.is_alive() and to.length() < REACH and to.normalized().dot(camera.ground_forward()) > 0.4:
+			animal.hit(used.damage, player.global_position)
+			held.impact("enemy")
+			camera.kick(0.2)
+			_on_struck(animal)
 			return
-		if tool != null and tool.kind == ToolData.Kind.BOW and not fishing.is_active():
-			if _cooldown <= 0.0:
-				_drawing = true
-				_draw_time = 0.0
-				Sfx.play("arco", -6.0)
-		elif fishing.is_active() or String(_target.get("kind", "")) in ["tree", "water"]:
-			interact()
-	elif _drawing:
-		shoot(clampf(_draw_time / DRAW_TIME, 0.0, 1.0))
-
-
-func _swing_at(tree: WildTree) -> void:
-	if _cooldown > 0.0 or _chop_left >= 0.0:
-		return
-	_equip(GameState.best_tool(ToolData.Kind.AXE))
-	_cooldown = CHOP_COOLDOWN
-	_chop_left = CHOP_DELAY
-	_chop_target = tree
-	held.swing()
-	Sfx.play("golpe", -8.0, 0.8)
-
-
-func _update_chop(delta: float) -> void:
-	if _chop_left >= 0.0:
-		_chop_left -= delta
-		if _chop_left < 0.0:
-			chop(_chop_target)
-	elif enabled and _cooldown <= 0.0 and String(_target.get("kind", "")) == "tree" and tool != null and tool.kind == ToolData.Kind.AXE \
-			and (Input.is_action_pressed("interact") or (Input.is_action_pressed("attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)):
-		# Segurando, uma machadada sai atrás da outra.
-		_swing_at(_target["thing"])
 
 
 ## A machadada chegou na árvore. Se ela cai, a lenha vai para o baú de casa.
 func chop(tree: WildTree) -> void:
 	if not is_instance_valid(tree) or not tree.standing:
-		held.impact("")
 		return
 	held.impact("rock")
-	camera.kick(0.22)
+	camera.kick(0.34)
 	Sfx.play_any("machado", 2)
-	_chips(tree)
-	if not tree.chop(GameState.best_tool(ToolData.Kind.AXE).chop_power, player.global_position):
+	var toward := player.global_position - tree.global_position
+	toward.y = 0.0
+	toward = toward.normalized()
+	SpellFx.splinters(self, tree.global_position + toward * tree.bark(toward) + Vector3(0.0, WildTree.CUT_HEIGHT, 0.0), toward, 16)
+	if not tree.chop(tool.chop_power, player.global_position, player):
 		return
 	Sfx.play("arvore_racha", -2.0)
-	_gain(tree.key, {"madeira": _wood_from(tree.key)})
+	# A lenha já é dele; o aviso espera as toras chegarem.
+	var wood := {"madeira": _wood_from(tree.key)}
+	var learned := GameState.take_wild(tree.key, wood)
+	tree.gathered.connect(_announce.bind(wood, learned))
 
 
 ## Quanta lenha a árvore dá (sempre a mesma no mesmo dia).
@@ -367,13 +363,16 @@ func _collect_animal(animal: WildAnimal) -> void:
 	animals.erase(animal)
 	waiter_hands.reach(1)
 	_gain(animal.key, (animal.stats()["items"] as Dictionary).duplicate())
-	DustCloud.spawn(_day_content, animal.global_position + Vector3(0.0, 0.2, 0.0))
+
 	animal.queue_free()
 
 
 ## Guarda o que se tirou e conta na tela, com a receita que isso ensinou.
 func _gain(key: String, items: Dictionary) -> void:
-	var learned := GameState.take_wild(key, items)
+	_announce(items, GameState.take_wild(key, items))
+
+
+func _announce(items: Dictionary, learned: Array[RecipeData]) -> void:
 	Sfx.play("item")
 	var parts: PackedStringArray = []
 	for item_id in items:
@@ -387,51 +386,18 @@ func _gain(key: String, items: Dictionary) -> void:
 		hud.flash(text)
 
 
-# --- Arco ---------------------------------------------------------------------------------
-
-func _update_bow(delta: float) -> void:
-	var bow := held.model as WildBow if held.model is WildBow else null
-	if _drawing:
-		_draw_time += delta
-		# Soltou fora da janela, ou a ferramenta mudou: a corda volta devagar.
-		if bow == null or not Input.is_action_pressed("attack"):
-			_drawing = false
-	if bow != null:
-		var goal := clampf(_draw_time / DRAW_TIME, 0.0, 1.0) if _drawing else 0.0
-		bow.pull = goal if _drawing else lerpf(bow.pull, 0.0, 1.0 - exp(-30.0 * delta))
-		bow.loaded = _cooldown <= 0.0
-	_screen.pull = (bow.pull if _drawing else 0.0) if bow != null and enabled else -1.0
-
-
-## Solta a flecha com a corda puxada em `pull` (0 a 1), para onde a câmera olha.
-func shoot(pull: float) -> WildArrow:
-	_drawing = false
-	_shots += 1
-	_cooldown = ARROW_COOLDOWN
-	var ahead := camera.look_direction()
-	var arrow := WildArrow.new(ahead * lerpf(ARROW_SPEED_MIN, ARROW_SPEED_MAX, pull), 2 if pull >= 1.0 else 1)
-	arrow.animals = animals
-	arrow.trees = trees
-	arrow.position = to_local(camera.eye_position() + ahead * 0.4 + Vector3(0.0, -0.05, 0.0))
-	arrow.struck.connect(_on_struck)
-	add_child(arrow)
-	camera.kick(0.12)
-	Sfx.play("flecha", -3.0)
-	return arrow
-
-
-func _on_struck(animal: WildAnimal) -> void:
+func _on_struck(target: Node3D) -> void:
 	Sfx.play("acertou")
-	if hud != null and not animal.is_alive():
+	var animal := target as WildAnimal
+	if hud != null and animal != null and not animal.is_alive():
 		hud.flash("%s! Vá até lá recolher." % ("Um veado" if animal.deer else "Um coelho"))
 
 
 # --- Pesca --------------------------------------------------------------------------------
 
 func _cast(spot: Vector3) -> void:
-	if _cooldown > 0.0 or GameState.best_tool(ToolData.Kind.ROD) == null or WildsMap.fish_left() <= 0:
+	if _cooldown > 0.0 or not _holds(ToolData.Kind.ROD) or WildsMap.fish_left() <= 0:
 		return
-	_equip(GameState.best_tool(ToolData.Kind.ROD))
 	_cast_from = player.global_position
 	_cast_spot = spot
 	fishing.cast(WildsMap.fish_today(GameState.world_seed, GameState.day))
@@ -530,98 +496,15 @@ func _draw_line(from: Vector3, to: Vector3, sag: float) -> void:
 	mesh.surface_end()
 
 
-# --- Ruínas --------------------------------------------------------------------------------
-
-func _touch_ruin(piece: int) -> void:
-	waiter_hands.reach(1)
-	if piece == Ruins.CHEST_PIECE:
-		_open_ruin_chest()
-		return
-	var result := ruins.touch(piece)
-	if hud == null:
-		return
-	if ruins.puzzle.is_solved():
-		hud.flash("Alguma coisa destrancou... O baú!")
-	elif result == "errado":
-		hud.flash("As runas se apagam. Leia a inscrição na laje.")
-
-
-func _open_ruin_chest() -> void:
-	if ruins.opened:
-		return
-	ruins.open_chest()
-	var prize := RuinPuzzle.reward(GameState.world_seed, GameState.day)
-	var parts: PackedStringArray = ["$%d" % int(prize["coins"])]
-	for item_id in prize["items"]:
-		parts.append("%d %s" % [int(prize["items"][item_id]), Catalog.item_name(item_id).to_lower()])
-	var text := "No baú: " + ", ".join(parts) + "."
-	var recipe := Catalog.recipe(String(prize["recipe"]))
-	if recipe != null:
-		text += " Receita nova: %s!" % recipe.name
-	var piece := Catalog.armor(String(prize["armor"]))
-	if piece != null:
-		text += " Armadura: %s!" % piece.name
-	GameState.take_ruin_prize(prize)
-	Sfx.play("achado")
-	if hud != null:
-		hud.pop_icon(get_viewport().get_visible_rect().size * Vector2(0.5, 0.55), UiIcons.SCROLL if recipe != null else UiIcons.COIN)
-		hud.flash(text)
-
-
-# --- A ferramenta na mão ------------------------------------------------------------------------
-
-## O machado perto de uma árvore, a vara de frente para o rio e, no resto, o
-## arco (ou o machado, para quem ainda não tem arco).
-func wanted_tool() -> ToolData:
-	if not enabled:
-		return null
-	if fishing.is_active():
-		return GameState.best_tool(ToolData.Kind.ROD)
-	if _chop_left >= 0.0 or held.is_busy() and tool != null and tool.kind == ToolData.Kind.AXE:
-		return tool
-	if _drawing:
-		return tool
-	var axe := GameState.best_tool(ToolData.Kind.AXE)
-	match String(_target.get("kind", "")):
-		"tree":
-			return axe
-		"water":
-			var rod := GameState.best_tool(ToolData.Kind.ROD)
-			if rod != null:
-				return rod
-	var bow := GameState.best_tool(ToolData.Kind.BOW)
-	return bow if bow != null else axe
-
-
-func _update_tool(delta: float) -> void:
-	var wanted := wanted_tool()
-	if wanted == tool:
-		_switch_left = SWITCH_TIME
-		return
-	_switch_left -= delta
-	if _switch_left <= 0.0 or wanted == null or tool == null:
-		_equip(wanted)
-
-
-func _equip(item: ToolData) -> void:
-	_switch_left = SWITCH_TIME
-	if item == tool:
-		return
-	tool = item
-	held.set_tool(item)
-	if waiter_hands != null:
-		waiter_hands.show_hand(0, item == null)
-
-
 # --- O cenário -----------------------------------------------------------------------------------
 
-## Mato, samambaias, flores, cogumelos e pedras pela floresta e em volta das
-## ruínas, fora da trilha e da água, e algumas árvores soltas do outro lado.
+## Mato, samambaias, flores, cogumelos e pedras pela floresta, fora da trilha e
+## da água, e algumas árvores soltas do outro lado do rio.
 func _build_cover() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 733
 	var area := WildsMap.area(room_width, room_size)
-	var center := WildsMap.ruins_center(room_width)
+
 	# [modelo, tamanho mínimo e máximo, peso]
 	var kinds := [
 		["Grass_Common_Short", 0.26, 0.4, 30.0], ["Grass_Wispy_Tall", 0.24, 0.36, 20.0], ["Grass_Common_Tall", 0.24, 0.34, 14.0], ["Fern_1", 0.2, 0.36, 15.0],
@@ -637,7 +520,7 @@ func _build_cover() -> void:
 		while x < area.end.x:
 			var spot := Vector2(x + rng.randf_range(-0.6, 0.6), z + rng.randf_range(-0.6, 0.6))
 			x += 1.05
-			if WildsMap.trail_distance(room_width, spot) < 0.35 or WildsMap.river_distance(room_width, spot) < 0.9 or spot.distance_to(Vector2(center.x, center.z)) < WildsMap.RUINS_RADIUS - 1.5:
+			if WildsMap.trail_distance(room_width, spot) < 0.35 or WildsMap.river_distance(room_width, spot) < 0.9:
 				continue
 			var pick := rng.randf() * total
 			for kind: Array in kinds:
@@ -652,9 +535,9 @@ func _build_cover() -> void:
 	for piece: String in placed:
 		VillageKit.scatter(self, piece, placed[piece], piece.begins_with("Bush"), 36.0, stone if piece.begins_with("Pebble") else null)
 	var woods := {}
-	for _index in range(60):
+	for _index in range(80):
 		var spot := Vector2(rng.randf_range(area.position.x + WildsMap.RIVER_X + 6.0, area.end.x), rng.randf_range(area.position.y, area.end.y))
-		if WildsMap.river_distance(room_width, spot) < 2.0 or spot.distance_to(Vector2(center.x, center.z)) < WildsMap.RUINS_RADIUS + 3.5 or WildsMap.trail_distance(room_width, spot) < 2.0:
+		if WildsMap.river_distance(room_width, spot) < 2.0 or WildsMap.trail_distance(room_width, spot) < 2.0:
 			continue
 		var piece := ["TwistedTree_1", "Pine_2", "Pine_4", "CommonTree_3"][rng.randi_range(0, 3)] as String
 		if not woods.has(piece):
@@ -688,7 +571,7 @@ func _build_sign() -> void:
 	add_child(sign_post)
 	var wood := VillageKit.surface_material("wood", Color("9a7a5a"))
 	var parts := [[Vector3(0.12, 2.0, 0.12), Vector3(0.0, 1.0, -0.08)]]
-	var lines: Array[String] = ["Floresta", "Rio", "Ruínas"]
+	var lines: Array[String] = ["Floresta", "Rio"]
 	for index in range(lines.size()):
 		var height := 1.8 - float(index) * 0.36
 		parts.append([Vector3(1.15, 0.3, 0.06), Vector3(0.0, height, 0.0)])
@@ -710,25 +593,3 @@ func _build_sign() -> void:
 		piece.position = part[1]
 		piece.material_override = wood
 		sign_post.add_child(piece)
-
-
-## Lascas de madeira que voam da machadada.
-func _chips(tree: WildTree) -> void:
-	var away := (player.global_position - tree.global_position).normalized()
-	for index in range(6):
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.05, 0.02, 0.1)
-		var chip := MeshInstance3D.new()
-		chip.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color("d9b27a") if index % 2 == 0 else Color("8a5a32")
-		chip.material_override = material
-		add_child(chip)
-		var from := tree.global_position + away * 0.35 + Vector3(0.0, 0.95, 0.0)
-		var out := away.rotated(Vector3.UP, randf_range(-1.1, 1.1)) * randf_range(0.5, 1.3)
-		var lift := randf_range(0.3, 0.8)
-		var tween := chip.create_tween()
-		tween.tween_method(func(t: float) -> void:
-			chip.global_position = from + out * t + Vector3(0.0, lift * 4.0 * t * (1.0 - t) - 0.9 * t * t, 0.0)
-			chip.rotation = Vector3(t * 9.0, t * 7.0, 0.0), 0.0, 1.0, randf_range(0.45, 0.65))
-		tween.tween_callback(chip.queue_free)

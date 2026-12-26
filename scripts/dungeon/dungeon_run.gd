@@ -1,8 +1,9 @@
 class_name DungeonRun
 extends Node3D
 ## Uma expedição à masmorra (a cena dungeon.tscn). O garçom desce pela
-## caverna em frente à porta da taverna antes de abrir o salão, uma vez por dia, e chega a um
-## andar sorteado com a semente do dia (DungeonLayout). Esqueletos guardam
+## caverna em frente à porta da taverna antes de abrir o salão, quantas vezes
+## quiser, e a cada descida chega a um andar novo, sorteado com a semente do dia
+## e da descida (DungeonLayout). Esqueletos guardam
 ## as salas; eles e o baú da sala mais funda deixam cair ingredientes,
 ## principalmente o cogumelo das cavernas, que o fornecedor não vende.
 ##
@@ -17,19 +18,19 @@ extends Node3D
 ## com mobs e coisas para pegar. As salas de tijolo ficam soltas dentro da
 ## rocha maciça (RockMass): para chegar nelas é preciso cavar. O que se cava
 ## vira túnel e solta pedra (ou o minério do veio), que volta na mochila para
-## GameState.minerals. Na barra de 1 a 9 (teclas ou rodinha do mouse) fica o
-## que vai na mão: a espada velha e o que se fabrica na bancada de trabalho lá
-## fora (picaretas cavam mais rápido e quebram o minério da era seguinte, veja
-## Era; espadas batem mais; e as tochas se fincam no chão para iluminar o
-## túnel). Em algumas células vazias há bolsões escondidos com um baú pequeno,
+## GameState.minerals. Na barra de 1 a 9 (teclas ou rodinha do mouse), a mesma
+## da taverna, fica o que vai na mão: a espada velha e o que se fabrica na
+## bancada de trabalho lá fora (picaretas cavam mais rápido e quebram o minério
+## da era seguinte, veja Era; espadas batem mais; bastões varrem em volta e
+## empurram; arcos e cajados atiram, veja Ranged; e as tochas se fincam no chão
+## para iluminar o túnel). Em algumas células vazias há bolsões escondidos com um baú pequeno,
 ## e a câmara selada, em rocha dura, que pede uma picareta melhor.
 ##
 ## Peças de armadura (que ainda não foram achadas) caem às vezes dos
 ## esqueletos, mais dos guerreiros, e sempre do baú do fundo.
 ##
 ## No modo debug (F1) o explorador não leva dano (F2 liga e desliga o dano), tem
-## todas as ferramentas, a tocha não apaga e dá para descer mais de uma vez no
-## mesmo dia.
+## todas as ferramentas e a tocha não apaga.
 
 const TORCH_TIME := 240.0
 const STAIRS_RANGE := 1.8
@@ -135,6 +136,9 @@ var _rng := RandomNumberGenerator.new()
 var _end_wait := 0.0
 ## O que está na mão em primeira pessoa.
 var held: HeldItem
+## O arco e os cajados, e a mira deles.
+var ranged: Ranged
+var aim: AimHud
 ## O espaço da barra (0 a 8) que está na mão.
 var selected_slot := 0
 ## As salas e bolsões que o explorador já achou (para avisar ao abrir um).
@@ -186,6 +190,15 @@ func _ready() -> void:
 	explorer.torch_light.layers = 1
 	_build_first_person_sword()
 	_build_first_person_shield()
+	aim = AimHud.new()
+	add_child(aim)
+	ranged = Ranged.new(follow_camera, held, aim, explorer)
+	add_child(ranged)
+	ranged.refused.connect(func(text: String) -> void: hud.flash(text))
+	ranged.struck.connect(func(_target: Node3D) -> void: Sfx.play("acertou"))
+	ranged.healed.connect(func(hearts: float) -> void:
+		explorer.heal(hearts)
+		hud.set_health(explorer.health, int(explorer.max_health)))
 
 	hud = DungeonHud.new()
 	hud.name = "DungeonHud"
@@ -202,6 +215,7 @@ func _ready() -> void:
 	inventory_panel.can_open = func() -> bool: return not finished
 	add_child(inventory_panel)
 	inventory_panel.changed.connect(_on_armor_changed)
+	inventory_panel.bar_changed.connect(_on_crafted.bind(null))
 	_apply_camera_settings()
 	follow_camera.snap()
 
@@ -211,7 +225,12 @@ func _ready() -> void:
 	hud.show_hot_dish()
 	_spawn_enemies()
 	_stock_caverns()
-	select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
+	# Entra com o que já tinha na mão; de mãos livres (ou com a vara), com a espada.
+	var in_hand := GameState.hotbar_tool(GameState.hand_slot) if GameState.hand_slot >= 0 else null
+	if in_hand != null and in_hand.kind != ToolData.Kind.ROD:
+		select_slot(GameState.hand_slot)
+	else:
+		select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
 	hud.set_health(explorer.health, int(explorer.max_health))
 	hud.flash("%s! Siga as cavernas e cave para achar as salas. A tocha dura %d s." % [String(level["name"]), int(torch_time)])
 
@@ -401,9 +420,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		if explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH:
 			if place_torch() != null:
 				_swing_first_person_sword()
+		elif explorer.tool != null and explorer.tool.is_ranged():
+			if explorer.controls_enabled and explorer.is_alive():
+				ranged.press(explorer.tool)
 		else:
 			_holding_attack = true
 			_swing()
+		return
+	if event.is_action_released("attack"):
+		ranged.release(explorer.tool)
+		return
+	if event.is_action_pressed("next_arrow"):
+		GameState.next_arrow()
+		_refresh_hotbar()
 		return
 	for i in range(GameState.HOTBAR_SIZE):
 		if event.is_action_pressed("hotbar_%d" % (i + 1)):
@@ -447,7 +476,7 @@ func _swing() -> void:
 func _keep_swinging() -> void:
 	if not Input.is_action_pressed("attack"):
 		_holding_attack = false
-	elif _holding_attack and not (explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH):
+	elif _holding_attack and not (explorer.tool != null and (explorer.tool.kind == ToolData.Kind.TORCH or explorer.tool.is_ranged())):
 		_swing()
 
 
@@ -589,9 +618,12 @@ func _physics_process(delta: float) -> void:
 	_collect_loot()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if hud == null:
 		return
+	ranged.bonus = int(explorer.stats.get("damage", 0))
+	ranged.update(delta, explorer.tool if not finished and explorer.is_alive() and explorer.controls_enabled else null)
+	_refresh_hotbar()
 	if in_king_fight():
 		hud.set_boss(SkeletonKing.NAME, float(king.health) / float(king.max_health))
 	else:
@@ -613,7 +645,7 @@ func _process(_delta: float) -> void:
 				hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
 		"cache":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
-		"rock":
+		"rock" when explorer.tool == null or not explorer.tool.is_ranged():
 			hud.set_hint([["Segure o clique", _rock_hint()]])
 		_:
 			if spare_torch:
@@ -897,16 +929,19 @@ func mark_room_found(index: int) -> void:
 ## Põe na mão o que está no espaço slot da barra (vazio: mão livre).
 func select_slot(slot: int) -> void:
 	selected_slot = clampi(slot, 0, GameState.HOTBAR_SIZE - 1)
+	GameState.hand_slot = selected_slot
 	explorer.tool = GameState.hotbar_tool(selected_slot)
 	_build_first_person_sword()
 	_refresh_hotbar()
 	if explorer.tool != null:
-		hud.show_tool_name(explorer.tool.name)
+		hud.hotbar.show_name(explorer.tool.name)
 
 
 func _refresh_hotbar() -> void:
 	if hud != null:
-		hud.set_hotbar(GameState.hotbar, selected_slot)
+		hud.hotbar.refresh(selected_slot)
+		var casts := explorer.tool != null and explorer.tool.kind == ToolData.Kind.STAFF
+		hud.hotbar.set_mana(ranged.mana / Magic.MAX_MANA if casts else -1.0)
 
 
 ## A barra mudou (fabricou algo, por exemplo): a mão pode ter mudado.
@@ -1045,7 +1080,16 @@ func _build_first_person_sword() -> void:
 		held = HeldItem.new()
 		held.camera = follow_camera
 		follow_camera.hand_anchor(0).add_child(held)
+	# Com o escudo vestido a esquerda está ocupada.
+	held.left_free = GameState.equipped_piece("shield") == null
 	held.set_tool(explorer.tool)
+	_show_left_hand()
+
+
+## A mão esquerda livre some quando o que está na mão pede as duas.
+func _show_left_hand() -> void:
+	if is_instance_valid(_fp_left_hand):
+		_fp_left_hand.visible = not held.uses_left()
 
 
 func _swing_first_person_sword() -> void:
@@ -1089,6 +1133,7 @@ func _build_first_person_shield() -> void:
 		_fp_left_hand.position = Vector3(-0.03, -0.02, 0.02)
 		_fp_left_hand.rotation_degrees = Vector3(-48.0, -14.0, -6.0)
 		anchor.add_child(_fp_left_hand)
+		_show_left_hand()
 		return
 	_fp_shield = Node3D.new()
 	_fp_shield.name = "FirstPersonShield"
@@ -1127,6 +1172,7 @@ func _on_armor_changed() -> void:
 	if _fp_shield != null:
 		_fp_shield.queue_free()
 		_fp_shield = null
+	_build_first_person_sword()
 	_build_first_person_shield()
 
 

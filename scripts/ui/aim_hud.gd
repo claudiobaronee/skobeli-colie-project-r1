@@ -1,19 +1,24 @@
-class_name WildsHud
+class_name AimHud
 extends CanvasLayer
-## O que aparece na tela do lado de fora: a mira do arco (o anel fecha conforme
-## a corda vem) e, puxando um peixe, as duas barras: o quanto ele já veio e o
-## quanto a linha está esticada.
+## A mira do arco (o anel fecha conforme a corda vem) e dos cajados, a marca de
+## que um tiro acertou e, puxando um peixe, as duas barras: o quanto ele já veio
+## e o quanto a linha está esticada. A mesma na floresta e na masmorra.
 
 const BAR := Vector2(420.0, 26.0)
+const HIT_TIME := 0.22
 
-## O arco na mão e quanto ele está puxado (negativo: sem mira).
+## Quanto o arco está puxado (negativo: sem arco na mão).
 var pull := -1.0
+## A magia do cajado na mão, ou "".
+var spell := ""
 var fishing: Fishing
 var _canvas := Control.new()
+var _hit_left := 0.0
+var _killed := false
 
 
 func _init() -> void:
-	name = "WildsHud"
+	name = "AimHud"
 	layer = 0
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -21,18 +26,36 @@ func _init() -> void:
 	add_child(_canvas)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_hit_left = maxf(_hit_left - delta, 0.0)
 	_canvas.queue_redraw()
+
+
+## Um tiro acertou; `killed` se foi o último.
+func mark_hit(killed: bool) -> void:
+	_hit_left = HIT_TIME
+	_killed = killed
 
 
 func _draw_canvas() -> void:
 	var middle := _canvas.size * 0.5
-	if pull >= 0.0:
+	if pull >= 0.0 or spell != "":
+		var tint := UiIcons.CREAM if spell == "" else Magic.color_of(spell).lightened(0.25)
 		_canvas.draw_circle(middle, 4.0, Color(UiIcons.INK, 0.7))
-		_canvas.draw_circle(middle, 2.6, UiIcons.CREAM)
-		if pull > 0.0:
+		_canvas.draw_circle(middle, 2.6, tint)
+		if spell != "":
+			for turn in range(4):
+				var out := Vector2.RIGHT.rotated(PI * 0.25 + PI * 0.5 * float(turn))
+				_canvas.draw_line(middle + out * 10.0, middle + out * 19.0, Color(UiIcons.INK, 0.6), 5.0, true)
+				_canvas.draw_line(middle + out * 10.0, middle + out * 19.0, tint, 2.5, true)
+		elif pull > 0.0:
 			_canvas.draw_arc(middle, lerpf(34.0, 11.0, pull), 0.0, TAU, 40, Color(UiIcons.INK, 0.5), 5.0, true)
 			_canvas.draw_arc(middle, lerpf(34.0, 11.0, pull), 0.0, TAU, 40, UiIcons.ACCENT if pull >= 1.0 else UiIcons.CREAM, 2.5, true)
+	if _hit_left > 0.0:
+		var strength := _hit_left / HIT_TIME
+		for turn in range(4):
+			var out := Vector2.RIGHT.rotated(PI * 0.25 + PI * 0.5 * float(turn))
+			_canvas.draw_line(middle + out * (24.0 - strength * 8.0), middle + out * (36.0 - strength * 8.0), Color(Color("ff5a3c") if _killed else Color.WHITE, strength), 4.0, true)
 	if fishing != null and fishing.state == Fishing.State.REEL:
 		var corner := Vector2(middle.x - BAR.x * 0.5, _canvas.size.y * 0.7)
 		_bar(corner, "Peixe", fishing.progress, UiIcons.PROGRESS)

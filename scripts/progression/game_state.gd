@@ -71,8 +71,8 @@ static var upgrades: Array[String] = []
 ## Onde está cada mesa do salão: {"x", "z", "capacity"}. O jogador move as
 ## mesas e posiciona as compradas antes de abrir o salão.
 static var table_layout: Array[Dictionary] = []
-## O último dia em que o garçom desceu à masmorra (uma ida por dia).
-static var dungeon_day := 0
+## Quantas vezes o garçom já desceu à masmorra: cada descida tem o seu andar.
+static var dungeon_trips := 0
 ## Sorteada no jogo novo; com o dia, dá a semente do andar da masmorra.
 static var world_seed := 0
 ## O que o dia de hoje traz: o prato em alta, o evento e o rush.
@@ -85,10 +85,16 @@ static var armor_equipped: Dictionary = {}
 ## As ferramentas fabricadas (ToolData): id -> unidades (as tochas se
 ## empilham; espada e picareta ficam em 1). A espada velha sempre está aqui.
 static var tools: Dictionary = {}
-## A barra de 1 a 9 da masmorra: o id da ferramenta em cada espaço, "" vazio.
+## A barra de 1 a 9, a mesma em todo lugar: o id da ferramenta em cada espaço, ""
+## vazio. O que ele tem e não está aqui está na mochila (bag_tools).
 static var hotbar: Array[String] = []
+## O espaço da barra que está na mão (-1: mãos livres). Vai da taverna para a
+## masmorra e volta; não vai para o save.
+static var hand_slot := -1
+## A flecha que o arco usa (id), se ainda houver; senão, qualquer outra.
+static var arrow_id := ""
 const HOTBAR_SIZE := 9
-## O que já foi tirado da floresta, do rio e das ruínas (WildsMap): a chave
+## O que já foi tirado da floresta e do rio (WildsMap): a chave
 ## da árvore, planta, bicho ou peixe -> o dia. Cada coisa volta depois de uns
 ## dias (wild_ready).
 static var wilds_taken: Dictionary = {}
@@ -105,6 +111,9 @@ static var debug_mode := false
 static var debug_damage := false
 ## Quanto o modo debug mostra de cada ingrediente, mineral e tocha.
 const DEBUG_STOCK := 99
+## A barra no modo debug; o resto está na mochila.
+const DEBUG_HOTBAR: Array[String] = ["espada_velha", "espada_de_prata", "picareta_de_prata", "arco_de_prata",
+	"cajado_de_fogo", "cajado_de_gelo", "cajado_do_trovao", "cajado_da_lua", "tocha_de_carvao"]
 ## A barra de antes do modo debug, para devolver ao desligar.
 static var _hotbar_before_debug: Array[String] = []
 
@@ -129,7 +138,9 @@ static func new_game() -> void:
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
 	upgrades.clear()
 	table_layout = START_TABLES.duplicate(true)
-	dungeon_day = 0
+	dungeon_trips = 0
+	hand_slot = -1
+	arrow_id = ""
 	wilds_taken = {}
 	world_seed = randi()
 	armor_owned.clear()
@@ -137,6 +148,7 @@ static func new_game() -> void:
 	tools = {}
 	hotbar.clear()
 	_ensure_tools()
+	_put_on_hotbar(Catalog.STARTER_TOOL)
 	day_plan = DayPlan.make(day, world_seed, known_recipes)
 	save_game()
 
@@ -250,8 +262,7 @@ static func toggle_debug() -> bool:
 	debug_damage = false
 	if debug_mode:
 		_hotbar_before_debug = hotbar.duplicate()
-		for item in Catalog.tools():
-			_put_on_hotbar(item.id)
+		hotbar.assign(DEBUG_HOTBAR)
 		return true
 	hotbar = _hotbar_before_debug.duplicate()
 	for recipe_id in menu_board.duplicate():
@@ -391,14 +402,10 @@ static func rating() -> float:
 
 # --- Masmorra -----------------------------------------------------------------
 
-## Uma ida à masmorra por dia, antes de abrir o salão.
-static func dungeon_done_today() -> bool:
-	return dungeon_day >= day
-
-
-## A semente do andar de hoje: o mesmo dia do mesmo jogo dá o mesmo andar.
+## A semente do andar da próxima descida: desce-se quantas vezes quiser antes de
+## abrir o salão, e cada vez é um andar novo.
 static func dungeon_seed() -> int:
-	return hash([world_seed, day])
+	return hash([world_seed, day, dungeon_trips])
 
 
 ## A expedição acabou: o que veio na mochila entra na despensa. Quem desmaiou
@@ -426,12 +433,12 @@ static func bring_home(backpack: Dictionary, fainted: bool, recipes: Array[Strin
 	for armor_id in armor:
 		if Catalog.armor(armor_id) != null and not armor_owned.has(armor_id):
 			armor_owned.append(armor_id)
-	dungeon_day = day
+	dungeon_trips += 1
 	save_game()
 	return kept
 
 
-# --- Floresta, rio e ruínas -----------------------------------------------------
+# --- Floresta e rio -----------------------------------------------------
 
 ## Se dá para tirar a coisa `key` hoje: nunca foi tirada, ou já se passaram
 ## `rest_days` dias.
@@ -457,16 +464,6 @@ static func take_wild(key: String, items: Dictionary) -> Array[RecipeData]:
 	save_game()
 	return learned
 
-
-## Guarda o que saiu do baú das ruínas (RuinPuzzle.reward).
-static func take_ruin_prize(prize: Dictionary) -> void:
-	coins += int(prize["coins"])
-	take_wild("ruinas", prize["items"])
-	if Catalog.recipe(prize["recipe"]) != null and not known_recipes.has(prize["recipe"]):
-		known_recipes.append(prize["recipe"])
-	if Catalog.armor(prize["armor"]) != null and not armor_owned.has(prize["armor"]):
-		armor_owned.append(prize["armor"])
-	save_game()
 
 
 ## A melhor ferramenta de um tipo que ele tem (a que mais corta, ou a única), ou
@@ -575,16 +572,13 @@ static func missing_armor(from_boss := false) -> Array[ArmorData]:
 
 # --- Ferramentas e craft ------------------------------------------------------
 
-## A espada velha está sempre na barra, e a barra tem os 9 espaços.
+## Ele sempre tem a espada velha, e a barra tem os 9 espaços.
 static func _ensure_tools() -> void:
-	for starter in [Catalog.STARTER_TOOL, Catalog.STARTER_AXE]:
-		tools[starter] = maxi(int(tools.get(starter, 0)), 1)
+	tools[Catalog.STARTER_TOOL] = maxi(int(tools.get(Catalog.STARTER_TOOL, 0)), 1)
 	hotbar.resize(HOTBAR_SIZE)
 	for i in range(HOTBAR_SIZE):
 		if hotbar[i] != "" and tool_count(hotbar[i]) <= 0:
 			hotbar[i] = ""
-	if not hotbar.has(Catalog.STARTER_TOOL):
-		_put_on_hotbar(Catalog.STARTER_TOOL)
 
 
 ## No modo debug ele tem todas, e as tochas não acabam.
@@ -602,10 +596,69 @@ static func hotbar_tool(slot: int) -> ToolData:
 	return Catalog.tool(hotbar[slot])
 
 
+## O que ele tem e não está na barra (as flechas ficam em arrows()).
+static func bag_tools() -> Array[ToolData]:
+	var list: Array[ToolData] = []
+	for item in Catalog.tools():
+		if item.on_bar() and tool_count(item.id) > 0 and not hotbar.has(item.id):
+			list.append(item)
+	return list
+
+
+## Põe a ferramenta no espaço `slot` da barra. Se ela já estava em outro, os
+## dois trocam; o que estava ali volta para a mochila.
+static func place_on_bar(tool_id: String, slot: int) -> bool:
+	var item := Catalog.tool(tool_id)
+	if item == null or not item.on_bar() or tool_count(tool_id) <= 0 or slot < 0 or slot >= HOTBAR_SIZE:
+		return false
+	var from := hotbar.find(tool_id)
+	if from >= 0:
+		hotbar[from] = hotbar[slot]
+	hotbar[slot] = tool_id
+	save_game()
+	return true
+
+
+## Mais uma unidade na mochila (a flecha recolhida do chão).
+static func add_tool(tool_id: String, amount := 1) -> void:
+	if not debug_mode:
+		tools[tool_id] = tool_count(tool_id) + amount
+
+
+## Tira da barra; vai para a mochila.
+static func take_off_bar(slot: int) -> void:
+	if slot >= 0 and slot < hotbar.size():
+		hotbar[slot] = ""
+		save_game()
+
+
+## As flechas que ele tem.
+static func arrows() -> Array[ToolData]:
+	return Catalog.tools().filter(func(item: ToolData) -> bool: return item.kind == ToolData.Kind.ARROW and tool_count(item.id) > 0)
+
+
+## A flecha que o próximo tiro usa, ou null sem nenhuma.
+static func arrow() -> ToolData:
+	var list := arrows()
+	for item in list:
+		if item.id == arrow_id:
+			return item
+	return list[0] if not list.is_empty() else null
+
+
+## Passa para a flecha seguinte e a devolve.
+static func next_arrow() -> ToolData:
+	var list := arrows()
+	if list.is_empty():
+		return null
+	arrow_id = list[(list.find(arrow()) + 1) % list.size()].id
+	return arrow()
+
+
 ## No primeiro espaço vazio da barra (se ela ainda não tem a ferramenta). Com a
 ## barra cheia, fica no lugar da mais antiga do mesmo tipo.
 static func _put_on_hotbar(tool_id: String) -> void:
-	if hotbar.has(tool_id) or not Catalog.tool(tool_id).for_dungeon():
+	if hotbar.has(tool_id) or not Catalog.tool(tool_id).on_bar():
 		return
 	var free := hotbar.find("")
 	if free < 0:
@@ -661,6 +714,8 @@ static func craft(item: ToolData, backpack: Dictionary = {}) -> bool:
 		return false
 	_spend_materials(item.recipe, backpack)
 	tools[item.id] = tool_count(item.id) + item.makes
+	for extra: String in item.gives:
+		tools[extra] = tool_count(extra) + int(item.gives[extra])
 	_put_on_hotbar(item.id)
 	save_game()
 	return true
@@ -724,7 +779,8 @@ static func to_dict() -> Dictionary:
 		"menu_board": menu_board,
 		"upgrades": upgrades,
 		"table_layout": table_layout,
-		"dungeon_day": dungeon_day,
+		"dungeon_trips": dungeon_trips,
+		"arrow_id": arrow_id,
 		"wilds_taken": wilds_taken,
 		"world_seed": world_seed,
 		"day_plan": day_plan.to_dict(),
@@ -738,7 +794,9 @@ static func to_dict() -> Dictionary:
 static func from_dict(data: Dictionary) -> void:
 	data = _migrate(data)
 	day = int(data.get("day", 1))
-	dungeon_day = int(data.get("dungeon_day", 0))
+	dungeon_trips = int(data.get("dungeon_trips", 0))
+	arrow_id = String(data.get("arrow_id", ""))
+	hand_slot = -1
 	world_seed = int(data.get("world_seed", 0))
 	wilds_taken = {}
 	var saved_wilds: Dictionary = data.get("wilds_taken", {})
@@ -779,6 +837,14 @@ static func from_dict(data: Dictionary) -> void:
 		hotbar.append(id_text if Catalog.tool(id_text) != null and not hotbar.has(id_text) else "")
 	hotbar.resize(mini(hotbar.size(), HOTBAR_SIZE))
 	_ensure_tools()
+	if not data.has("arrow_id"):
+		# Saves de antes da barra única: o arco e a vara não estavam nela, e as
+		# flechas não se contavam.
+		if tool_count("arco_de_caca") > 0 and arrows().is_empty():
+			tools["flecha_de_pedra"] = 20
+		for item in Catalog.tools():
+			if tool_count(item.id) > 0:
+				_put_on_hotbar(item.id)
 	known_recipes.clear()
 	for recipe_id in data.get("known_recipes", START_RECIPES):
 		if Catalog.recipe(String(recipe_id)) != null:

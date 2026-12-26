@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ToolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/staff_ice.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "cajado_de_gelo"
+name = "Cajado de gelo"
+icon = ExtResource("2_icon")
+kind = 7
+damage = 2
+spell = "gelo"
+recipe = {"madeira":8,"cobre":3,"estanho":3}
+era = 1
+color = Color(0.498, 0.839, 1.000, 1)
+order = 8

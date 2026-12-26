@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ToolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/club.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "bastao_de_madeira"
+name = "Bastão de madeira"
+icon = ExtResource("2_icon")
+kind = 6
+look = 0
+damage = 2
+knockback = 1.9
+recipe = {"madeira":6}
+color = Color(0.541, 0.353, 0.196, 1)
+order = 5

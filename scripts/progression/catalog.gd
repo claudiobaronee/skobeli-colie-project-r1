@@ -97,8 +97,8 @@ const MINERAL_PATHS: Array[String] = [
 	"res://data/minerals/obsidiana.tres",
 ]
 
-## O que vai na barra de 1 a 9 da masmorra (ToolData): espadas, picaretas e
-## tochas. Ferramenta nova: o .tres em data/tools/ e o caminho aqui.
+## As armas, ferramentas e flechas (ToolData). Ferramenta nova: o .tres em
+## data/tools/ e o caminho aqui.
 const TOOL_PATHS: Array[String] = [
 	"res://data/tools/espada_velha.tres",
 	"res://data/tools/picareta_de_pedra.tres",
@@ -110,16 +110,29 @@ const TOOL_PATHS: Array[String] = [
 	"res://data/tools/espada_de_ferro.tres",
 	"res://data/tools/picareta_de_prata.tres",
 	"res://data/tools/espada_de_prata.tres",
-	"res://data/tools/machado_velho.tres",
 	"res://data/tools/machado_de_pedra.tres",
+	"res://data/tools/machado_de_bronze.tres",
 	"res://data/tools/machado_de_ferro.tres",
+	"res://data/tools/bastao_de_madeira.tres",
+	"res://data/tools/bastao_de_ferro.tres",
 	"res://data/tools/arco_de_caca.tres",
+	"res://data/tools/arco_de_bronze.tres",
+	"res://data/tools/arco_de_ferro.tres",
+	"res://data/tools/arco_de_prata.tres",
 	"res://data/tools/vara_de_pesca.tres",
+	"res://data/tools/cajado_de_fogo.tres",
+	"res://data/tools/cajado_de_gelo.tres",
+	"res://data/tools/cajado_do_trovao.tres",
+	"res://data/tools/cajado_da_lua.tres",
+	"res://data/tools/flecha_de_pedra.tres",
+	"res://data/tools/flecha_de_fogo.tres",
+	"res://data/tools/flecha_de_bronze.tres",
+	"res://data/tools/flecha_de_ferro.tres",
+	"res://data/tools/flecha_de_prata.tres",
 ]
 ## A espada com que todo explorador começa (não se fabrica nem se perde).
 const STARTER_TOOL := "espada_velha"
-## O machado de quem começa, para a lenha da floresta (WildsMap).
-const STARTER_AXE := "machado_velho"
+
 
 ## Os sets: nome, o bônus de vestir as quatro peças (em texto, para o painel)
 ## e o que ele muda: corações a mais, segundos a mais de tocha, dano a mais

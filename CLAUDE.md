@@ -38,10 +38,13 @@ descreve as regras, os controles e o cardápio.
   `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.
-- `scripts/wilds/`: a floresta, o rio e as ruínas a leste do vilarejo, para antes de abrir o salão. `WildsMap` é o mapa e as regras puras (onde nasce o quê, a trilha, a água, os peixes do dia e quanto cada coisa demora a voltar);
-  `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, a ferramenta na mão, arco e pesca), refeita quando o salão cresce; `WildTree`, `WildPlant`, `WildAnimal` e `WildArrow` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
-  `Fishing` as regras da pesca, `RuinPuzzle` os enigmas e o prêmio e `Ruins` o cenário deles, `WildModels` e `WildBow` os modelos em código. O que já se tirou fica em `GameState.wilds_taken` (chave e dia, `wild_ready` e `take_wild`).
-  Ingrediente de fora tem `place` ("floresta" ou "rio"); a receita se aprende por `learned_from` ou `from_ruins`.
+- `scripts/weapons/`: o que se usa na mão, igual em todo lugar. `ToolBelt` é a barra de 1 a 9 fora da masmorra (na masmorra é o `DungeonRun`), as duas com `GameState.hotbar` e `GameState.hand_slot`;
+  `Ranged` o arco e os cajados na mão (puxar a corda, mana, lançar), `Shot` o que voa e o que ele acerta (`SkeletonEnemy` e `WildAnimal`, pelos grupos), `Magic` os números de cada magia, `SpellFx` os efeitos em partículas (com `Ribbon`, os rastros, e `magic_orb.gdshader`)
+  e `Ailments` o fogo e o gelo que ficam no inimigo. Arma nova é uma `ToolData` em `data/tools/` listada no `Catalog`; as flechas (`Kind.ARROW`) ficam fora da barra, em `GameState.arrows()`. `Hotbar` e `AimHud` (`scripts/ui/`) são a barra e a mira na tela.
+- `scripts/wilds/`: a floresta e o rio a leste do vilarejo, para antes de abrir o salão. `WildsMap` é o mapa e as regras puras (onde nasce o quê, a trilha, a água, os peixes do dia e quanto cada coisa demora a voltar);
+  `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, o corte, a caça e a pesca com a ferramenta que o jogador pôs na mão), refeita quando o salão cresce; `WildTree`, `WildPlant` e `WildAnimal` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
+  `Fishing` as regras da pesca, `WildModels` e `WildBow` os modelos em código. O que já se tirou fica em `GameState.wilds_taken` (chave e dia, `wild_ready` e `take_wild`).
+  Ingrediente de fora tem `place` ("floresta" ou "rio"); a receita se aprende por `learned_from`.
 - `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
   e a floresta que fecha o mapa); `WildsMap.whole()` é até onde o garçom anda lá fora.
@@ -66,7 +69,7 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
   Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` e da masmorra:
-  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` e do lado de fora: `-s tests/test_wilds.gd` (saem com código 1 se algo falhar).
+  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` do lado de fora: `-s tests/test_wilds.gd` e das armas e da mochila: `-s tests/test_weapons.gd` (saem com código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo

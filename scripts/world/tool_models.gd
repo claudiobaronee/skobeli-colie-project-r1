@@ -25,6 +25,115 @@ static func pickaxe(look: ToolData.Look, color: Color) -> Node3D:
 	return LowPoly.model("Pickaxe", "pickaxe%d%s" % [look, color.to_html()], _build_pickaxe.bind(look, color))
 
 
+## O bastão: um porrete de madeira nodosa, ou com anéis e cravos de ferro.
+static func club(look: ToolData.Look, color: Color) -> Node3D:
+	return LowPoly.model("Club", "club%d%s" % [look, color.to_html()], _build_club.bind(look, color))
+
+
+## O cajado de uma magia (Magic.SPELLS), com o que brilha na ponta.
+static func staff(spell: String, color: Color) -> Node3D:
+	var root := LowPoly.model("Staff", "staff_" + spell, _build_staff.bind(spell, color))
+	var gem := Node3D.new()
+	gem.name = "Gem"
+	gem.position = STAFF_TIP
+	root.add_child(gem)
+	match spell:
+		"fogo":
+			gem.add_child(SpellFx.orb(0.05, Color(1.0, 0.7, 0.16), Color(1.0, 0.3, 0.03), 1.1, 0.3))
+			SpellFx.flames(gem, Vector3.ZERO, 0.02, 0.09, 12).local_coords = true
+		"gelo":
+			SpellFx.particles(gem, {"amount": 10, "life": 1.0, "size": 0.05, "look": SpellFx.Look.SPARK, "radius": 0.06, "speed": [0.02, 0.12], "colors": SpellFx.ICE, "gravity": Vector3(0.0, -0.1, 0.0)})
+		"trovao":
+			gem.add_child(SpellFx.orb(0.042, Color(0.95, 0.9, 0.6), Color(0.15, 0.22, 1.0), 1.0, 0.25))
+			SpellFx.particles(gem, {"amount": 8, "life": 0.22, "size": 0.1, "look": SpellFx.Look.SPARK, "radius": 0.06, "speed": [0.0, 0.1], "colors": [Color(1.3, 1.25, 0.9), Color(0.5, 0.6, 1.6, 0.0)]})
+		_:
+			SpellFx.particles(gem, {"amount": 9, "life": 1.3, "size": 0.05, "look": SpellFx.Look.SPARK, "radius": 0.08, "speed": [0.02, 0.1], "colors": SpellFx.MOON})
+	SpellFx.light(gem, Magic.color_of(spell), 0.5, 1.6, 0.0)
+	return root
+
+
+## Onde a magia brilha e de onde ela sai.
+const STAFF_TIP := Vector3(0.0, 0.7, 0.0)
+
+
+# --- Bastão e cajados -------------------------------------------------------------
+
+static func _build_club(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator, look: ToolData.Look, color: Color) -> void:
+	var wood := WOOD if look != ToolData.Look.IRON else Color("5a4034")
+	var sections: Array[Dictionary] = []
+	for stop: Vector2 in [Vector2(-0.12, 0.018), Vector2(-0.1, 0.03), Vector2(-0.07, 0.022), Vector2(0.12, 0.022), Vector2(0.3, 0.034), Vector2(0.46, 0.054), Vector2(0.58, 0.064), Vector2(0.66, 0.056), Vector2(0.69, 0.03)]:
+		var ring := LowPoly.ring(8, stop.y)
+		if stop.x > 0.2:
+			for point in range(ring.size()):
+				ring[point] *= rng.randf_range(0.9, 1.1)
+		sections.append(LowPoly.section(Vector3(0.012 * sin(stop.x * 7.0), stop.x, 0.0), Vector3.RIGHT, Vector3.BACK, ring))
+	LowPoly.loft(matte, rng, sections, [wood, wood.darkened(0.12), wood], 0.13)
+	_grip(matte, rng, -0.065, 0.13, 0.025, LEATHER, true)
+	if look != ToolData.Look.IRON:
+		# Nós da madeira e uma volta de corda.
+		for spot: Vector3 in [Vector3(0.05, 0.42, 0.02), Vector3(-0.055, 0.54, 0.02), Vector3(0.02, 0.6, 0.058), Vector3(-0.01, 0.48, -0.052)]:
+			LowPoly.knob(matte, rng, spot, 0.02, wood.darkened(0.22))
+		for height: float in [0.2, 0.214, 0.228]:
+			_cord_loop(matte, rng, Vector3(0.012, height, 0.0), Vector3(0.031, 0.0, 0.0), Vector3(0.0, 0.0, 0.031))
+		return
+	for height: float in [0.4, 0.62]:
+		var wide := 0.053 if height < 0.5 else 0.067
+		LowPoly.loft(metal, rng, [
+			LowPoly.section(Vector3(0.004, height - 0.022, 0.0), Vector3.RIGHT, Vector3.BACK, LowPoly.ring(8, wide)),
+			LowPoly.section(Vector3(0.004, height, 0.0), Vector3.RIGHT, Vector3.BACK, LowPoly.ring(8, wide + 0.006)),
+			LowPoly.section(Vector3(0.004, height + 0.022, 0.0), Vector3.RIGHT, Vector3.BACK, LowPoly.ring(8, wide)),
+		], [color], 0.06)
+	for row in range(2):
+		for index in range(6):
+			var turn := TAU * (float(index) + 0.5 * float(row)) / 6.0
+			var out := Vector3(cos(turn), 0.0, sin(turn))
+			var foot := Vector3(0.0, 0.47 + 0.075 * float(row), 0.0) + out * 0.05
+			LowPoly.tube(metal, rng, [foot, foot + out * 0.055], [0.015, 0.001], color.lightened(0.3))
+
+
+static func _build_staff(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator, spell: String, color: Color) -> void:
+	var wood: Color = {"fogo": Color("6b3f26"), "gelo": Color("8f8a8a"), "trovao": Color("453b44"), "lua": Color("d9d6de")}.get(spell, WOOD)
+	var bend := 0.0 if spell == "lua" else 0.014
+	var points: Array[Vector3] = []
+	var radii: Array[float] = []
+	for index in range(9):
+		var t := float(index) / 8.0
+		points.append(Vector3(sin(t * 9.0) * bend, lerpf(-0.42, 0.58, t), cos(t * 7.0) * bend * 0.6))
+		radii.append(lerpf(0.017, 0.022, t))
+	LowPoly.tube(matte, rng, points, radii, wood, 0.12)
+	_grip(matte, rng, -0.02, 0.16, 0.024, LEATHER if spell != "lua" else Color("2a3560"), true)
+	var top := STAFF_TIP
+	match spell:
+		"fogo":
+			# Raízes que se fecham em volta da brasa.
+			for index in range(4):
+				var out := Vector3(cos(TAU * index / 4.0 + 0.4), 0.0, sin(TAU * index / 4.0 + 0.4))
+				LowPoly.tube(matte, rng, [Vector3(0, 0.55, 0), Vector3(0, 0.6, 0) + out * 0.055, Vector3(0, 0.69, 0) + out * 0.08, Vector3(0, 0.78, 0) + out * 0.04, Vector3(0, 0.81, 0) + out * 0.055], [0.018, 0.016, 0.013, 0.008, 0.002], wood, 0.12)
+		"gelo":
+			LowPoly.tube(metal, rng, [Vector3(0, 0.54, 0), Vector3(0, 0.58, 0), Vector3(0, 0.6, 0)], [0.03, 0.036, 0.028], Color("b9c4cc"))
+			for spike: Array in [[Vector3(0, 0.87, 0), 0.042], [Vector3(0.1, 0.76, 0.02), 0.026], [Vector3(-0.09, 0.78, 0.03), 0.026], [Vector3(0.02, 0.74, -0.09), 0.024], [Vector3(-0.03, 0.72, 0.09), 0.022]]:
+				var tip: Vector3 = spike[0]
+				var foot := Vector3(0, 0.58, 0)
+				LowPoly.tube(metal, rng, [foot, foot.lerp(tip, 0.55), tip], [float(spike[1]) * 0.6, float(spike[1]), 0.002], color.lightened(0.35), 0.16)
+		"trovao":
+			# Uma forquilha de ferro com a faísca presa no meio.
+			for side: float in [-1.0, 1.0]:
+				LowPoly.tube(metal, rng, [Vector3(0, 0.55, 0), Vector3(side * 0.07, 0.61, 0), Vector3(side * 0.095, 0.71, 0), Vector3(side * 0.055, 0.8, 0), Vector3(side * 0.075, 0.86, 0)], [0.018, 0.017, 0.014, 0.01, 0.001], Color("8d98a6"))
+			LowPoly.tube(metal, rng, [Vector3(0, 0.52, 0), Vector3(0, 0.57, 0)], [0.031, 0.031], BRASS)
+		_:
+			# Uma lua crescente de prata com a pedra no meio.
+			var moon: Array[Vector3] = []
+			var thick: Array[float] = []
+			for index in range(13):
+				var t := float(index) / 12.0
+				var turn := lerpf(-2.3, 2.3, t) - PI * 0.5
+				moon.append(top + Vector3(cos(turn) * 0.115, sin(turn) * 0.115, 0.0))
+				thick.append(0.004 + 0.024 * sin(t * PI))
+			LowPoly.tube(metal, rng, moon, thick, Color("dfe8ff"))
+			LowPoly.knob(metal, rng, top, 0.036, color)
+			LowPoly.tube(metal, rng, [Vector3(0, 0.53, 0), Vector3(0, 0.565, 0)], [0.03, 0.034], Color("dfe8ff"))
+
+
 # --- Espadas --------------------------------------------------------------------
 
 static func _build_sword(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator, look: ToolData.Look, color: Color) -> void:

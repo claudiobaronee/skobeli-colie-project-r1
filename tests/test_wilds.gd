@@ -1,7 +1,6 @@
 extends SceneTree
 ## Testes do lado de fora: o mapa (onde se pisa, o que nasce onde), a lenha, a
-## colheita, a caça, a pesca, o enigma e o baú das ruínas, a madeira nas
-## ampliações e na bancada, e o garçom indo até lá na cena principal.
+## colheita, a caça, a pesca, a madeira nas ampliações e na bancada, e o garçom indo até lá na cena principal.
 ## Rodar: godot --headless --path . -s tests/test_wilds.gd
 ## Sai com código 1 se algum teste falhar.
 
@@ -18,8 +17,7 @@ func _initialize() -> void:
 	_test_fish_of_the_day()
 	_test_state()
 	_test_fishing_rules()
-	_test_puzzles()
-	_test_reward()
+
 	_test_wood()
 	await _test_scene()
 	print("lado de fora: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
@@ -150,62 +148,6 @@ func _test_fishing_rules() -> void:
 	_check(lost.back() == "tarde", "quem não fisga perde o peixe")
 
 
-func _test_puzzles() -> void:
-	var kinds := {}
-	for day in range(1, 31):
-		var puzzle := RuinPuzzle.make(SEED, day)
-		kinds[puzzle.kind] = true
-		_check(not puzzle.is_solved(), "o enigma do dia %d não vem resolvido" % day)
-		_check(puzzle.clue == RuinPuzzle.make(SEED, day).clue and not puzzle.clue.is_empty(), "o enigma é o mesmo o dia todo")
-		_solve(puzzle)
-		_check(puzzle.is_solved(), "o enigma do dia %d tem solução" % day)
-		_check(puzzle.touch(0) == "", "resolvido, nada mais mexe")
-	_check(kinds.size() == 3, "os três enigmas aparecem")
-	var order := RuinPuzzle.make(SEED, 1)
-	order.touch(order.answer[0])
-	_check(order.touch(order.answer[3]) == "errado" and order.state.is_empty(), "errar a ordem apaga as runas")
-
-
-func _solve(puzzle: RuinPuzzle, touch := Callable()) -> void:
-	var press := touch if touch.is_valid() else puzzle.touch
-	match puzzle.kind:
-		RuinPuzzle.Kind.ORDER:
-			for index in puzzle.answer.duplicate():
-				press.call(index)
-		RuinPuzzle.Kind.STATUES:
-			for index in range(puzzle.size()):
-				while puzzle.state[index] != puzzle.answer[index]:
-					press.call(index)
-		RuinPuzzle.Kind.LIGHTS:
-			# São só 512 jeitos: procura o que acende tudo.
-			for mask in range(512):
-				var trial := RuinPuzzle.new()
-				trial.kind = RuinPuzzle.Kind.LIGHTS
-				trial.state = puzzle.state.duplicate()
-				for index in range(9):
-					if mask & (1 << index):
-						trial._flip(index)
-				if trial.is_solved():
-					for index in range(9):
-						if mask & (1 << index):
-							press.call(index)
-					return
-
-
-func _test_reward() -> void:
-	GameState.new_game()
-	var coins := GameState.coins
-	var prize := RuinPuzzle.reward(SEED, 1)
-	_check(prize["recipe"] != "", "o primeiro baú traz uma receita")
-	GameState.take_ruin_prize(prize)
-	_check(GameState.knows(prize["recipe"]) and GameState.coins == coins + int(prize["coins"]), "o prêmio do baú fica com ele")
-	_check(not GameState.wild_ready("ruinas", WildsMap.DAILY), "o baú é um por dia")
-	var second := RuinPuzzle.reward(SEED, 2)
-	_check(second["recipe"] != "" and second["recipe"] != prize["recipe"], "o segundo traz outra receita")
-	GameState.take_ruin_prize(second)
-	_check(RuinPuzzle.reward(SEED, 3)["recipe"] == "", "depois acabam as receitas")
-
-
 func _test_wood() -> void:
 	GameState.new_game()
 	var bigger := Catalog.upgrade("ampliacao_1")
@@ -214,14 +156,12 @@ func _test_wood() -> void:
 	_check(GameState.why_not_buy(bigger).begins_with("Falta") and not GameState.buy_upgrade(bigger), "sem madeira não se amplia o salão")
 	GameState.minerals["madeira"] = 28
 	_check(GameState.buy_upgrade(bigger) and GameState.mineral_stock("madeira") == 8, "a ampliação gasta 20 de madeira")
-	_check(GameState.best_tool(ToolData.Kind.AXE).id == "machado_velho", "ele começa com o machado velho")
-	_check(GameState.best_tool(ToolData.Kind.BOW) == null, "e sem arco")
+	_check(GameState.best_tool(ToolData.Kind.AXE) == null and GameState.best_tool(ToolData.Kind.BOW) == null, "ele começa sem machado e sem arco")
 	_check(GameState.craft(Catalog.tool("arco_de_caca")) and GameState.best_tool(ToolData.Kind.BOW) != null, "o arco se fabrica com madeira")
-	_check(not GameState.hotbar.has("arco_de_caca") and not GameState.hotbar.has("machado_velho"), "arco e machado não vão para a barra da masmorra")
-	GameState.minerals["madeira"] = 3
+	_check(GameState.hotbar.has("arco_de_caca") and GameState.tool_count("flecha_de_pedra") == 10, "o arco vai para a barra e vem com flechas")
+	GameState.minerals["madeira"] = 0
 	GameState.minerals["pedra"] = 5
-	GameState.craft(Catalog.tool("machado_de_pedra"))
-	_check(GameState.best_tool(ToolData.Kind.AXE).id == "machado_de_pedra", "o machado melhor vai para a mão")
+	_check(GameState.craft(Catalog.tool("machado_de_pedra")) and GameState.hotbar.has("machado_de_pedra"), "o primeiro machado se faz só com pedra")
 	GameState.load_game()
 	_check(GameState.best_tool(ToolData.Kind.BOW) != null, "as ferramentas ficam no save")
 
@@ -241,33 +181,45 @@ func _test_scene() -> void:
 	GameState.new_game()
 	GameState.world_seed = SEED
 	GameState.day = 1
-	GameState.tools["arco_de_caca"] = 1
-	GameState.tools["vara_de_pesca"] = 1
+	GameState.minerals["pedra"] = 5
+	GameState.minerals["madeira"] = 20
 	_game = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(_game)
 	await process_frame
 	await process_frame
 	var wilds: Wilds = _game.wilds
+	var belt: ToolBelt = _game.belt
 	_check(not wilds.enabled and wilds.tool == null, "no vilarejo as mãos ficam livres")
+	_check(_game.hud.hotbar.visible, "a barra de 1 a 9 aparece na taverna")
 
 	# Lenha.
 	var tree := wilds.trees[0]
 	await _stand(tree.global_position + Vector3(-1.5, 0.0, 0.0), tree.global_position)
-	_check(wilds.enabled and wilds.action().get("icon") != null, "perto da árvore aparece a ação")
-	_check(String(wilds.find_target().get("kind", "")) == "tree", "o alvo é a árvore")
+	_check(wilds.enabled and wilds.action().get("kind") == "blocked", "sem machado, a árvore fica bloqueada")
+	_check(String(wilds.hints()[0][1]).contains("5 pedra"), "a dica diz como fabricar o machado (%s)" % str(wilds.hints()))
 	_game._perform_interaction()
-	_check(wilds.tool != null and wilds.tool.kind == ToolData.Kind.AXE, "o machado vai para a mão")
-	var swings := 1
+	_check(wilds.tool == null and tree.life == WildsMap.TREE_LIFE, "e nada aparece na mão do nada")
+	for tool_id in ["machado_de_pedra", "arco_de_caca", "vara_de_pesca"]:
+		GameState.minerals["madeira"] = 20
+		_check(GameState.craft(Catalog.tool(tool_id)), "fabrica " + tool_id)
+	GameState.minerals["madeira"] = 0
+	belt.select_slot(GameState.hotbar.find("machado_de_pedra"))
+	_check(wilds.tool != null and wilds.tool.kind == ToolData.Kind.AXE and wilds.action().get("kind") == "wilds", "o jogador põe o machado na mão")
+	var swings := 0
 	while tree.standing and swings < 20:
-		for _frame in range(400):
+		wilds.interact()
+		swings += 1
+		for _frame in range(4000):
 			await process_frame
-			if wilds._cooldown <= 0.0 and wilds._chop_left < 0.0:
+			if belt.is_ready():
 				break
-		if tree.standing:
-			wilds.interact()
-			swings += 1
-	_check(swings == WildsMap.TREE_LIFE, "o machado velho corta em %d golpes (%d)" % [WildsMap.TREE_LIFE, swings])
+	_check(swings == 4, "o machado de pedra corta em 4 golpes (%d)" % swings)
 	_check(GameState.mineral_stock("madeira") >= 2, "a árvore dá lenha")
+	_check(_game.find_child("DustCloud", true, false) == null, "a árvore cai sem fumaça")
+	await create_timer(4.5).timeout
+	_check(tree.find_child("Pivot", false, false) == null and _game.find_child("DustCloud", true, false) == null, "a árvore caída vira toras, sem fumaça")
+	belt.select_slot(GameState.hand_slot)
+	_check(wilds.tool == null, "o mesmo número guarda o que está na mão")
 
 	# Colheita.
 	var plant: WildPlant = wilds.plants[0]
@@ -277,8 +229,7 @@ func _test_scene() -> void:
 
 	# Caça.
 	var rabbit: WildAnimal = wilds.animals.filter(func(animal: WildAnimal) -> bool: return not animal.deer)[0]
-	var arrow := WildArrow.new(Vector3(20.0, 1.0, 0.0), 1)
-	arrow.animals = wilds.animals
+	var arrow := Shot.make(Shot.Kind.ARROW, Vector3(20.0, 1.0, 0.0), 1)
 	arrow.struck.connect(wilds._on_struck)
 	arrow.position = rabbit.center() - Vector3(6.0, 0.0, 0.0)
 	wilds.add_child(arrow)
@@ -305,7 +256,12 @@ func _test_scene() -> void:
 	await _stand(dock, dock + Vector3(3.0, 0.0, 0.0))
 	_check(String(wilds.find_target().get("kind", "")) == "water", "do trapiche dá para pescar")
 	wilds.interact()
-	_check(wilds.fishing.is_active() and wilds.tool.kind == ToolData.Kind.ROD, "a linha foi lançada")
+	_check(not wilds.fishing.is_active(), "sem a vara na mão não se pesca")
+	belt.select_slot(GameState.hotbar.find("vara_de_pesca"))
+	wilds.interact()
+	_check(wilds.fishing.is_active(), "a linha foi lançada")
+	belt.select_slot(0)
+	_check(wilds.tool.kind == ToolData.Kind.ROD, "com a linha na água não se troca de ferramenta")
 	wilds.fishing.fish_id = "truta"
 	wilds.fishing.state = Fishing.State.REEL
 	wilds.fishing.progress = 0.999
@@ -313,24 +269,16 @@ func _test_scene() -> void:
 	wilds.fishing._reel(0.1, true)
 	_check(GameState.stock("truta") == 1 and GameState.knows("truta_com_ervas"), "o peixe vai para a despensa e ensina a receita")
 
-	# Ruínas.
-	_solve(wilds.ruins.puzzle, wilds.ruins.touch)
-	_check(wilds.ruins.puzzle.is_solved(), "o enigma se resolve na cena")
-	var chest := wilds.ruins.to_global(Ruins.CHEST)
-	await _stand(chest - Vector3(1.3, 0.0, 0.0), chest)
-	_check(int(wilds.find_target().get("thing", -1)) == Ruins.CHEST_PIECE, "resolvido, o baú pode ser aberto")
-	wilds.interact()
-	_check(wilds.ruins.opened and not GameState.wild_ready("ruinas", WildsMap.DAILY), "o baú abre uma vez por dia")
-	for day in [2, 3]:
-		GameState.day = day
-		wilds.refresh()
-		_check(wilds.ruins.puzzle.kind == day - 1 and not wilds.ruins.opened, "no dia seguinte há outro enigma")
-		await process_frame
+	GameState.day = 2
+	wilds.refresh()
+	await process_frame
+	_check(not wilds.trees[0].standing, "a árvore cortada segue cortada no outro dia")
 	_check(not wilds.trees[0].standing, "a árvore cortada segue cortada no outro dia")
 
 	# Abrir o salão lá de longe o leva de volta.
 	_game._open_restaurant()
 	await process_frame
 	_check(not wilds.is_outside() and not wilds.enabled, "ao abrir o salão ele está na taverna")
+	_check(not _game.hud.hotbar.visible and belt.tool == null, "no turno a barra some e as mãos ficam livres")
 	_game.queue_free()
 	await process_frame

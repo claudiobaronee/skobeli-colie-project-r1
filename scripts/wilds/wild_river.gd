@@ -2,7 +2,7 @@ class_name WildRiver
 extends Node3D
 ## O rio a leste da floresta: o leito cavado no chão (com o mesmo material do
 ## terreno do vilarejo), a água (river_water.gdshader), a ponte de madeira que
-## leva às ruínas, o trapiche de pesca e as pedras da margem. O traçado vem de
+## leva à outra margem, o trapiche de pesca e as pedras da margem. O traçado vem de
 ## WildsMap.river_x. É o Village quem o cria, porque o chão dele tem de deixar
 ## o buraco (hole).
 

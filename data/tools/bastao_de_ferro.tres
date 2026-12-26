@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ToolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/club_iron.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "bastao_de_ferro"
+name = "Bastão de ferro"
+icon = ExtResource("2_icon")
+kind = 6
+look = 2
+damage = 5
+knockback = 2.2
+recipe = {"madeira":4,"ferro":4}
+era = 2
+color = Color(0.490, 0.529, 0.557, 1)
+order = 9

@@ -1,7 +1,7 @@
 class_name WildsMap
 extends RefCounted
 ## O mapa e as regras do lado de fora, a leste do vilarejo, sem nada de cena: a
-## floresta, o rio com a ponte e o trapiche, e as ruínas do outro lado. Diz
+## floresta, o rio com a ponte e o trapiche, e a clareira do outro lado. Diz
 ## onde fica cada árvore, planta e toca (sempre as mesmas num jogo, pela
 ## semente do mundo), em quantos dias cada coisa volta, os peixes do dia e onde
 ## se pode pisar. A cena é montada por Wilds; o que já foi tirado fica em
@@ -24,11 +24,11 @@ const BRIDGE_HALF := 1.3
 const DOCK_Z := -7.0
 const DOCK_HALF := 0.95
 const DOCK_LENGTH := 3.6
-const RUINS_X := 56.0
-const RUINS_RADIUS := 8.5
+## Onde a trilha acaba, do outro lado do rio.
+const TRAIL_END := 50.0
 
 ## Quanto uma árvore aguenta: cada machadada tira ToolData.chop_power.
-const TREE_LIFE := 6
+const TREE_LIFE := 12
 const TREE_COUNT := 26
 const PLANT_COUNTS := {"amora": 7, "ervas_do_mato": 7, "mel": 2}
 const DEER_COUNT := 2
@@ -59,7 +59,7 @@ static func west_edge(room_width: float) -> float:
 	return room_width + Village.EAST_MARGIN
 
 
-## A área da floresta, do rio e das ruínas (x, z).
+## A área da floresta e do rio (x, z).
 static func area(room_width: float, room_size: float) -> Rect2:
 	var village := Village.bounds(room_width, room_size)
 	return Rect2(Vector2(village.end.x, village.position.y), Vector2(WIDTH, village.size.y))
@@ -75,12 +75,12 @@ static func river_x(room_width: float, z: float) -> float:
 	return west_edge(room_width) + RIVER_X + sin(z * 0.11) * 1.9 + sin(z * 0.043 + 1.0) * 1.3
 
 
-## A trilha da estrada do vilarejo até a ponte e as ruínas, com um ramo para o
+## A trilha da estrada do vilarejo até a ponte e a outra margem, com um ramo para o
 ## trapiche: trechos [de, até, largura].
 static func trail(room_width: float) -> Array:
 	var west := west_edge(room_width)
 	var points: Array[Vector2] = [Vector2(room_width + 7.0, BRIDGE_Z), Vector2(west + 3.0, BRIDGE_Z), Vector2(west + 11.0, BRIDGE_Z + 1.4),
-		Vector2(west + 20.0, BRIDGE_Z - 1.4), Vector2(west + 28.0, BRIDGE_Z), Vector2(west + RUINS_X, BRIDGE_Z)]
+		Vector2(west + 20.0, BRIDGE_Z - 1.4), Vector2(west + 28.0, BRIDGE_Z), Vector2(west + TRAIL_END, BRIDGE_Z)]
 	var segments := []
 	for index in range(points.size() - 1):
 		segments.append([points[index], points[index + 1], 1.8])
@@ -102,9 +102,6 @@ static func trail_distance(room_width: float, point: Vector2) -> float:
 static func river_distance(room_width: float, point: Vector2) -> float:
 	return absf(point.x - river_x(room_width, point.y)) - RIVER_HALF
 
-
-static func ruins_center(room_width: float) -> Vector3:
-	return Vector3(west_edge(room_width) + RUINS_X, 0.0, BRIDGE_Z)
 
 
 ## A ponta do trapiche, em cima da água.
