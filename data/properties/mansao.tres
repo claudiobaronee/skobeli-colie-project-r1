@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="PropertyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/property_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "mansao"
+name = "A mansão do Barão"
+place = "mansao"
+owner_name = "Barão Valdemar"
+owner_model = "Knight.glb"
+pitch = "Primeiro a taverna, agora quer a minha casa? Só vendo no dia em que não me restar mais nada nesta cidade."
+sold_line = "A cidade é sua. Seu tio ia gostar de ver isto. Eu fico na porta, se precisar de alguém que conheça as contas."
+benefit = "A última escritura: a cidade inteira fica sua."
+price = 8000
+min_reputation = 90
+needs_tavern = true
+last = true

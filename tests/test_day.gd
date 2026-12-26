@@ -12,6 +12,7 @@ var _game: Node
 func _initialize() -> void:
 	# Os testes salvam num arquivo só deles, sem tocar no save do jogo.
 	GameState.save_path = "user://save_teste.json"
+	Story.quiet = true
 	GameState.new_game()
 	await process_frame
 	_test_hot_dish()

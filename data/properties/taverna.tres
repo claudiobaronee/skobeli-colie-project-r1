@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="PropertyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/property_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "taverna"
+name = "A taverna"
+place = "mansao"
+owner_name = "Barão Valdemar"
+owner_model = "Knight.glb"
+pitch = "Seu tio também achava que ia comprar aquele prédio. Morreu me devendo. Traga o dinheiro todo e uma taverna de respeito, e eu assino a escritura."
+sold_line = ""
+benefit = "Acaba o aluguel, e os outros donos passam a negociar com você."
+price = 1800
+min_reputation = 15
+needs_tavern = false
+last = false

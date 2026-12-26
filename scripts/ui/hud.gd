@@ -631,6 +631,12 @@ func show_summary(stats: Dictionary) -> void:
 		cell.add_child(value)
 		grid.add_child(cell)
 
+	for line in _account_lines(stats.get("accounts", {})):
+		var account := _make_label(26, UiIcons.INK)
+		account.text = line
+		account.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(account)
+
 	if stats.has("vault"):
 		var vault := _make_label(30, UiIcons.INK)
 		vault.text = "Cofre: %s     Avaliação: %.1f" % [GameState.coins_text(), GameState.rating()]
@@ -657,6 +663,27 @@ func show_summary(stats: Dictionary) -> void:
 		var tween := star.create_tween()
 		tween.tween_interval(0.35 + 0.25 * index)
 		tween.tween_property(star, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## As contas do dia (GameState.finish_day) em frases: o que as propriedades
+## renderam e o que o Barão levou.
+static func _account_lines(accounts: Dictionary) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	if int(accounts.get("income", 0)) > 0:
+		lines.append("Suas propriedades renderam $%d" % int(accounts["income"]))
+	var goods: PackedStringArray = []
+	var brought: Dictionary = accounts.get("goods", {})
+	for good_id: String in brought:
+		goods.append("%d %s" % [int(brought[good_id]), Catalog.item_name(good_id).to_lower()])
+	if not goods.is_empty():
+		lines.append("Chegou para você: %s" % ", ".join(goods))
+	if int(accounts.get("rent", 0)) > 0:
+		lines.append("Aluguel do Barão: $%d" % int(accounts["rent"]))
+	if int(accounts.get("interest", 0)) > 0:
+		lines.append("Juros da dívida: $%d" % int(accounts["interest"]))
+	if int(accounts.get("debt", 0)) > 0:
+		lines.append("O cofre pagou $%d. Você ainda deve $%d ao Barão." % [int(accounts["paid"]), int(accounts["debt"])])
+	return lines
 
 
 func hide_summary() -> void:

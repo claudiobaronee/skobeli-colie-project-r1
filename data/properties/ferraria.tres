@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PropertyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/property_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "ferraria"
+name = "Ferraria"
+place = "ferraria"
+owner_name = "Mestre Bento"
+owner_model = "Barbarian.glb"
+pitch = "Faço ferradura para os cavalos do Barão desde menino. Quero voltar a fazer coisa bonita. Você desce naquela masmorra, não desce?"
+sold_line = "A forja está acesa. O que sobrar de pedra e metal eu mando para o seu baú."
+benefit = "Todo dia: 3 pedras, 2 carvões e 1 cobre no baú."
+price = 2200
+min_reputation = 46
+needs_tavern = true
+last = false
+daily_goods = {"pedra":3,"carvao":2,"cobre":1}

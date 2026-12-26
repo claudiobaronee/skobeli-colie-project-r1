@@ -184,6 +184,13 @@ var workbench_panel: WorkbenchPanel
 var inventory_panel: InventoryPanel
 ## A escolha do nível da masmorra, na boca da caverna.
 var level_panel: DungeonLevelPanel
+## Os donos das propriedades na frente dos lugares, a conversa com eles e as
+## cartas da história.
+var town: Town
+var town_panel: TownPanel
+var letter_panel: LetterPanel
+## As contas do dia que acabou, para o resumo.
+var day_accounts: Dictionary = {}
 ## O boneco do garçom (veste a armadura escolhida no manequim).
 var waiter_model: Node3D
 ## Para cada mesa (mesmo índice de `tables`), o nó com o tampo, a vela e as
@@ -269,7 +276,9 @@ func _ready() -> void:
 	_build_pause_menu()
 	_build_tavern_panels()
 	_build_wilds()
+	_build_town()
 	_arrive_from_dungeon()
+	letter_panel.show_pending()
 	_update_hud()
 	_update_sound()
 
@@ -302,7 +311,7 @@ func _process(delta: float) -> void:
 		# O turno acabou: a porta fecha junto com o resumo.
 		tavern_scene.set_door_open(false)
 		Sfx.play("fim_do_turno")
-		GameState.finish_day(cash, Reputation.day_stars(shift_scores))
+		day_accounts = GameState.finish_day(cash, Reputation.day_stars(shift_scores))
 	_update_hud()
 
 
@@ -336,7 +345,7 @@ func _update_arrivals() -> void:
 
 
 func _traffic() -> Traffic:
-	return Traffic.new(plan, GameState.rating(), GameState.reputation, tables.size())
+	return Traffic.new(plan, GameState.rating(), GameState.reputation, tables.size(), GameState.extra_groups())
 
 
 ## O crítico saiu sem comer: a nota ruim dele também vale por várias.
@@ -893,6 +902,18 @@ func _build_tavern_panels() -> void:
 	level_panel.name = "DungeonLevelPanel"
 	add_child(level_panel)
 	level_panel.level_chosen.connect(_descend)
+	letter_panel = LetterPanel.new()
+	letter_panel.name = "LetterPanel"
+	add_child(letter_panel)
+	town_panel = TownPanel.new()
+	town_panel.name = "TownPanel"
+	add_child(town_panel)
+	town_panel.bought.connect(func(item: PropertyData) -> void:
+		town.refresh()
+		Sfx.play("moeda")
+		if hud != null:
+			hud.flash("%s agora é propriedade sua!" % item.name))
+	town_panel.closed.connect(func() -> void: letter_panel.show_pending())
 
 
 ## O lado de fora; refeito quando o salão cresce, porque tudo anda para o lado.
@@ -906,6 +927,16 @@ func _build_wilds() -> void:
 	wilds = Wilds.new(room_width, ROOM_SIZE)
 	wilds.attach(belt)
 	add_child(wilds)
+
+
+## Os donos parados na cidade; refeitos quando o salão cresce, porque as casas
+## da direita andam para o lado.
+func _build_town() -> void:
+	if town != null:
+		remove_child(town)
+		town.queue_free()
+	town = Town.new(room_width, ROOM_SIZE)
+	add_child(town)
 
 
 func _on_upgrade_bought(upgrade: UpgradeData) -> void:
@@ -924,12 +955,14 @@ func _rebuild_room() -> void:
 	add_child(tavern_scene)
 	tavern_scene.set_door_open(not shift_finished, false)
 	_build_wilds()
+	_build_town()
 
 
 func _panel_open() -> bool:
 	return (menu_panel != null and menu_panel.is_open()) or (upgrade_panel != null and upgrade_panel.is_open()) \
 			or (armor_panel != null and armor_panel.is_open()) or (inventory_panel != null and inventory_panel.is_open()) \
-			or (level_panel != null and level_panel.is_open()) or (workbench_panel != null and workbench_panel.is_open())
+			or (level_panel != null and level_panel.is_open()) or (workbench_panel != null and workbench_panel.is_open()) \
+			or (town_panel != null and town_panel.is_open()) or (letter_panel != null and letter_panel.is_open())
 
 
 ## A lousa na parede esquerda: um quadro escuro com moldura de madeira e
@@ -1198,6 +1231,9 @@ func _hint_parts() -> Array:
 			parts.append([GameSettings.key_text("interact"), "vestir a armadura"])
 		if player != null and _distance_to(WORKBENCH_SPOT) < INTERACTION_RANGE:
 			parts.append([GameSettings.key_text("interact"), "usar a bancada de trabalho"])
+		var place := town.place_near(player.global_position, INTERACTION_RANGE) if player != null else ""
+		if place != "":
+			parts.append([GameSettings.key_text("interact"), "falar com %s" % Town.owner_name(place)])
 		return parts
 	return []
 
@@ -1236,6 +1272,7 @@ func _update_hud() -> void:
 			"best_streak": streak.best,
 			"closing_time": closing_time,
 			"scores": shift_scores,
+			"accounts": day_accounts,
 		}
 		if plan.recipe() != null:
 			summary["hot_served"] = hot_served
@@ -1480,6 +1517,10 @@ func _get_available_action() -> Dictionary:
 		if cave_distance < best_distance:
 			best_distance = cave_distance
 			best_action = {"kind": "dungeon", "icon": UiIcons.STAIRS}
+		var place := town.place_near(player.global_position, best_distance)
+		if place != "":
+			best_distance = _distance_to(town.talk_spot(place))
+			best_action = {"kind": "talk", "place": place, "icon": UiIcons.PERSON}
 		for table in tables:
 			var move_distance := _distance_to(table.position_3d())
 			if move_distance < best_distance:
@@ -1667,6 +1708,8 @@ func _perform_interaction() -> void:
 			armor_panel.open()
 		"workbench":
 			workbench_panel.open()
+		"talk":
+			town_panel.talk(String(action["place"]))
 		"move_table":
 			_start_moving_table(action["mesa"])
 		"dungeon":
@@ -2392,6 +2435,8 @@ func _restart_shift() -> void:
 		tavern_scene.set_door_open(true)
 	if hud != null:
 		hud.hide_summary()
+	day_accounts = {}
+	letter_panel.show_pending()
 
 
 ## A KayKit Dungeon model with a box collider the size of what it shows.

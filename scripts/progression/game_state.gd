@@ -17,7 +17,7 @@ const EDITOR_SAVE_PATH := "user://save_editor.json"
 ## Onde o jogo salva. Os testes trocam por outro arquivo para não mexer no
 ## save de quem joga.
 static var save_path := SAVE_PATH
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 ## Quantos pratos cabem no quadro do cardápio de um turno.
 const BOARD_SLOTS := 3
 ## O fornecedor vende em pacotes.
@@ -47,6 +47,21 @@ const MAX_TABLES := 10
 ## O salão sem ampliação é um quadrado de ROOM_DEPTH metros; as ampliações
 ## o alargam para a direita (veja room_width()).
 const ROOM_DEPTH := 16.0
+
+## O aluguel da taverna, enquanto ela é do Barão: começa no dia RENT_FIRST_DAY,
+## e sobe RENT_STEP a cada RENT_STEP_DAYS dias, até RENT_MAX.
+const RENT_FIRST_DAY := 3
+const RENT_BASE := 60
+const RENT_STEP := 10
+const RENT_STEP_DAYS := 3
+const RENT_MAX := 180
+## Os juros por dia sobre a dívida que sobrou da véspera.
+const DEBT_INTEREST := 0.1
+## O que a cobrança nunca leva do cofre, para dar para comprar ingredientes.
+const RENT_SPARES := 35
+## Quanto cada compra encarece as propriedades que faltam.
+const PRICE_GROWTH := 1.1
+const TAVERN := "taverna"
 
 static var day := 1
 static var coins := START_COINS
@@ -109,6 +124,14 @@ static var debug_mode := false
 ## No modo debug, se os mobs da masmorra tiram vida (F2). Volta a false sempre
 ## que o F1 liga ou desliga.
 static var debug_damage := false
+## As propriedades compradas (ids de PropertyData), na ordem da compra.
+static var properties: Array[String] = []
+## O que se deve ao Barão.
+static var debt := 0
+## O primeiro dia em que se cobra aluguel.
+static var rent_from_day := RENT_FIRST_DAY
+## As cartas da história já lidas (ids de Story).
+static var letters_read: Array[String] = []
 ## Quanto o modo debug mostra de cada ingrediente, mineral e tocha.
 const DEBUG_STOCK := 99
 ## A barra no modo debug; o resto está na mochila.
@@ -138,6 +161,10 @@ static func new_game() -> void:
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
 	upgrades.clear()
 	table_layout = START_TABLES.duplicate(true)
+	properties.clear()
+	debt = 0
+	rent_from_day = RENT_FIRST_DAY
+	letters_read.clear()
 	dungeon_trips = 0
 	hand_slot = -1
 	arrow_id = ""
@@ -226,7 +253,11 @@ static func consume(recipe: RecipeData, portions: int) -> bool:
 
 
 static func pack_price(ingredient: IngredientData) -> int:
-	return ingredient.supplier_price * SUPPLIER_PACK
+	var full := ingredient.supplier_price * SUPPLIER_PACK
+	var discount := 0.0
+	for item in owned_properties():
+		discount = maxf(discount, item.supplier_discount)
+	return ceili(float(full) * (1.0 - discount))
 
 
 ## Compra um pacote do fornecedor com as moedas do cofre. No modo debug a
@@ -308,6 +339,8 @@ static func why_not_buy(upgrade: UpgradeData) -> String:
 		return "Antes: %s" % (before.name if before != null else upgrade.requires)
 	if reputation < upgrade.min_reputation and not debug_mode:
 		return "Precisa de %d estrelas" % upgrade.min_reputation
+	if debt > 0 and not debug_mode:
+		return "Pague a dívida antes"
 	if not can_afford(upgrade.cost):
 		return "Faltam $%d" % (upgrade.cost - coins)
 	return _missing_materials(upgrade.materials, {}).trim_suffix(".")
@@ -383,9 +416,11 @@ static func prep_multiplier() -> float:
 
 
 ## Fecha o dia: o que o turno rendeu vai para o cofre, as estrelas viram
-## reputação e entram na avaliação, e o jogo salva.
-static func finish_day(earned: int, stars: int) -> void:
+## reputação e entram na avaliação, as propriedades rendem, o Barão cobra e o
+## jogo salva. Devolve as contas do dia (veja _settle_day).
+static func finish_day(earned: int, stars: int) -> Dictionary:
 	coins += earned
+	var report := _settle_day()
 	reputation += stars
 	star_history.append(stars)
 	while star_history.size() > STAR_HISTORY_DAYS:
@@ -393,11 +428,116 @@ static func finish_day(earned: int, stars: int) -> void:
 	day += 1
 	day_plan = DayPlan.make(day, world_seed, known_recipes, day_plan)
 	save_game()
+	return report
 
 
 ## A avaliação da taverna agora (0 a 5), pelas estrelas dos últimos dias.
 static func rating() -> float:
 	return Reputation.rating(star_history)
+
+
+# --- Propriedades, aluguel e dívida ---------------------------------------------
+
+static func owns_property(id: String) -> bool:
+	return properties.has(id)
+
+
+static func owned_properties() -> Array[PropertyData]:
+	var list: Array[PropertyData] = []
+	for id in properties:
+		var item := Catalog.property(id)
+		if item != null:
+			list.append(item)
+	return list
+
+
+## A cidade inteira já é do jogador.
+static func owns_city() -> bool:
+	return owned_properties().size() == Catalog.properties().size()
+
+
+## O preço de hoje: cada propriedade já comprada encarece as que faltam.
+static func property_price(item: PropertyData) -> int:
+	return roundi(float(item.price) * pow(PRICE_GROWTH, properties.size()) / 10.0) * 10
+
+
+## Por que o dono não vende agora, ou "" se vende.
+static func why_not_buy_property(item: PropertyData) -> String:
+	if owns_property(item.id):
+		return "É sua"
+	# A ordem da história vale também no modo debug.
+	if item.last and properties.size() < Catalog.properties().size() - 1:
+		return "Só depois de todas as outras"
+	if item.needs_tavern and not owns_property(TAVERN):
+		return "Compre a taverna antes"
+	if not debug_mode:
+		if debt > 0:
+			return "Pague a dívida antes"
+		if reputation < item.min_reputation:
+			return "Precisa de %d estrelas" % item.min_reputation
+	if not can_afford(property_price(item)):
+		return "Faltam $%d" % (property_price(item) - coins)
+	return ""
+
+
+static func buy_property(item: PropertyData) -> bool:
+	if why_not_buy_property(item) != "":
+		return false
+	_spend(property_price(item))
+	properties.append(item.id)
+	save_game()
+	return true
+
+
+## O aluguel cobrado no fim do dia `on_day`; 0 antes da carência acabar ou com a
+## taverna comprada.
+static func rent_on(on_day: int) -> int:
+	if owns_property(TAVERN) or on_day < rent_from_day:
+		return 0
+	return mini(RENT_BASE + RENT_STEP * ((on_day - rent_from_day) / RENT_STEP_DAYS), RENT_MAX)
+
+
+## Paga da dívida o que o cofre der. Devolve quanto pagou.
+static func pay_debt() -> int:
+	var paid := mini(coins, debt)
+	coins -= paid
+	debt -= paid
+	save_game()
+	return paid
+
+
+## Os grupos a mais que as propriedades mandam para a taverna.
+static func extra_groups() -> int:
+	var count := 0
+	for item in owned_properties():
+		count += item.extra_groups
+	return count
+
+
+## Fecha as contas do dia: as propriedades rendem, a dívida da véspera cresce, o
+## aluguel entra na conta e o cofre paga o que der, menos RENT_SPARES. Devolve
+## "income", "goods", "interest", "rent", "paid" e "debt" (o que ficou devendo).
+## No modo debug ninguém cobra.
+static func _settle_day() -> Dictionary:
+	var report := {"income": 0, "goods": {}, "interest": 0, "rent": 0, "paid": 0, "debt": debt}
+	for item in owned_properties():
+		report["income"] += item.daily_coins
+		for good_id: String in item.daily_goods:
+			var amount := int(item.daily_goods[good_id])
+			report["goods"][good_id] = int(report["goods"].get(good_id, 0)) + amount
+			var shelf := minerals if Catalog.mineral(good_id) != null else pantry
+			shelf[good_id] = int(shelf.get(good_id, 0)) + amount
+	coins += int(report["income"])
+	if debug_mode:
+		return report
+	report["interest"] = ceili(float(debt) * DEBT_INTEREST)
+	report["rent"] = rent_on(day)
+	debt += int(report["interest"]) + int(report["rent"])
+	report["paid"] = mini(debt, maxi(coins - RENT_SPARES, 0))
+	coins -= int(report["paid"])
+	debt -= int(report["paid"])
+	report["debt"] = debt
+	return report
 
 
 # --- Masmorra -----------------------------------------------------------------
@@ -780,6 +920,10 @@ static func to_dict() -> Dictionary:
 		"upgrades": upgrades,
 		"table_layout": table_layout,
 		"dungeon_trips": dungeon_trips,
+		"properties": properties,
+		"debt": debt,
+		"rent_from_day": rent_from_day,
+		"letters_read": letters_read,
 		"arrow_id": arrow_id,
 		"wilds_taken": wilds_taken,
 		"world_seed": world_seed,
@@ -797,6 +941,15 @@ static func from_dict(data: Dictionary) -> void:
 	dungeon_trips = int(data.get("dungeon_trips", 0))
 	arrow_id = String(data.get("arrow_id", ""))
 	hand_slot = -1
+	properties.clear()
+	for property_id in data.get("properties", []):
+		if Catalog.property(String(property_id)) != null and not properties.has(String(property_id)):
+			properties.append(String(property_id))
+	debt = maxi(int(data.get("debt", 0)), 0)
+	rent_from_day = int(data.get("rent_from_day", RENT_FIRST_DAY))
+	letters_read.clear()
+	for letter_id in data.get("letters_read", []):
+		letters_read.append(String(letter_id))
 	world_seed = int(data.get("world_seed", 0))
 	wilds_taken = {}
 	var saved_wilds: Dictionary = data.get("wilds_taken", {})
@@ -931,4 +1084,7 @@ static func _migrate(data: Dictionary) -> Dictionary:
 			if not kept.has("prato_executivo") and (key == "known_recipes" or kept.size() < BOARD_SLOTS):
 				kept.push_front("prato_executivo")
 			data[key] = kept
+	if version < 5:
+		# Até a versão 4 não havia aluguel: quem já jogava ganha a mesma carência.
+		data["rent_from_day"] = int(data.get("day", 1)) + RENT_FIRST_DAY - 1
 	return data

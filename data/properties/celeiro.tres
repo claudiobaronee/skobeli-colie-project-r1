@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PropertyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/property_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "celeiro"
+name = "Celeiro"
+place = "celeiro"
+owner_name = "Joana"
+owner_model = "Rogue.glb"
+pitch = "O celeiro foi do meu pai e do pai dele. Só vendo para quem não deixar a cidade passar fome."
+sold_line = "Arroz e carne não vão faltar na sua cozinha. Palavra de Joana."
+benefit = "Todo dia: 6 de arroz e 4 de carne na despensa."
+price = 1900
+min_reputation = 38
+needs_tavern = true
+last = false
+daily_goods = {"arroz":6,"carne":4}

@@ -12,6 +12,7 @@ var _game: Node3D
 
 func _initialize() -> void:
 	GameState.save_path = "user://save_teste.json"
+	Story.quiet = true
 	await process_frame
 	_test_map()
 	_test_fish_of_the_day()

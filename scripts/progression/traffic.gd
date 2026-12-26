@@ -25,17 +25,20 @@ var plan: DayPlan
 var rating: float
 var reputation: int
 var tables: int
+## Grupos a mais que vêm das propriedades (a hospedaria).
+var lodgers: int
 
 
-func _init(p_plan: DayPlan, p_rating: float, p_reputation: int, p_tables: int) -> void:
+func _init(p_plan: DayPlan, p_rating: float, p_reputation: int, p_tables: int, p_lodgers := 0) -> void:
 	plan = p_plan
 	rating = p_rating
 	reputation = p_reputation
 	tables = p_tables
+	lodgers = p_lodgers
 
 
 func rules() -> Array[Callable]:
-	return [_by_rating, _by_reputation, _by_tables, _by_event]
+	return [_by_rating, _by_reputation, _by_lodgers, _by_tables, _by_event]
 
 
 # --- As regras ------------------------------------------------------------------
@@ -46,6 +49,10 @@ func _by_rating(groups: float) -> float:
 
 func _by_reputation(groups: float) -> float:
 	return groups + float(reputation) / STARS_PER_GROUP
+
+
+func _by_lodgers(groups: float) -> float:
+	return groups + float(lodgers)
 
 
 func _by_tables(groups: float) -> float:
@@ -68,7 +75,7 @@ func groups_today() -> int:
 
 ## Viria mais gente se houvesse mais mesas.
 func needs_tables() -> bool:
-	return _by_reputation(_by_rating(BASE_GROUPS)) > PER_TABLE * float(tables)
+	return _by_lodgers(_by_reputation(_by_rating(BASE_GROUPS))) > PER_TABLE * float(tables)
 
 
 static func noisy_chance(day: DayPlan) -> float:

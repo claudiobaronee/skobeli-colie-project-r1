@@ -53,6 +53,20 @@ const UPGRADE_PATHS: Array[String] = [
 	"res://data/upgrades/ampliacao_2.tres",
 ]
 
+## As propriedades da cidade (PropertyData), na ordem em que costumam ser compradas.
+const PROPERTY_PATHS: Array[String] = [
+	"res://data/properties/barraca.tres",
+	"res://data/properties/horta.tres",
+	"res://data/properties/taverna.tres",
+	"res://data/properties/casa_da_ponte.tres",
+	"res://data/properties/casa_do_beco.tres",
+	"res://data/properties/hospedaria.tres",
+	"res://data/properties/celeiro.tres",
+	"res://data/properties/ferraria.tres",
+	"res://data/properties/armazem.tres",
+	"res://data/properties/mansao.tres",
+]
+
 ## As peças de armadura, set por set, na ordem dos espaços (elmo, peitoral,
 ## escudo, botas). Vêm da masmorra ou da bancada (ArmorData.recipe).
 const ARMOR_PATHS: Array[String] = [
@@ -153,6 +167,7 @@ static var _tools: Dictionary = {}
 static var _upgrades: Dictionary = {}
 static var _recipes: Dictionary = {}
 static var _armor: Dictionary = {}
+static var _properties: Dictionary = {}
 
 
 static func ingredients() -> Array[IngredientData]:
@@ -187,6 +202,23 @@ static func upgrades() -> Array[UpgradeData]:
 
 static func upgrade(id: String) -> UpgradeData:
 	for item in upgrades():
+		if item.id == id:
+			return item
+	return null
+
+
+static func properties() -> Array[PropertyData]:
+	_load()
+	var list: Array[PropertyData] = []
+	for path in PROPERTY_PATHS:
+		var item: PropertyData = _properties.get(path)
+		if item != null:
+			list.append(item)
+	return list
+
+
+static func property(id: String) -> PropertyData:
+	for item in properties():
 		if item.id == id:
 			return item
 	return null
@@ -337,6 +369,12 @@ static func _load() -> void:
 			push_error("Melhoria não encontrada: " + path)
 			continue
 		_upgrades[path] = item
+	for path in PROPERTY_PATHS:
+		var item := load(path) as PropertyData
+		if item == null:
+			push_error("Propriedade não encontrada: " + path)
+			continue
+		_properties[path] = item
 	for path in ARMOR_PATHS:
 		var item := load(path) as ArmorData
 		if item == null:

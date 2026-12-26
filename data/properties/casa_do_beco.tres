@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PropertyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/property_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "casa_do_beco"
+name = "Casa do beco"
+place = "casa_do_beco"
+owner_name = "Nina"
+owner_model = "Rogue_Hooded.glb"
+pitch = "Ninguém repara nesta casa, e é por isso que gosto dela. Mas dinheiro é dinheiro."
+sold_line = "Continuo por aqui, pagando a você em vez de ao Barão. Bem melhor assim."
+benefit = "Rende $50 de aluguel por dia."
+price = 1300
+min_reputation = 24
+needs_tavern = true
+last = false
+daily_coins = 50

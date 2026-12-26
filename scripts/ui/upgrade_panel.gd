@@ -65,17 +65,17 @@ func _make_card(upgrade: UpgradeData) -> Control:
 	var tags := HBoxContainer.new()
 	tags.add_theme_constant_override("separation", 14)
 	column.add_child(tags)
-	tags.add_child(_tag(UiIcons.COIN, "$%d" % upgrade.cost, GameState.can_afford(upgrade.cost)))
+	tags.add_child(make_tag(UiIcons.COIN, "$%d" % upgrade.cost, GameState.can_afford(upgrade.cost)))
 	for material_id in upgrade.materials:
 		var needed := int(upgrade.materials[material_id])
-		tags.add_child(_tag(UiIcons.ingredient(String(material_id)), "%d" % needed, GameState.mineral_stock(String(material_id)) >= needed))
+		tags.add_child(make_tag(UiIcons.ingredient(String(material_id)), "%d" % needed, GameState.mineral_stock(String(material_id)) >= needed))
 	if upgrade.min_reputation > 0:
-		tags.add_child(_tag(UiIcons.STAR, "%d" % upgrade.min_reputation, GameState.reputation >= upgrade.min_reputation or GameState.debug_mode))
+		tags.add_child(make_tag(UiIcons.STAR, "%d" % upgrade.min_reputation, GameState.reputation >= upgrade.min_reputation or GameState.debug_mode))
 	match upgrade.kind:
 		UpgradeData.Kind.TABLE:
-			tags.add_child(_tag(UiIcons.PERSON, "%d lugares" % upgrade.table_capacity, true))
+			tags.add_child(make_tag(UiIcons.PERSON, "%d lugares" % upgrade.table_capacity, true))
 		UpgradeData.Kind.EXPANSION:
-			tags.add_child(_tag(UiIcons.HAMMER, "+%d m" % int(upgrade.room_extra), true))
+			tags.add_child(make_tag(UiIcons.HAMMER, "+%d m" % int(upgrade.room_extra), true))
 
 	var about := _label(18, Color(UiTheme.INK, 0.85))
 	about.text = upgrade.description
@@ -105,7 +105,7 @@ func _make_card(upgrade: UpgradeData) -> Control:
 
 
 ## Um ícone com um número ao lado; fica vermelho quando falta.
-func _tag(icon: Texture2D, text: String, ok: bool) -> Control:
+static func make_tag(icon: Texture2D, text: String, ok: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	var image := TextureRect.new()
@@ -114,7 +114,9 @@ func _tag(icon: Texture2D, text: String, ok: bool) -> Control:
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = Vector2(26, 26)
 	row.add_child(image)
-	var label := _label(22, UiTheme.INK if ok else Color("a3261b"))
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", 22)
+	label.add_theme_color_override("font_color", UiTheme.INK if ok else Color("a3261b"))
 	label.text = text
 	row.add_child(label)
 	return row

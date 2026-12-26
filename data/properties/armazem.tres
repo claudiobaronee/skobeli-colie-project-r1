@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PropertyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/property_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "armazem"
+name = "Armazém"
+place = "armazem"
+owner_name = "Elias"
+owner_model = "Ranger.glb"
+pitch = "Compro barato, vendo caro. É assim que se faz. Você tem cara de quem ainda está aprendendo."
+sold_line = "Você aprendeu rápido. Cuido das contas e separo a sua parte no fim do dia."
+benefit = "Rende $110 de lucro por dia."
+price = 2600
+min_reputation = 55
+needs_tavern = true
+last = false
+daily_coins = 110

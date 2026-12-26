@@ -50,6 +50,18 @@ Cada dia traz um plano (`scripts/progression/day_plan.gd`), sorteado com a semen
 - **Movimento** (`scripts/progression/traffic.gd`, também em regras: avaliação, reputação, mesas e evento): uma taverna nova recebe 10 grupos por turno. Cada estrela de avaliação acima de 3 traz 15% a mais (abaixo, a menos), e cada 12 estrelas somadas, mais um grupo, até o limite de 2 grupos por mesa: comprar mesas e ampliar o salão abre espaço para mais gente. Vêm no mínimo 6.
 - **Hora do rush**: em 30% do turno, mais ou menos no meio, os grupos chegam de 1,4 (primeiro dia) a 1,8 vez mais depressa; no resto do tempo há calmaria. Quem encontra a fila cheia espera 6 segundos por uma vaga antes de ir embora.
 
+## A cidade: aluguel, dívida e propriedades
+
+O jogador começa inquilino: o tio deixou a taverna, mas o prédio é do Barão Valdemar. O objetivo longo é comprar a cidade inteira, dez propriedades (`data/properties/`, `PropertyData`). Antes de abrir o salão, cada dono fica parado na frente do seu lugar, e `E` perto dele abre a conversa com o preço, as estrelas que pede e o que o lugar dá.
+
+- **Aluguel**: cobrado no fechamento a partir do dia 3, $60, e sobe $10 a cada 3 dias, até $180. Acaba com a escritura da taverna ($1800 e 15 estrelas), que o Barão vende na porta da mansão, atrás da taverna.
+- **Dívida**: a cobrança sempre deixa $35 no cofre, e o que faltar vira dívida, com juros de 10% por dia. Com dívida, não se compra propriedade nem melhoria. Ela é paga sozinha no fechamento, ou antes, falando com o Barão.
+- **Preços**: cada propriedade comprada encarece as que faltam em 10%.
+- **O que dão**: a barraca baixa o fornecedor em 25%; a horta, o celeiro e a ferraria entregam ingredientes e minerais todo dia; as casas e o armazém rendem moedas; a hospedaria manda mais dois grupos por turno. Só a barraca e a horta se compram antes da taverna, e a mansão é a última.
+- **História** (`scripts/progression/story.gd`): cartas que abrem sozinhas no começo, na primeira dívida, na escritura, com metade da cidade e no final. O bilhete do dia mostra o objetivo e o aluguel, e o resumo do turno, as contas.
+
+Saves de antes do aluguel ganham os mesmos dois dias de carência.
+
 ## Floresta e rio
 
 A leste do vilarejo, seguindo a trilha depois da placa, fica o lado de fora (`scripts/wilds/`). Vai-se até lá antes de abrir o salão, quantas vezes quiser, sem relógio; apertar `Enter` lá longe já começa o turno dentro da taverna. Nada aparece sozinho na mão: escolha a ferramenta na barra de `1` a `9` (a dica na tela diz qual número apertar, ou o que falta fabricar). O que se pega vai direto para a despensa e o baú de casa.
