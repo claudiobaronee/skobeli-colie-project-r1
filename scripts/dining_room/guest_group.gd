@@ -200,6 +200,20 @@ func restore_patience(fraction: float) -> void:
 	patience = minf(patience + max_patience * fraction, max_patience)
 
 
+## Trouxeram a coisa errada: perde uma fração da paciência cheia e balança o corpo,
+## dizendo que não. Se ela acabar, ele vai embora como qualquer um que desiste.
+func refuse(fraction: float) -> void:
+	patience = maxf(patience - max_patience * fraction, 0.0)
+	if not _has_visual():
+		return
+	for member in _members:
+		var character: Node3D = member["character"]
+		var yaw := character.rotation.y
+		var tween := character.create_tween()
+		for side: float in [0.4, -0.4, 0.3, -0.3, 0.0]:
+			tween.tween_property(character, "rotation:y", yaw + side, 0.1)
+
+
 func _reset_patience(extra: float) -> void:
 	max_patience = patience_for_profile(profile) * patience_scale + extra
 	patience = max_patience

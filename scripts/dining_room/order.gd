@@ -56,6 +56,18 @@ func pick_up() -> void:
 	_change_state(State.IN_HAND)
 
 
+## Troca com outro pedido do mesmo prato o ponto em que cada um está: a comida que ia
+## para uma mesa passa a ser da outra.
+func swap_progress(other: Order) -> void:
+	var mine := [state, prep_time_left, prep_total]
+	state = other.state
+	prep_time_left = other.prep_time_left
+	prep_total = other.prep_total
+	other.state = mine[0]
+	other.prep_time_left = mine[1]
+	other.prep_total = mine[2]
+
+
 func deliver() -> void:
 	_change_state(State.DELIVERED)
 

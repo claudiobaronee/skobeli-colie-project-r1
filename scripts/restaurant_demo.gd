@@ -98,6 +98,13 @@ const MUG_IN_HAND_SCALE := 1.2
 const CRUMBS_CHANCE := 0.5
 const MAX_MESSES := 8
 const CLEAN_RANGE := 1.0
+## Quanto da paciência cheia um grupo perde quando lhe oferecem a coisa errada, e
+## quantos segundos até ele recusar de novo.
+const WRONG_FOOD_PATIENCE := 0.25
+const REFUSE_PAUSE := 0.8
+const CLOSING_HINT_HEIGHT := 100.0
+## Fechar sem arrumar: quanto custa cada coisa que ficou para outra pessoa limpar.
+const CHORE_PRICE := 3
 ## Cada mancha perto de uma mesa: paciência gasta mais rápido e gorjeta menor.
 const MESS_PATIENCE_RATE := 0.5
 const MESS_TIP_CUT := 0.3
@@ -207,6 +214,9 @@ var messes: Array[FloorMess] = []
 var beers_served := 0
 ## O cardápio de hoje tem menos pratos do que a fama pede.
 var short_menu := false
+## O que ficou por arrumar quando ele fechou com Enter.
+var chores_left := 0
+var _refuse_time := 0.0
 ## O que o resumo conta além dos números: o que estragou e a fama nova.
 var day_notes: Array[String] = []
 var teas_served := 0
@@ -268,6 +278,7 @@ func _process(delta: float) -> void:
 		shift_time_left = maxf(shift_time_left - delta, 0.0)
 		_update_arrivals()
 
+	_refuse_time = maxf(_refuse_time - delta, 0.0)
 	_count_lost(guest_queue.update(delta))
 	_update_escorted(delta)
 	for table in tables:
@@ -291,6 +302,8 @@ func _finish_day() -> void:
 	day_notes.clear()
 	if not GameState.last_spoiled.is_empty():
 		day_notes.append("Estragou na despensa: %s." % GameState.items_text(GameState.last_spoiled))
+	if chores_left > 0:
+		day_notes.append("A arrumação ficou para outra pessoa: -$%d." % (chores_left * CHORE_PRICE))
 	if short_menu:
 		day_notes.append("O cardápio curto tirou um ponto de cada nota.")
 	if Reputation.fame_level(GameState.reputation) > fame:
@@ -373,6 +386,63 @@ func _start_closing() -> void:
 	_lose_critic(Reputation.SENT_HOME_SCORE)
 
 
+## O que ainda segura o fim do dia, em frases curtas.
+func _left_to_do() -> PackedStringArray:
+	var guests := 0
+	var dirty := 0
+	for table in tables:
+		if table.group != null:
+			guests += 1
+		elif table.state == Table.State.DIRTY:
+			dirty += 1
+	var parts: PackedStringArray = []
+	if guests > 0:
+		parts.append("%d %s com gente" % [guests, "mesa" if guests == 1 else "mesas"])
+	if dirty > 0:
+		parts.append("recolher %d %s" % [dirty, "mesa" if dirty == 1 else "mesas"])
+	if _hands_with_dishes() > 0:
+		parts.append("lavar a louça da mão")
+	if not messes.is_empty():
+		parts.append("limpar %d %s no chão" % [messes.size(), "sujeira" if messes.size() == 1 else "sujeiras"])
+	return parts
+
+
+## Enter com o tempo esgotado: fecha já. Quem ainda não comeu vai para casa, quem
+## está comendo sai com a nota que daria, e a arrumação que falta é paga.
+func _close_now() -> void:
+	chores_left = messes.size() + _hands_with_dishes()
+	for table in tables:
+		if table.state == Table.State.DIRTY:
+			chores_left += 1
+		elif table.group != null and table.state in [Table.State.WAITING_TO_ORDER, Table.State.WAITING_FOR_FOOD]:
+			sent_home_groups += 1
+			shift_scores.append(Reputation.SENT_HOME_SCORE)
+			var was_critic := table.group == critic
+			table.group.leave()
+			if was_critic:
+				_lose_critic(Reputation.SENT_HOME_SCORE)
+		elif table.group != null:
+			chores_left += 1
+			_rate_group(table, table.group)
+			table.group.leave()
+		# O grupo já saiu; a mesa só se esvazia.
+		table.group = null
+		table.reset()
+	for hand in range(hands.size()):
+		_empty_hand(hand)
+	for mess in messes:
+		mess.queue_free()
+	messes.clear()
+	scrub_target = null
+	if task_time_left > 0.0:
+		task_time_left = 0.0
+		task_kind = ""
+		Sfx.stop_chore()
+		_wash_effects(false)
+	_refresh_counter_food()
+	cash = maxi(cash - chores_left * CHORE_PRICE, 0)
+
+
 ## The service is over when every table is free, the floor is clean and the
 ## waiter has no order or dishes left. A leftover drink does not hold the day.
 func _service_done() -> bool:
@@ -398,6 +468,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key_event.is_action_pressed("start_day") and planning:
 		_try_open_restaurant()
+	elif key_event.is_action_pressed("start_day") and closing and not shift_finished:
+		_close_now()
 	elif key_event.is_action_pressed("build_mode") and planning:
 		if FirstDays.is_open("construir"):
 			_start_building()
@@ -960,6 +1032,7 @@ func _open_restaurant() -> void:
 	short_menu = ready < expected
 	if short_menu and hud != null:
 		hud.flash("Com a sua fama, os clientes esperavam %d pratos. As notas vão cair." % expected)
+	chores_left = 0
 	arrivals = Traffic.arrival_times(plan, _traffic().groups_today(), SHIFT_DURATION)
 	in_rush = false
 	hot_served = 0
@@ -997,6 +1070,8 @@ func _hint_parts() -> Array:
 		if player != null and BuildSite.near(player.global_position) and FirstDays.is_open("construir"):
 			parts.append([GameSettings.key_text("build_mode"), "construir"])
 		return parts
+	if closing and not shift_finished:
+		return [["Falta", ", ".join(_left_to_do())], [GameSettings.key_text("start_day"), "fechar assim mesmo"]]
 	return []
 
 
@@ -1070,6 +1145,7 @@ func _update_hud() -> void:
 	var action := _get_available_action()
 	_update_table_bubbles(camera, action.get("mesa"))
 	_update_queue_bubbles(camera)
+	_update_mess_bubbles(camera)
 	# The waiter's head is the camera: the action shows a little below the
 	# middle of the screen.
 	var head := get_viewport().get_visible_rect().size * Vector2(0.5, 0.62)
@@ -1185,6 +1261,9 @@ func _bubble_point(camera: Camera3D, point: Vector3, bubble_size: Vector2) -> Ve
 	var left := area.position.x + BUBBLE_EDGE_MARGIN + half
 	var right := area.end.x - BUBBLE_EDGE_MARGIN - half
 	var top := area.position.y + Hud.TOP_BAR_HEIGHT + bubble_size.y + 10.0
+	if closing:
+		# A faixa do que falta para fechar ocupa o alto da tela.
+		top += CLOSING_HINT_HEIGHT
 	var bottom := area.end.y - BOTTOM_PANEL_HEIGHT
 	if left > right or top > bottom:
 		return screen
@@ -1217,6 +1296,21 @@ func _update_queue_bubbles(camera: Camera3D) -> void:
 		bubble.visible = true
 		bubble.place_at(_bubble_point(camera, escorted.marker_position(), bubble.size))
 	hud.prune_bubbles("group_", keep)
+
+
+## Com o tempo esgotado, a sujeira do chão segura o fim do dia: um balão mostra onde
+## ela está, mesmo fora da tela.
+func _update_mess_bubbles(camera: Camera3D) -> void:
+	var keep: Array[String] = []
+	if closing:
+		for mess in messes:
+			var key := "mess_%d" % mess.get_instance_id()
+			keep.append(key)
+			var bubble := hud.bubble(key)
+			bubble.show_state(UiIcons.MOP)
+			bubble.visible = true
+			bubble.place_at(_bubble_point(camera, mess.global_position + Vector3(0.0, 0.6, 0.0), bubble.size))
+	hud.prune_bubbles("mess_", keep)
 
 
 func _free_hand() -> int:
@@ -1258,6 +1352,53 @@ func _hand_holding(order: Order) -> int:
 		if hands[index]["order"] == order:
 			return index
 	return -1
+
+
+## A mão com a comida desta mesa: o pedido dela ou, senão, o mesmo prato feito para
+## outra (-1: nenhuma).
+func _hand_with_food_for(table: Table) -> int:
+	if table.state != Table.State.WAITING_FOR_FOOD:
+		return -1
+	var exact := _hand_holding(table.order)
+	if exact >= 0:
+		return exact
+	for index in range(hands.size()):
+		var held: Order = hands[index]["order"]
+		if held != null and held.dish.id == table.order.dish.id:
+			return index
+	return -1
+
+
+## O ícone do que ele oferece por engano a esta mesa, ou null se não traz nada que ela
+## recusaria: a comida de outra mesa ou a bebida que ela não pediu.
+func _wrong_offer(table: Table) -> Texture2D:
+	if table.group == null or table.state not in [Table.State.WAITING_FOR_FOOD, Table.State.EATING]:
+		return null
+	for hand in hands:
+		var held: Order = hand["order"]
+		if held != null and table.state == Table.State.WAITING_FOR_FOOD:
+			return held.dish.icon
+		if hand["drink"] != Drink.NONE and table.waiting_for_drink():
+			return Drink.icon(hand["drink"])
+	return null
+
+
+## A mesa recusa o que não pediu e perde paciência; o prato continua na mão.
+func _refuse(table: Table) -> void:
+	if _refuse_time > 0.0 or table.group == null:
+		return
+	_refuse_time = REFUSE_PAUSE
+	table.group.refuse(WRONG_FOOD_PATIENCE)
+	Sfx.play("bloqueio")
+	if streak.lose():
+		Sfx.play("combo_perdido", -4.0)
+	if hud == null:
+		return
+	hud.flash("Não foi isso que esta mesa pediu!")
+	var camera := get_viewport().get_camera_3d()
+	var spot := table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)
+	if camera != null and not camera.is_position_behind(spot):
+		hud.pop_icon(camera.unproject_position(spot), UiIcons.FACE_ANGRY)
 
 
 func _get_available_action() -> Dictionary:
@@ -1368,7 +1509,7 @@ func _get_available_action() -> Dictionary:
 			Table.State.WAITING_TO_ORDER:
 				icon = UiIcons.NOTEPAD
 			Table.State.WAITING_FOR_FOOD:
-				if _hand_holding(table.order) >= 0:
+				if _hand_with_food_for(table) >= 0:
 					icon = table.order.dish.icon
 			Table.State.DIRTY:
 				icon = UiIcons.DIRTY
@@ -1395,6 +1536,15 @@ func _get_available_action() -> Dictionary:
 				best_action = {"kind": "scrub", "mess": mess, "icon": UiIcons.MOP}
 			else:
 				best_action = {"kind": "blocked", "icon": UiIcons.MOP}
+	if not best_action.is_empty():
+		return best_action
+	# Nada certo por perto: ele ainda pode oferecer o que traz à mesa errada.
+	for table in tables:
+		var offered := _wrong_offer(table)
+		var offer_distance := _distance_to_area(table.area)
+		if offered != null and offer_distance < best_distance:
+			best_distance = offer_distance
+			best_action = {"kind": "wrong", "mesa": table, "icon": offered}
 	return best_action
 
 
@@ -1469,6 +1619,8 @@ func _perform_interaction() -> void:
 			Sfx.start_chore("esfregar")
 		"table":
 			_interact_with_table(action["mesa"])
+		"wrong":
+			_refuse(action["mesa"])
 		"menu_board":
 			menu_panel.open()
 		"armor":
@@ -1576,10 +1728,11 @@ func _interact_with_table(table: Table) -> void:
 			Sfx.play("anotar")
 			waiter_hands.reach(0)
 		Table.State.WAITING_FOR_FOOD:
-			var hand := _hand_holding(table.order)
+			var hand := _hand_with_food_for(table)
 			if hand < 0:
 				_serve_drink(table)
 				return
+			_claim_food(hand, table)
 			var dish := table.order.dish
 			var bill := table.order.total_price()
 			var meal := _create_table_meal(table.position)
@@ -1633,6 +1786,20 @@ func _interact_with_table(table: Table) -> void:
 					if part is Node3D:
 						part.position.y -= Table.TOP
 				_put_in_hand(hand, dishes, DISHES_IN_HAND_SCALE)
+
+
+## O prato da mão vira o desta mesa. Se era o de outra, que pediu o mesmo, as duas
+## trocam de lugar na cozinha.
+func _claim_food(hand: int, table: Table) -> void:
+	var held: Order = hands[hand]["order"]
+	if held == table.order:
+		return
+	var other_hand := _hand_holding(table.order)
+	held.swap_progress(table.order)
+	hands[hand]["order"] = table.order
+	if other_hand >= 0:
+		hands[other_hand]["order"] = held
+	_refresh_counter_food()
 
 
 func _on_table_group_gave_up(table: Table) -> void:
@@ -1891,6 +2058,20 @@ func _spawn_mess(spot: Vector3, kind: FloorMess.Kind) -> void:
 ## Quem sai dá a nota do atendimento (um rostinho sobe da mesa) e às vezes
 ## deixa migalhas no chão, ao lado da mesa.
 func _on_table_group_left(table: Table, group: GuestGroup) -> void:
+	_rate_group(table, group)
+	if randf() >= CRUMBS_CHANCE:
+		return
+	# Num lugar em que ele alcance: sem parede no meio nem móvel em cima.
+	for _try in range(8):
+		var offset := Vector2.from_angle(randf() * TAU) * randf_range(1.0, 1.5)
+		var crumbs := table.position + offset
+		if _is_clear(table.position, crumbs):
+			_spawn_mess(Vector3(crumbs.x, 0.0, crumbs.y), FloorMess.Kind.CRUMBS)
+			return
+
+
+## A nota de um grupo que comeu, com o rostinho em cima da mesa.
+func _rate_group(table: Table, group: GuestGroup) -> void:
 	var score := Reputation.group_score(group.average_patience(), table.drink_served, _messes_near(table), short_menu)
 	shift_scores.append(score)
 	if group == critic:
@@ -1903,15 +2084,6 @@ func _on_table_group_left(table: Table, group: GuestGroup) -> void:
 	var spot := table.position_3d() + Vector3(0.0, TABLE_BUBBLE_HEIGHT, 0.0)
 	if hud != null and camera != null and not camera.is_position_behind(spot):
 		hud.pop_icon(camera.unproject_position(spot), Hud.face_for_score(score))
-	if randf() >= CRUMBS_CHANCE:
-		return
-	# Num lugar em que ele alcance: sem parede no meio nem móvel em cima.
-	for _try in range(8):
-		var offset := Vector2.from_angle(randf() * TAU) * randf_range(1.0, 1.5)
-		var crumbs := table.position + offset
-		if _is_clear(table.position, crumbs):
-			_spawn_mess(Vector3(crumbs.x, 0.0, crumbs.y), FloorMess.Kind.CRUMBS)
-			return
 
 
 ## Dá para ir de `from` a `to` sem parede no meio, e nada barra `to`?
