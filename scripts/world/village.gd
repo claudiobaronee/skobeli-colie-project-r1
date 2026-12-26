@@ -23,12 +23,18 @@ const SOUTH_MARGIN := 20.0
 ## Quanto a floresta avança além do limite.
 const FOREST_DEPTH := 30.0
 const FOREST_STEP := 3.0
+## O mato baixo: até onde entra na floresta fechada e o passo da grade, em metros
+## (passo maior = menos tufos).
+const UNDERGROWTH_DEPTH := 12.0
+const UNDERGROWTH_STEP := 0.6
 ## A máscara do chão: pixels por metro.
 const MASK_RESOLUTION := 4.0
 
 const LAMP_COLOR := Color("ffaa55")
 ## O vidro é mais laranja que a luz: aceso, o tonemap o puxa para o branco.
 const LAMP_GLASS := Color("ff8a2e")
+## Quanto a lanterna acende a névoa em volta dela (o halo).
+const LAMP_FOG_ENERGY := 8.0
 const PINES: Array[String] = ["Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5"]
 const TREES: Array[String] = ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5"]
 
@@ -71,6 +77,7 @@ func _ready() -> void:
 	_build_props()
 	_build_forest()
 	_build_ground_cover()
+	_build_undergrowth()
 
 
 # --- Chão e caminhos -------------------------------------------------------------
@@ -550,6 +557,7 @@ func _lantern(parent: Node3D, spot: Vector3, with_light: bool, shadows := false)
 	light.light_energy = 0.9
 	light.omni_range = 9.5
 	light.omni_attenuation = 1.5
+	light.light_volumetric_fog_energy = LAMP_FOG_ENERGY
 	if shadows:
 		light.shadow_enabled = true
 		light.shadow_blur = 1.5
@@ -684,6 +692,49 @@ func _build_ground_cover() -> void:
 	var stone := VillageKit.rock_material(0.0, Color("b0a69a"))
 	for piece in placed:
 		VillageKit.scatter(self, piece, placed[piece], false, 34.0, stone if piece.begins_with("Pebble") else null)
+
+
+## O mato baixo que enche o chão entre as plantas do _build_ground_cover e entra
+## na beira da floresta: tufos curtos, trevos e pedrinhas em moitas (um ruído diz
+## onde), fora dos caminhos, da água e de volta das plantas que se colhem.
+func _build_undergrowth() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5113
+	var clumps := CaveDressing.noise(5113, 0.16)
+	var area := WildsMap.whole(room_width, room_size).grow(UNDERGROWTH_DEPTH)
+	var tavern := Rect2(Vector2(-0.6, -0.6), Vector2(room_width + 1.2, room_size + 1.2))
+	var hill := Rect2(Vector2(cave.x - 24.0, cave.z - 13.0), Vector2(24.0, 26.0))
+	var gathered: Array[Vector2] = []
+	for spec: Dictionary in WildsMap.plants(GameState.world_seed, room_width):
+		gathered.append(Vector2(spec["spot"].x, spec["spot"].z))
+	# [modelo, tamanho mínimo e máximo, peso]
+	var kinds := [["Grass_Common_Short", 0.2, 0.34, 0.8], ["Clover_1", 0.25, 0.4, 0.1], ["Pebble_Round_1", 0.5, 1.1, 0.05], ["Pebble_Round_2", 0.5, 1.1, 0.05]]
+	var placed := {}
+	var z := area.position.y
+	while z < area.end.y:
+		var x := area.position.x
+		while x < area.end.x:
+			var spot := Vector2(x + rng.randf_range(-0.35, 0.35), z + rng.randf_range(-0.35, 0.35))
+			x += UNDERGROWTH_STEP
+			if clumps.get_noise_2d(spot.x, spot.y) + rng.randf_range(-0.15, 0.15) < 0.0:
+				continue
+			if tavern.has_point(spot) or hill.has_point(spot) or _paved(spot) > 0.05 or _is_blocked(spot) or WildsMap.river_distance(room_width, spot) < 0.9:
+				continue
+			if gathered.any(func(plant: Vector2) -> bool: return plant.distance_squared_to(spot) < 0.8):
+				continue
+			var pick := rng.randf()
+			for kind: Array in kinds:
+				pick -= float(kind[3])
+				if pick <= 0.0:
+					if not placed.has(kind[0]):
+						placed[kind[0]] = [] as Array[Transform3D]
+					var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(kind[1], kind[2]))
+					(placed[kind[0]] as Array[Transform3D]).append(Transform3D(basis, Vector3(spot.x, 0.0, spot.y)))
+					break
+		z += UNDERGROWTH_STEP
+	var stone := VillageKit.rock_material(0.0, Color("b0a69a"))
+	for piece: String in placed:
+		VillageKit.scatter(self, piece, placed[piece], false, 28.0, stone if piece.begins_with("Pebble") else null)
 
 
 func _is_blocked(point: Vector2) -> bool:

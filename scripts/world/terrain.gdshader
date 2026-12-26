@@ -26,7 +26,7 @@ uniform float cobble_tile = 0.33;
 uniform vec3 grass_tint : source_color = vec3(0.92, 1.0, 0.78);
 // Relevo do chão e quanto do detalhe da foto aparece (0 = só manchas de cor):
 // baixos, para o chão combinar com os bonecos lisos.
-uniform float relief : hint_range(0.0, 2.0) = 0.5;
+uniform float relief : hint_range(0.0, 2.0) = 0.4;
 uniform float photo_detail : hint_range(0.0, 1.0) = 0.5;
 
 varying vec3 world_position;
@@ -93,6 +93,6 @@ void fragment() {
 	ALBEDO = albedo;
 	NORMAL_MAP = normal_map;
 	NORMAL_MAP_DEPTH = relief;
-	ROUGHNESS = mix(1.0, 0.92, plaza);
+	ROUGHNESS = mix(1.0, 0.97, plaza);
 	SPECULAR = 0.2;
 }

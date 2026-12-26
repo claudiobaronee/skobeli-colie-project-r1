@@ -17,7 +17,10 @@ const FOLIAGE_SHADER := preload("res://scripts/world/foliage.gdshader")
 
 ## O relevo das texturas de madeira, pedra e reboco (1 = o do arquivo): baixo,
 ## para as casas combinarem com os bonecos lisos.
-const SURFACE_RELIEF := 0.55
+const SURFACE_RELIEF := 0.4
+## Quão fosco: vale no lugar do mapa de aspereza do kit, que deixava o reboco e a
+## madeira com brilho de plástico.
+const SURFACE_ROUGHNESS := 0.96
 
 ## Cada módulo de parede tem 2 m de largura e 3,12 m de altura.
 const MODULE := 2.0
@@ -77,7 +80,10 @@ static func _stylize(scene: PackedScene) -> void:
 				mesh.surface_set_material(surface, _foliage_material(material))
 			elif not kind.begins_with("MI_Metal") and not kind.begins_with("MI_WindowGlass"):
 				material.normal_scale = SURFACE_RELIEF
-				material.metallic_specular = 0.25
+				material.roughness_texture = null
+				material.roughness = SURFACE_ROUGHNESS
+				material.metallic = 0.0
+				material.metallic_specular = 0.2
 	model.free()
 
 
@@ -255,8 +261,11 @@ static func _collect_parts(node: Node, transform: Transform3D, found: Array) -> 
 ## Espalha `transforms` do modelo `piece` em MultiMesh, uma por bloco de
 ## CHUNK metros, para o que está fora da tela não ser desenhado.
 ## `fade_end` (> 0) some com a distância, para a grama não pesar; `material`
-## troca o material do modelo (as pedras usam a rocha com textura).
+## troca o material do modelo (as pedras usam a rocha com textura). Cada planta
+## ganha uma cor própria (instance_color) e, no mato que some, uma altura própria.
 static func scatter(parent: Node3D, piece: String, transforms: Array[Transform3D], shadows: bool, fade_end := 0.0, material: Material = null) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(piece)
 	var chunks := {}
 	for transform in transforms:
 		var key := Vector2i(floori(transform.origin.x / CHUNK), floori(transform.origin.z / CHUNK))
@@ -265,13 +274,20 @@ static func scatter(parent: Node3D, piece: String, transforms: Array[Transform3D
 		(chunks[key] as Array).append(transform)
 	for key in chunks:
 		var list: Array = chunks[key]
+		var colors: Array[Color] = []
+		for i in range(list.size()):
+			colors.append(_plant_color(rng))
+			if fade_end > 0.0:
+				list[i] = (list[i] as Transform3D).scaled_local(Vector3(1.0, rng.randf_range(0.8, 1.25), 1.0))
 		for part in parts(piece):
 			var multi := MultiMesh.new()
 			multi.transform_format = MultiMesh.TRANSFORM_3D
+			multi.use_colors = true
 			multi.mesh = part[0]
 			multi.instance_count = list.size()
 			for i in range(list.size()):
 				multi.set_instance_transform(i, (list[i] as Transform3D) * (part[1] as Transform3D))
+				multi.set_instance_color(i, colors[i])
 			var instance := MultiMeshInstance3D.new()
 			instance.name = piece
 			instance.multimesh = multi
@@ -282,6 +298,16 @@ static func scatter(parent: Node3D, piece: String, transforms: Array[Transform3D
 				instance.visibility_range_end_margin = 4.0
 				instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			parent.add_child(instance)
+
+
+## A cor de uma planta (multiplica a do modelo): mais clara ou mais escura, um
+## pouco mais amarela ou mais azulada, e de vez em quando seca.
+static func _plant_color(rng: RandomNumberGenerator) -> Color:
+	var light := rng.randf_range(0.82, 1.15)
+	var warm := rng.randf_range(-0.1, 0.1)
+	if rng.randf() < 0.08:
+		warm = 0.28
+	return Color(light * (1.0 + warm), light, light * (1.0 - warm))
 
 
 # --- Materiais ----------------------------------------------------------------------
@@ -360,8 +386,8 @@ static func surface_material(kind: String, tint := Color.WHITE) -> StandardMater
 	material.uv1_triplanar = true
 	material.uv1_world_triplanar = true
 	material.uv1_scale = Vector3.ONE * float(map[2])
-	material.roughness = 1.0
-	material.metallic_specular = 0.25
+	material.roughness = SURFACE_ROUGHNESS
+	material.metallic_specular = 0.2
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_materials[key] = material
 	return material

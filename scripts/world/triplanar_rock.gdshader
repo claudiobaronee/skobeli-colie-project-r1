@@ -39,7 +39,8 @@ void fragment() {
 	vec3 albedo = texture(rock_albedo, p.zy).rgb * w.x
 		+ texture(rock_albedo, p.xz).rgb * w.y
 		+ texture(rock_albedo, p.xy).rgb * w.z;
-	albedo *= rock_tint;
+	// COLOR é a cor de cada pedrinha espalhada (instance_color); sem ela, branco.
+	albedo *= rock_tint * COLOR.rgb;
 
 	vec3 tx = unpack(texture(rock_normal, p.zy).rgb);
 	vec3 ty = unpack(texture(rock_normal, p.xz).rgb);
