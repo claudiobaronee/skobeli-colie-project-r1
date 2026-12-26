@@ -172,6 +172,7 @@ func _test_upgrades() -> void:
 	var hall := Catalog.upgrade("ampliacao_2")
 	_check(is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH), "o salão começa sem ampliação")
 	_check(not GameState.buy_upgrade(hall), "a segunda ampliação pede a primeira")
+	GameState.minerals["madeira"] = 200
 	_check(GameState.buy_upgrade(wing) and is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH + wing.room_extra), "a ampliação alarga o salão")
 	_check(GameState.max_tables() == GameState.MAX_TABLES + wing.extra_tables, "a ampliação deixa mais mesas")
 	_check(GameState.buy_upgrade(hall) and not GameState.buy_upgrade(wing), "cada ampliação se compra uma vez")
@@ -229,6 +230,7 @@ func _test_tables_in_room() -> void:
 	_check(not again.placing["valid"], "sem ampliação a mesa não passa da parede: %s" % [again.placing["spot"]])
 	again._cancel_placement()
 	var wing := Catalog.upgrade("ampliacao_1")
+	GameState.minerals["madeira"] = 200
 	_check(GameState.buy_upgrade(wing), "compra a ampliação")
 	again._on_upgrade_bought(wing)
 	await physics_frame
@@ -362,7 +364,10 @@ func _test_debug_mode() -> void:
 	for mineral in Catalog.minerals():
 		_check(GameState.mineral_stock(mineral.id) > 0, "no modo debug há " + mineral.id)
 	for item in Catalog.tools():
-		_check(GameState.tool_count(item.id) > 0 and GameState.hotbar.has(item.id), "no modo debug a barra tem " + item.id)
+		_check(GameState.tool_count(item.id) > 0, "no modo debug há " + item.id)
+	# São mais ferramentas do que espaços: ficam as das eras mais novas.
+	for tool_id in GameState.DEBUG_HOTBAR:
+		_check(GameState.hotbar.has(tool_id), "no modo debug a barra tem " + tool_id)
 	_check(Menu.from_board([stew] as Array[RecipeData]).choose_for(GuestGroup.PROFILE_HURRIED, 2, GameState.usable_pantry()) != null, "no modo debug o cliente pode pedir qualquer prato")
 	_check(GameState.why_not_buy(Catalog.upgrade("ampliacao_2")) == "", "no modo debug a segunda ampliação não pede a primeira")
 	_check(GameState.consume(stew, 4), "no modo debug servir não gasta")

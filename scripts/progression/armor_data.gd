@@ -1,7 +1,7 @@
 class_name ArmorData
 extends Resource
-## Uma peça de armadura que se acha na masmorra (nunca se compra) e se veste
-## no manequim da taverna. Cada peça ocupa um espaço do corpo e pertence a um
+## Uma peça de armadura que se acha na masmorra ou se fabrica na bancada de
+## trabalho (`recipe`), nunca se compra, e se veste no manequim da taverna. Cada peça ocupa um espaço do corpo e pertence a um
 ## set; vestir as quatro peças do mesmo set dá o bônus do set (veja
 ## Catalog.ARMOR_SETS). A peça aparece no boneco: troca partes do corpo do
 ## garçom pelas dos personagens KayKit Adventurers ou, no caso do escudo,
@@ -16,6 +16,10 @@ const SLOT_NAMES: Array[String] = ["Elmo", "Peitoral", "Escudo", "Botas"]
 @export var name: String
 @export var set_id: String
 @export var slot := Slot.HEAD
+## id do mineral -> unidades para fabricar na bancada. Vazio: só se acha.
+@export var recipe: Dictionary = {}
+## A era dela (Era.LIST), para a bancada.
+@export var era := 0
 @export_group("Bônus")
 ## Corações a mais na masmorra.
 @export var hearts := 0
@@ -38,6 +42,10 @@ const SLOT_NAMES: Array[String] = ["Elmo", "Peitoral", "Escudo", "Botas"]
 @export var shield_color := Color("8a5a32")
 @export var shield_trim := Color("c9a050")
 @export var shield_round := true
+
+
+func is_craftable() -> bool:
+	return not recipe.is_empty()
 
 
 func slot_key() -> String:

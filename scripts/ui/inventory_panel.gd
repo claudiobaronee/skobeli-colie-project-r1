@@ -5,14 +5,19 @@ extends TavernPanel
 ## masmorra. O jogo pausa enquanto ela está aberta.
 ##
 ## À esquerda, o boneco girando com o que está vestido e, em volta dele, os
-## espaços (elmo, peitoral, escudo, botas e a espada); embaixo, o que isso dá
-## na masmorra e o bônus de set. À direita, em abas: as peças achadas (um
-## clique veste ou tira), a mochila da expedição, a despensa e as receitas.
+## espaços (elmo, peitoral, escudo, botas e o que está na mão); embaixo, o que
+## isso dá na masmorra e o bônus de set. À direita, em abas: a mochila (a barra
+## de 1 a 9, todas as armas e ferramentas, as flechas e o que se pegou nesta
+## descida), as peças de armadura achadas (um clique veste ou tira), a despensa
+## e as receitas. É a mesma mochila em todo lugar.
 ## As ferramentas se fabricam na bancada de trabalho (WorkbenchPanel).
 
 ## A armadura vestida mudou (quem abriu a tela veste o boneco de novo).
 signal changed
+## A barra de 1 a 9 mudou.
+signal bar_changed
 
+const BAR_SLOT := 84.0
 const WIDTH := 1560.0
 const LEFT_WIDTH := 560.0
 const PREVIEW_SIZE := Vector2i(300, 360)
@@ -20,7 +25,7 @@ const SLOT_SIZE := 92.0
 const CARD_SIZE := Vector2(282.0, 104.0)
 const TAB_HEIGHT := 600.0
 const SPIN_SPEED := 0.45
-const TABS := ["Equipamento", "Mochila", "Despensa", "Receitas"]
+const TABS := ["Mochila", "Equipamento", "Despensa", "Receitas"]
 
 ## Quem abriu diz se a tela pode abrir agora (por exemplo, não com outro
 ## painel aberto). Sem nada, sempre pode.
@@ -37,6 +42,8 @@ var _set_line: Label
 var _tabs: TabContainer
 var _pages: Dictionary = {}
 var _paused_here := false
+## A ferramenta escolhida na mochila, à espera de um lugar na barra.
+var _moving := ""
 
 
 func _panel_title() -> String:
@@ -60,8 +67,9 @@ func _panel_theme() -> Theme:
 func open() -> void:
 	_paused_here = not get_tree().paused
 	get_tree().paused = true
+	_moving = ""
 	super()
-	_tabs.current_tab = 1 if run != null else 0
+	_tabs.current_tab = 0
 
 
 func close() -> void:
@@ -193,16 +201,20 @@ func _slot_tile(slot_key: String) -> Control:
 		button.tooltip_text = "%s\n%s\n%s\nClique para tirar." % [piece.name, Catalog.armor_set_name(piece.set_id), piece.describe()]
 		button.pressed.connect(_unequip.bind(slot_key))
 	else:
-		button.tooltip_text = "%s: nada vestido.\nAs peças vêm da masmorra." % ArmorData.SLOT_NAMES[slot]
+		button.tooltip_text = "%s: nada vestido.\nAs peças vêm da masmorra ou da bancada." % ArmorData.SLOT_NAMES[slot]
 	return tile
 
 
 func _weapon_tile() -> Control:
-	var damage := _sword_damage()
-	var tile := _tile(UiIcons.SWORD, "Espada", true)
+	var tool := _in_hand()
+	var tile := _tile(tool.icon if tool != null else UiIcons.HAND, tool.name if tool != null else "Mãos livres", tool != null)
 	var button: Button = tile.get_child(0)
-	button.tooltip_text = "Espada do explorador\nTira %d por golpe." % damage
+	button.tooltip_text = "%s\n%s" % [tool.name, tool.describe()] if tool != null else "Nada na mão: escolha com 1 a 9 ou a rodinha do mouse."
 	return tile
+
+
+func _in_hand() -> ToolData:
+	return GameState.hotbar_tool(GameState.hand_slot) if GameState.hand_slot >= 0 else null
 
 
 func _tile(texture: Texture2D, caption: String, filled: bool) -> Control:
@@ -244,7 +256,8 @@ func _refresh_stats() -> void:
 	_stat_row(UiIcons.CHESTPLATE, "%d%% menos dano" % reduction if reduction > 0 else "Sem redução de dano")
 	var block := float(stats["block"])
 	_stat_row(UiIcons.SHIELD, "Escudo segura %d%% de frente" % roundi(block * 100.0) if block > 0.0 else "Sem escudo")
-	_stat_row(UiIcons.SWORD, "Espada tira %d por golpe" % _sword_damage())
+	var tool := _in_hand()
+	_stat_row(UiIcons.SWORD, "%s: %d de dano" % [tool.name, _damage_of(tool)] if tool != null and _damage_of(tool) > 0 else "+%d de dano da armadura" % int(stats["damage"]))
 	_stat_row(UiIcons.TORCH, "Tocha dura %d s" % roundi(DungeonRun.TORCH_TIME + float(stats["torch"])))
 	var dash := maxf(Explorer.DASH_COOLDOWN - float(stats["dash_cooldown"]), 0.15)
 	_stat_row(UiIcons.DASH, "Dash recarrega em %s s" % _number(dash))
@@ -319,11 +332,33 @@ func _armor_card(piece: ArmorData) -> Control:
 
 func _fill_backpack(page: VBoxContainer) -> void:
 	_clear(page)
+	var moving := Catalog.tool(_moving)
+	page.add_child(_heading("Barra de 1 a 9", "Escolha o lugar de %s; no mesmo lugar, ela sai da barra" % moving.name.to_lower() if moving != null
+			else "Clique numa ferramenta e depois no lugar dela na barra"))
+	var bar := HBoxContainer.new()
+	bar.name = "Bar"
+	bar.add_theme_constant_override("separation", 6)
+	page.add_child(bar)
+	for slot in range(GameState.HOTBAR_SIZE):
+		bar.add_child(_bar_slot(slot))
+	var bag := GameState.bag_tools()
+	page.add_child(_heading("Armas e ferramentas", "Fora da barra" if not bag.is_empty() else "Tudo o que você tem já está na barra"))
+	if not bag.is_empty():
+		var tools := _card_grid()
+		page.add_child(tools)
+		for item in bag:
+			tools.add_child(_tool_card(item))
+	var quiver := GameState.arrows()
+	if not quiver.is_empty():
+		page.add_child(_heading("Flechas", "Clique para escolher a do próximo tiro, ou %s com o arco na mão" % GameSettings.key_text("next_arrow")))
+		var arrows := _card_grid()
+		page.add_child(arrows)
+		for item in quiver:
+			arrows.add_child(_arrow_card(item))
 	if run == null:
-		page.add_child(_empty_note("A mochila só vai junto na masmorra: desça pela caverna e o que você pegar aparece aqui."))
 		return
 	if run.backpack.is_empty() and run.found_recipes.is_empty() and run.found_armor.is_empty():
-		page.add_child(_empty_note("A mochila ainda está vazia. Os esqueletos derrubam ingredientes e o baú fica na sala mais funda."))
+		page.add_child(_heading("Nesta descida", "Nada ainda: os esqueletos derrubam ingredientes e o baú fica na sala mais funda"))
 		return
 	page.add_child(_heading("Nesta descida", "Sobe com você pela escada (desmaiando, volta só a metade dos ingredientes)"))
 	var grid := _card_grid()
@@ -344,6 +379,81 @@ func _fill_backpack(page: VBoxContainer) -> void:
 			grid.add_child(card)
 
 
+## Um lugar da barra: clicar pega o que está nele ou põe ali o que foi escolhido.
+func _bar_slot(slot: int) -> Button:
+	var item := GameState.hotbar_tool(slot)
+	var button := TipButton.new()
+	button.name = "Bar_%d" % (slot + 1)
+	button.custom_minimum_size = Vector2(BAR_SLOT, BAR_SLOT)
+	button.focus_mode = Control.FOCUS_NONE
+	button.icon = item.icon if item != null else null
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for state in ["normal", "hover", "pressed"]:
+		button.add_theme_stylebox_override(state, UiTheme.leather(12))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if item != null and item.id == _moving:
+		button.modulate = Color(1.35, 1.2, 0.8)
+	button.tooltip_text = "%d · %s\n%s" % [slot + 1, item.name, item.describe()] if item != null else "%d · vazio" % (slot + 1)
+	var number := _label(16, Color(_text_color(), 0.85))
+	number.text = str(slot + 1)
+	number.position = Vector2(6, 2)
+	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(number)
+	if item != null and item.stacks():
+		var count := _label(18, _text_color())
+		count.text = str(GameState.tool_count(item.id))
+		count.position = Vector2(BAR_SLOT - 28, BAR_SLOT - 28)
+		count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(count)
+	button.pressed.connect(press_slot.bind(slot))
+	return button
+
+
+func press_slot(slot: int) -> void:
+	var here := GameState.hotbar[slot]
+	if _moving == "":
+		_moving = here
+	else:
+		if here == _moving:
+			GameState.take_off_bar(slot)
+		else:
+			GameState.place_on_bar(_moving, slot)
+		_moving = ""
+		bar_changed.emit()
+	_refresh_all.call_deferred()
+
+
+## Escolhe uma ferramenta da mochila para pôr na barra (de novo, desiste).
+func pick_tool(tool_id: String) -> void:
+	_moving = "" if _moving == tool_id else tool_id
+	_refresh_all.call_deferred()
+
+
+func _tool_card(item: ToolData) -> Button:
+	var card := _card(item.icon, item.name + (" × %d" % GameState.tool_count(item.id) if item.stacks() else ""), item.describe(), true)
+	card.name = "Tool_" + item.id
+	card.tooltip_text = "%s\n%s\nClique e escolha o lugar na barra." % [item.name, item.describe()]
+	if item.id == _moving:
+		card.add_theme_stylebox_override("normal", _worn_style())
+		card.add_theme_stylebox_override("hover", _worn_style())
+	card.pressed.connect(pick_tool.bind(item.id))
+	return card
+
+
+func _arrow_card(item: ToolData) -> Button:
+	var card := _card(item.icon, "%s × %d" % [item.name, GameState.tool_count(item.id)], item.describe(), true)
+	card.name = "Arrow_" + item.id
+	card.tooltip_text = "%s\n%s" % [item.name, item.describe()]
+	if item == GameState.arrow():
+		card.add_theme_stylebox_override("normal", _worn_style())
+		card.add_theme_stylebox_override("hover", _worn_style())
+	card.pressed.connect(func() -> void:
+		GameState.arrow_id = item.id
+		_refresh_all.call_deferred())
+	return card
+
+
 func _fill_pantry(page: VBoxContainer) -> void:
 	_clear(page)
 	var grid := _card_grid()
@@ -353,7 +463,7 @@ func _fill_pantry(page: VBoxContainer) -> void:
 			grid.add_child(_ingredient_card(ingredient.id, amount))
 	if grid.get_child_count() == 0:
 		grid.free()
-		page.add_child(_empty_note("A despensa está vazia. Compre na lousa do cardápio ou traga da masmorra."))
+		page.add_child(_empty_note("A despensa está vazia. Compre na lousa do cardápio ou traga da masmorra, da floresta e do rio."))
 		_fill_minerals(page)
 		return
 	page.add_child(_heading("Na despensa da taverna", "Cada prato do cardápio gasta o que a receita pede"))
@@ -371,7 +481,7 @@ func _fill_minerals(page: VBoxContainer) -> void:
 	if grid.get_child_count() == 0:
 		grid.free()
 		return
-	page.add_child(_heading("Minerais", "O que veio das paredes mineradas da masmorra"))
+	page.add_child(_heading("Materiais", "O que veio das paredes da masmorra e das árvores da floresta"))
 	page.add_child(grid)
 
 
@@ -380,9 +490,10 @@ func _ingredient_card(ingredient_id: String, amount: int) -> Control:
 	var title := Catalog.item_name(ingredient_id)
 	var card := _card(UiIcons.ingredient(ingredient_id), title, "× %d" % amount, false)
 	var origin := "Vem do fornecedor por $%d o pacote." % ingredient.supplier_price if ingredient != null and ingredient.sold_by_supplier() \
-			else "Não se compra: só na masmorra."
-	if Catalog.mineral(ingredient_id) != null:
-		origin = "Sai das paredes de rocha da masmorra, minerando."
+			else "Não se compra: vem %s." % (ingredient.origin() if ingredient != null else "da masmorra")
+	var mineral := Catalog.mineral(ingredient_id)
+	if mineral != null:
+		origin = "Sai das árvores da floresta, com o machado." if mineral.outdoors else "Sai das paredes de rocha da masmorra, minerando."
 	card.tooltip_text = "%s × %d\n%s" % [title, amount, origin]
 	return card
 
@@ -411,7 +522,7 @@ func _fill_recipes(page: VBoxContainer) -> void:
 			card.tooltip_text = "%s\nO pergaminho está na mochila: você aprende ao voltar." % recipe.name
 		else:
 			card = _card(UiIcons.SCROLL, "???", "Receita trancada", false)
-			card.tooltip_text = "Uma receita que você ainda não conhece.\nDizem que o pergaminho está na masmorra."
+			card.tooltip_text = "Uma receita que você ainda não conhece.\n" + recipe.where_to_learn()
 			card.modulate = Color(1, 1, 1, 0.6)
 		grid.add_child(card)
 
@@ -531,8 +642,8 @@ func _unequip(slot_key: String) -> void:
 	_refresh_all.call_deferred()
 
 
-func _sword_damage() -> int:
-	return Explorer.ATTACK_DAMAGE + int(GameState.armor_stats()["damage"])
+func _damage_of(tool: ToolData) -> int:
+	return tool.damage + int(GameState.armor_stats()["damage"]) if tool.damage > 0 else 0
 
 
 func _number(value: float) -> String:

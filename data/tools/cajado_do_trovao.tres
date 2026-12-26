@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ToolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/staff_thunder.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "cajado_do_trovao"
+name = "Cajado do trovão"
+icon = ExtResource("2_icon")
+kind = 7
+damage = 5
+spell = "trovao"
+recipe = {"madeira":8,"ferro":5,"carvao":3}
+era = 2
+color = Color(1.000, 0.882, 0.290, 1)
+order = 11

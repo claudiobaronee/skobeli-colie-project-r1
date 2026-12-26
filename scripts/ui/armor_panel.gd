@@ -162,7 +162,7 @@ func _piece_card(piece: ArmorData) -> Control:
 	title.custom_minimum_size.x = PIECE_WIDTH
 	column.add_child(title)
 	var about := _label(15, Color(UiTheme.INK, 0.75))
-	about.text = piece.describe() if owned else "Ainda na masmorra"
+	about.text = piece.describe() if owned else ("Na masmorra ou na bancada" if piece.is_craftable() and piece.set_id == "ferro_da_guarda" else ("Faça na bancada" if piece.is_craftable() else "Ainda na masmorra"))
 	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size.x = PIECE_WIDTH

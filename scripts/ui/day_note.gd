@@ -69,7 +69,11 @@ func _ingredient(item: Dictionary) -> void:
 	var text := "%s: tem %d" % [Catalog.item_name(String(item["id"])), int(item["have"])]
 	if not in_dungeon:
 		var level := int(item["level"])
-		text += " (%s)" % ("fornecedor" if level == 0 else String(DungeonLevels.get_level(level)["name"]))
+		var place := String(item["place"])
+		var source := String(DungeonLevels.get_level(level)["name"]) if level > 0 else ("fornecedor" if place.is_empty() else "")
+		if not place.is_empty():
+			source += (" ou " if level > 0 else "") + place
+		text += " (%s)" % source
 	_text(text, 21, UiIcons.ingredient(String(item["id"])))
 
 

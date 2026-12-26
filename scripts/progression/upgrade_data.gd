@@ -11,6 +11,8 @@ enum Kind { TABLE, KITCHEN, EXPANSION }
 @export var name: String
 @export_multiline var description: String
 @export var cost := 50
+## O que mais ela gasta: id do mineral (a madeira) -> unidades.
+@export var materials: Dictionary = {}
 ## Soma de estrelas dos turnos necessária para comprar.
 @export var min_reputation := 0
 @export var kind := Kind.TABLE

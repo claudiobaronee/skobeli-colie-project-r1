@@ -379,3 +379,23 @@ save("tocha", layer(0.9, [burst(0.8, (t) => 400 + 1800 * Math.exp(-t * 5), 0.8, 
 		mix(out, pluck(midi(note), 3, 0.9985, 0.3), at, 0.45, true);
 	save("musica_masmorra", reverb(out, 0.7, 2.2, 0.86, true), 0.7, true);
 }
+
+// --- Floresta e rio (no fim, para não mudar o sorteio dos outros) ---
+for (let i = 1; i <= 2; i++)
+	save("machado_" + i, layer(0.5, [wood(210 + i * 30, 0.06), 0, 1.2], [thump(90, 0.05)], [burst(0.15, 2400, 0.8, "low", 0.001, 0.015), 0, 0.8]), 0.7);
+save("arvore_racha", layer(1.2, ...Array.from({ length: 14 }, (_, i) => [wood(260 + rnd() * 500, 0.025), 0.02 + i * 0.07 + rnd() * 0.04, 0.4 + rnd() * 0.6]), [burst(1.1, 700, 1, "band", 0.4, 0.3), 0, 0.5]), 0.6);
+save("arvore", layer(1.5, [thump(48, 0.22), 0, 1.3], [burst(1.2, 1800, 0.7, "low", 0.02, 0.28), 0, 0.9], ...Array.from({ length: 10 }, () => [wood(300 + rnd() * 600, 0.02), 0.04 + rnd() * 0.5, 0.4])), 0.8);
+save("arco", layer(0.7, ...Array.from({ length: 9 }, (_, i) => [wood(170 + i * 9, 0.014), 0.04 + i * 0.065, 0.35 + i * 0.04])), 0.35);
+save("flecha_fincada", layer(0.35, [wood(340, 0.03)], [partials(0.3, [[62, 0.7, 0.08], [94, 0.4, 0.06]]), 0.01]), 0.5);
+save("agua", layer(0.8, [burst(0.6, (t) => 2600 - 2600 * t, 0.8, "low", 0.008, 0.12)], ...Array.from({ length: 6 }, () => [sweep(0.12, 500 + rnd() * 500, 1100 + rnd() * 700, 0.005, 0.03), 0.08 + rnd() * 0.3, 0.35])), 0.55);
+save("fisgou", layer(0.4, [partials(0.3, [[1175, 1, 0.06], [2350, 0.3, 0.03]])], [partials(0.3, [[1568, 1, 0.09], [3136, 0.3, 0.04]]), 0.08]), 0.55);
+
+// --- Arcos e cajados ---
+save("magia_fogo", layer(0.9, [burst(0.8, (t) => 400 + 1800 * Math.min(t * 5, 1), 0.7, "low", 0.05, 0.2)], [sweep(0.5, 90, 240, 0.02, 0.14), 0, 0.7], [burst(0.7, 1500, 1.2, "band", 0.03, 0.12), 0.03, 0.5]), 0.6);
+save("explosao", reverb(layer(1.8, [thump(38, 0.4), 0, 1.6], [burst(1.6, (t) => 2600 * Math.exp(-t * 4) + 180, 0.7, "low", 0.004, 0.34), 0, 1.3], ...Array.from({ length: 14 }, () => [burst(0.05, 1800 + rnd() * 2600, 2, "band", 0.001, 0.008), 0.15 + rnd() * 1, 0.25 + rnd() * 0.3])), 0.25), 0.85);
+save("magia_gelo", reverb(layer(0.8, [burst(0.5, (t) => 6500 - 5000 * t, 1.4, "band", 0.01, 0.12), 0, 0.7], ...[96, 100, 103, 108].map((note, i) => [bell(midi(note), 0.5, 0.12), i * 0.03, 0.35])), 0.25), 0.5);
+save("gelo_quebra", layer(0.8, [burst(0.2, 5200, 0.8, "high", 0.001, 0.025)], ...Array.from({ length: 12 }, () => [partials(0.3, [[2200 + rnd() * 3600, 1, 0.03 + rnd() * 0.05]]), rnd() * 0.28, 0.2 + rnd() * 0.3])), 0.5);
+save("magia_trovao", reverb(layer(1.9, [burst(0.12, 5000, 0.7, "high", 0.0005, 0.02), 0, 1.4], ...Array.from({ length: 7 }, (_, i) => [burst(0.08, 2600 + rnd() * 2600, 0.8, "band", 0.0005, 0.012), 0.02 + i * 0.03 + rnd() * 0.02, 0.8]), [burst(1.7, (t) => 900 * Math.exp(-t * 2) + 90, 0.8, "low", 0.01, 0.45), 0.03, 1.2], [thump(42, 0.35), 0.02, 1]), 0.3, 1.6), 0.8);
+save("magia_lua", reverb(layer(1.8, ...[69, 76, 81, 85].map((note, i) => [bell(midi(note), 1.5, 0.4), i * 0.07, 0.4]), [flute(midi(69), 1), 0, 0.25]), 0.5, 1.8, 0.85), 0.5);
+save("lua_acerta", reverb(layer(1, [bell(midi(88), 0.8, 0.2)], [bell(midi(93), 0.8, 0.2), 0.05, 0.6], [thump(120, 0.05), 0, 0.5]), 0.35), 0.45);
+save("sem_mana", layer(0.4, [partials(0.3, [[196, 1, 0.07], [392, 0.3, 0.04]])], [partials(0.3, [[165, 1, 0.09]]), 0.1]), 0.4);

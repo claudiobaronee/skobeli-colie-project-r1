@@ -3,7 +3,8 @@ extends CanvasLayer
 ## A interface do turno, feita de ícones em vez de texto:
 ## - no topo, pílulas com o tempo, o caixa, as gorjetas, os atendidos e os perdidos
 ##   e o cardápio do turno com as porções que restam de cada prato;
-## - embaixo, as duas mãos do atendente com o que cada uma carrega;
+## - embaixo, as duas mãos do atendente com o que cada uma carrega e, antes de
+##   abrir o salão, a barra de 1 a 9 (Hotbar) no lugar delas;
 ## - sobre o salão, balões nas mesas e na fila e a tecla da ação sobre o atendente;
 ## - no fim do turno, um cartão com o resumo e as estrelas.
 
@@ -32,6 +33,9 @@ var _score_pill: Control
 var _combo_label: Label
 var _combo_pill: Control
 var _hand_slots: Array[Dictionary] = []
+var _hands_row: HBoxContainer
+## A barra de 1 a 9, no lugar das mãos antes de abrir o salão.
+var hotbar: Hotbar
 var _prompt: PanelContainer
 var _prompt_icon: TextureRect
 var _prompt_badge: TextureRect
@@ -66,6 +70,9 @@ func _ready() -> void:
 	_build_prompt()
 	_build_top_bar()
 	_build_hands()
+	hotbar = Hotbar.new()
+	hotbar.visible = false
+	add_child(hotbar)
 	_build_menu_hint()
 	_build_hint()
 	_day_note = DayNote.new()
@@ -327,6 +334,7 @@ func _build_hands() -> void:
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	row.offset_bottom = -MARGIN
 	add_child(row)
+	_hands_row = row
 	for index in range(2):
 		var slot := Panel.new()
 		slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
@@ -344,6 +352,12 @@ func _build_hands() -> void:
 		slot.add_child(icon)
 		row.add_child(slot)
 		_hand_slots.append({"slot": slot, "icon": icon, "content": null})
+
+
+## A barra (antes do turno) ou as mãos (durante).
+func show_hotbar(shown: bool) -> void:
+	hotbar.visible = shown
+	_hands_row.visible = not shown
 
 
 ## Cada item é o ícone do que a mão carrega, ou null se ela está livre.

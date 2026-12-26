@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ToolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/axe_stone.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "machado_de_pedra"
+name = "Machado de pedra"
+icon = ExtResource("2_icon")
+kind = 3
+look = 1
+damage = 2
+chop_power = 3
+recipe = {"pedra":5}
+color = Color(0.620, 0.600, 0.576, 1)
+order = 4

@@ -211,6 +211,10 @@ var shift_scores: Array[int] = []
 var walk_speed := 4.0
 var follow_camera: FollowCamera
 var waiter_hands: WaiterHands
+## A floresta e o rio, a leste do vilarejo.
+var wilds: Wilds
+## A barra de 1 a 9 e o que está na mão, antes de abrir o salão.
+var belt: ToolBelt
 var settings := GameSettings.new()
 var pause_menu: PauseMenu
 var dash_time_left := 0.0
@@ -264,6 +268,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_pause_menu()
 	_build_tavern_panels()
+	_build_wilds()
 	_arrive_from_dungeon()
 	_update_hud()
 	_update_sound()
@@ -272,6 +277,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_update_sound()
 	_update_waiter_hands(delta)
+	var free := not _panel_open() and task_time_left <= 0.0
+	belt.update(delta, planning and placing.is_empty(), free)
+	wilds.update(delta, planning and not _panel_open() and placing.is_empty())
 	if shift_finished or planning:
 		_update_hud()
 		return
@@ -415,7 +423,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_restart_shift()
 	elif key_event.is_action_pressed("drop_beer") and _can_return_drink():
 		_return_drink()
-	else:
+	elif not planning:
+		# Antes de abrir o salão, os números são da barra (ToolBelt).
 		for slot in range(1, MAX_QUEUE_SIZE + 1):
 			if key_event.is_action_pressed("select_group_%d" % slot) and not shift_finished:
 				guest_queue.select_position(slot)
@@ -436,6 +445,8 @@ func _physics_process(delta: float) -> void:
 		direction = follow_camera.ground_right() * input.x + follow_camera.ground_forward() * input.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
+	if wilds != null and wilds.is_busy():
+		direction = Vector3.ZERO
 	if task_time_left > 0.0:
 		# Busy with a chore: the waiter stays put until it is done.
 		direction = Vector3.ZERO
@@ -476,7 +487,7 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = 0.0
 	var before := player.global_position
 	player.move_and_slide()
-	_keep_player_in_room()
+	_keep_player_in_room(before)
 	if dash_time_left <= 0.0:
 		var walked := Vector2(player.global_position.x - before.x, player.global_position.z - before.z).length()
 		_steps.walk(walked if moving else 0.0, running, _ground_under_player())
@@ -509,13 +520,15 @@ func _update_sound() -> void:
 
 
 ## As paredes da taverna param o garçom, e pela porta ele sai para o
-## vilarejo; isto o segura antes da floresta (e do morro da caverna, a oeste).
-func _keep_player_in_room() -> void:
+## vilarejo e o lado de fora (Wilds); isto o segura antes da floresta fechada (e
+## do morro da caverna, a oeste) e fora da água do rio. `before` é onde ele
+## estava.
+func _keep_player_in_room(before: Vector3) -> void:
 	var spot := player.global_position
-	var area := Village.bounds(room_width, ROOM_SIZE).grow(-HALL_EDGE)
+	var area := WildsMap.whole(room_width, ROOM_SIZE).grow(-HALL_EDGE)
 	spot.x = clampf(spot.x, area.position.x, area.end.x)
 	spot.z = clampf(spot.z, area.position.y, area.end.y)
-	player.global_position = spot
+	player.global_position = WildsMap.keep_dry(room_width, before, spot)
 
 
 ## As teclas padrão ficam em GameSettings.DEFAULT_KEYS, que a masmorra também usa.
@@ -870,6 +883,7 @@ func _build_tavern_panels() -> void:
 	workbench_panel = WorkbenchPanel.new()
 	workbench_panel.name = "WorkbenchPanel"
 	add_child(workbench_panel)
+	workbench_panel.armor_crafted.connect(func(_piece: ArmorData) -> void: _dress_waiter())
 	inventory_panel = InventoryPanel.new()
 	inventory_panel.name = "InventoryPanel"
 	inventory_panel.can_open = func() -> bool: return not _panel_open() and placing.is_empty()
@@ -879,6 +893,19 @@ func _build_tavern_panels() -> void:
 	level_panel.name = "DungeonLevelPanel"
 	add_child(level_panel)
 	level_panel.level_chosen.connect(_descend)
+
+
+## O lado de fora; refeito quando o salão cresce, porque tudo anda para o lado.
+func _build_wilds() -> void:
+	if belt == null:
+		belt = ToolBelt.new(player, follow_camera, hud, waiter_hands)
+		add_child(belt)
+	if wilds != null:
+		remove_child(wilds)
+		wilds.queue_free()
+	wilds = Wilds.new(room_width, ROOM_SIZE)
+	wilds.attach(belt)
+	add_child(wilds)
 
 
 func _on_upgrade_bought(upgrade: UpgradeData) -> void:
@@ -896,6 +923,7 @@ func _rebuild_room() -> void:
 	tavern_scene = DungeonTavern.new(room_width, ROOM_SIZE, ENTRANCE_Z)
 	add_child(tavern_scene)
 	tavern_scene.set_door_open(not shift_finished, false)
+	_build_wilds()
 
 
 func _panel_open() -> bool:
@@ -1085,14 +1113,10 @@ func _dress_waiter() -> void:
 		ArmorLook.apply(waiter_model, GameState.equipped_armor(), false)
 
 
-## Desce à masmorra (uma vez por dia, antes de abrir o salão).
+## Desce à masmorra (quantas vezes quiser, antes de abrir o salão).
 ## E na boca da caverna: com mais de um nível liberado, abre a escolha; com
 ## um só, desce direto à Cripta rasa.
 func _enter_dungeon() -> void:
-	if GameState.dungeon_done_today() and not GameState.debug_mode:
-		if hud != null:
-			hud.flash("A masmorra já foi explorada hoje. Volte amanhã.")
-		return
 	if DungeonLevels.unlocked_count() > 1:
 		level_panel.open()
 	else:
@@ -1136,6 +1160,10 @@ func _try_open_restaurant() -> void:
 ## Monta o cardápio com os pratos do quadro e começa o relógio do turno.
 func _open_restaurant() -> void:
 	menu = Menu.from_board(GameState.board_recipes())
+	if wilds.is_outside():
+		# Da floresta à porta é longe: ele já começa o turno no salão.
+		player.position = WAITER_START
+		player.reset_physics_interpolation()
 	planning = false
 	arrivals = Traffic.arrival_times(plan, _traffic().groups_today(), SHIFT_DURATION)
 	in_rush = false
@@ -1161,12 +1189,11 @@ func _hint_parts() -> Array:
 			place = ["!", String(placing.get("problem", "A mesa não cabe aí."))]
 		return [place, [GameSettings.key_text("build_cancel"), "cancelar"]]
 	if planning:
+		if wilds.enabled:
+			return wilds.hints()
 		var parts: Array = [[GameSettings.key_text("start_day"), "abrir o salão"]]
 		if player != null and _distance_to(DUNGEON_CAVE_SPOT) < INTERACTION_RANGE:
-			if GameState.dungeon_done_today() and not GameState.debug_mode:
-				parts.append(["!", "masmorra já explorada hoje"])
-			else:
-				parts.append([GameSettings.key_text("interact"), "descer à masmorra"])
+			parts.append([GameSettings.key_text("interact"), "descer à masmorra"])
 		if player != null and _distance_to(MANNEQUIN_SPOT) < INTERACTION_RANGE:
 			parts.append([GameSettings.key_text("interact"), "vestir a armadura"])
 		if player != null and _distance_to(WORKBENCH_SPOT) < INTERACTION_RANGE:
@@ -1221,7 +1248,7 @@ func _update_hud() -> void:
 	hud.update_hands(_hand_icons())
 	hud.update_menu_stock(_menu_stock())
 	hud.set_hint(_hint_parts())
-	var noted := planning and not _panel_open() and placing.is_empty()
+	var noted := planning and not _panel_open() and placing.is_empty() and not wilds.enabled
 	var traffic := _traffic()
 	hud.show_day_note(plan if noted else null, traffic.groups_today(), traffic.needs_tables())
 	var camera := get_viewport().get_camera_3d()
@@ -1425,6 +1452,8 @@ func _get_available_action() -> Dictionary:
 		return {}
 	if not placing.is_empty():
 		return {"kind": "place", "icon": UiIcons.HAMMER} if placing["valid"] else {"kind": "blocked", "icon": UiIcons.HAMMER}
+	if wilds != null and wilds.enabled:
+		return wilds.action()
 	var best_action: Dictionary = {}
 	var best_distance := INTERACTION_RANGE
 
@@ -1450,8 +1479,7 @@ func _get_available_action() -> Dictionary:
 		var cave_distance := _distance_to(DUNGEON_CAVE_SPOT)
 		if cave_distance < best_distance:
 			best_distance = cave_distance
-			var closed := GameState.dungeon_done_today() and not GameState.debug_mode
-			best_action = {"kind": "blocked" if closed else "dungeon", "icon": UiIcons.STAIRS}
+			best_action = {"kind": "dungeon", "icon": UiIcons.STAIRS}
 		for table in tables:
 			var move_distance := _distance_to(table.position_3d())
 			if move_distance < best_distance:
@@ -1599,6 +1627,9 @@ func _find_ready_table() -> Table:
 func _perform_interaction() -> void:
 	if task_time_left > 0.0:
 		_press_during_task()
+		return
+	if wilds != null and wilds.enabled:
+		wilds.interact()
 		return
 	var action := _get_available_action()
 	if action.is_empty():
@@ -2339,6 +2370,7 @@ func _restart_shift() -> void:
 	cleaned_tables = 0
 	shift_finished = false
 	planning = true
+	wilds.refresh()
 	closing = false
 	closing_time = 0.0
 	sent_home_groups = 0
@@ -2387,8 +2419,8 @@ func _add_model(
 	yaw: float = 0.0
 ) -> Node3D:
 	var model: Node3D
-	if asset_name == HerbPie.MODEL:
-		model = HerbPie.create()
+	if asset_name == HerbPie.MODEL or asset_name == HerbPie.BERRY_MODEL:
+		model = HerbPie.create(asset_name == HerbPie.BERRY_MODEL)
 	elif asset_name == KingBanquet.MODEL:
 		model = KingBanquet.create()
 	else:

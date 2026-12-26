@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ToolData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/pickaxe_bronze.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "picareta_de_bronze"
+name = "Picareta de bronze"
+icon = ExtResource("2_icon")
+kind = 1
+look = 3
+damage = 1
+mining_power = 7
+mining_tier = 2
+recipe = {"cobre": 4, "estanho": 2, "pedra": 2}
+makes = 1
+era = 1
+color = Color(0.8, 0.52, 0.25, 1)
+order = 4

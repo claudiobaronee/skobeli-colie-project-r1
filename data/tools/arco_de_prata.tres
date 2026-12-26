@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ToolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tool_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/bow_silver.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "arco_de_prata"
+name = "Arco da lua"
+icon = ExtResource("2_icon")
+kind = 4
+look = 4
+damage = 6
+recipe = {"madeira":12,"prata":5}
+era = 3
+color = Color(0.859, 0.910, 1.000, 1)
+order = 10

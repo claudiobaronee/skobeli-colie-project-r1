@@ -3,8 +3,10 @@ extends Node3D
 ## O vilarejo em volta da taverna, no fim da tarde: chão de grama com
 ## caminhos de terra e uma praça de pedra, casas de enxaimel com janelas
 ## acesas, o poço e uma barraca de feira na frente da taverna, uma horta
-## cercada, um celeiro com uma carroça e postes de lampião. O limite do mapa
-## é a floresta, que fecha o vilarejo por todos os lados e some na névoa; a
+## cercada, um celeiro com uma carroça e postes de lampião. A leste uma trilha
+## segue para o lado de fora (Wilds: a floresta e o rio), e o chão e
+## o rio dele também são feitos aqui. O limite do mapa é a floresta fechada, que
+## some na névoa; a
 ## boca de caverna da masmorra (montada pela DungeonTavern, em frente à
 ## porta) fica num morro de rocha na borda oeste.
 ##
@@ -76,7 +78,7 @@ func _ready() -> void:
 func _paint_mask() -> void:
 	var w := room_width
 	var d := room_size
-	_mask_rect = bounds(w, d).grow(6.0)
+	_mask_rect = WildsMap.whole(w, d).grow(6.0)
 	var size := Vector2i((_mask_rect.size * MASK_RESOLUTION).ceil())
 	_mask = Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
 	_mask.fill(Color.BLACK)
@@ -95,9 +97,11 @@ func _paint_mask() -> void:
 	]
 	for i in range(ring.size()):
 		segments.append([ring[i], ring[(i + 1) % ring.size()], 2.4])
+	segments.append_array(WildsMap.trail(room_width))
 	for segment in segments:
 		_paint_capsule(segment[0], segment[1], segment[2] * 0.5, 0)
 	_paint_capsule(Vector2(w * 0.5, -10.5), Vector2(w * 0.5, -10.5), 5.0, 1)
+
 	var farm := _farm_area()
 	_paint_capsule(farm.get_center() - Vector2(farm.size.x * 0.5 - 2.2, 0.0), farm.get_center() + Vector2(farm.size.x * 0.5 - 2.2, 0.0), farm.size.y * 0.5 - 0.6, 2)
 
@@ -129,13 +133,15 @@ func _paved(point: Vector2) -> float:
 
 
 ## O chão, com um buraco em cima do túnel da caverna (os degraus descem
-## abaixo do chão).
+## abaixo do chão) e outro ao longo do rio, que tem o leito dele.
 func _build_ground() -> void:
-	var outer := bounds(room_width, room_size).grow(FOREST_DEPTH + 12.0)
+	var outer := WildsMap.whole(room_width, room_size).grow(FOREST_DEPTH + 12.0)
+	var river := WildRiver.hole(room_width, outer.position.y, outer.end.y)
 	var hole := Rect2(Vector2(cave.x - 5.6, cave.z - 1.25), Vector2(5.1, 2.5))
 	var pieces: Array[Rect2] = [
 		Rect2(outer.position, Vector2(hole.position.x - outer.position.x, outer.size.y)),
-		Rect2(Vector2(hole.end.x, outer.position.y), Vector2(outer.end.x - hole.end.x, outer.size.y)),
+		Rect2(Vector2(hole.end.x, outer.position.y), Vector2(river.position.x - hole.end.x, outer.size.y)),
+		Rect2(Vector2(river.end.x, outer.position.y), Vector2(outer.end.x - river.end.x, outer.size.y)),
 		Rect2(Vector2(hole.position.x, outer.position.y), Vector2(hole.size.x, hole.position.y - outer.position.y)),
 		Rect2(Vector2(hole.position.x, hole.end.y), Vector2(hole.size.x, outer.end.y - hole.end.y)),
 	]
@@ -145,6 +151,7 @@ func _build_ground() -> void:
 		plane.size = piece.size
 		var ground := _mesh(self, plane, Vector3(piece.get_center().x, -0.01, piece.get_center().y), material, false)
 		ground.name = "Ground"
+	add_child(WildRiver.new(room_width, river, material))
 
 
 # --- O morro da caverna -----------------------------------------------------------
@@ -574,11 +581,12 @@ func _build_props() -> void:
 
 # --- Floresta ------------------------------------------------------------------------
 
-## A floresta que fecha o vilarejo: uma grade com sorteio, mais rala na borda
+## A floresta que fecha o mapa (o vilarejo e o lado de fora): uma grade com
+## sorteio, mais rala na borda
 ## (com arbustos) e cada vez mais fechada e alta para dentro. Fica fora do
 ## morro da caverna, na frente dele.
 func _build_forest() -> void:
-	var inner := bounds(room_width, room_size).grow(1.2)
+	var inner := WildsMap.whole(room_width, room_size).grow(1.2)
 	var outer := inner.grow(FOREST_DEPTH)
 	var trees := {}
 	var bushes: Array[Transform3D] = []
@@ -590,7 +598,7 @@ func _build_forest() -> void:
 		while x < outer.end.x:
 			var spot := Vector2(x + _rng.randf_range(-1.2, 1.2), z + _rng.randf_range(-1.2, 1.2))
 			x += FOREST_STEP
-			if inner.has_point(spot):
+			if inner.has_point(spot) or WildsMap.river_distance(room_width, spot) < 1.4:
 				continue
 			var depth := _distance_outside(inner, spot)
 			if hill.has_point(spot) and spot.x > cave.x - 18.0:

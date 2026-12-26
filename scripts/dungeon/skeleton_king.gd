@@ -66,6 +66,8 @@ func _init() -> void:
 	model_scale = KING_SCALE
 	body_radius = RADIUS
 	body_height = 2.6
+	# O gelo quase não o segura.
+	chilled_pace = 0.7
 
 
 func set_difficulty(difficulty: float) -> void:
@@ -132,6 +134,9 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 	_update_flash(delta)
+	delta *= pace
+	if _animation != null:
+		_animation.speed_scale = pace
 	if act == Act.SEATED:
 		if target_in_arena():
 			wake()
@@ -164,7 +169,7 @@ func _physics_process(delta: float) -> void:
 			wanted = _walk(delta)
 	if act != Act.WALK and _timer <= 0.0:
 		act = Act.WALK
-	velocity = Vector3(wanted.x, 0.0 if is_on_floor() else velocity.y - _gravity * delta, wanted.z)
+	velocity = Vector3(wanted.x * pace, 0.0 if is_on_floor() else velocity.y - _gravity * delta, wanted.z * pace)
 	move_and_slide()
 	# Não sai da sala, nem por um túnel (que é mais baixo que ele).
 	if arena.has_area():
@@ -260,8 +265,13 @@ func _forward() -> Vector3:
 	return Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 
 
+## O fogo conta como um golpe qualquer.
+func sear(amount: int) -> void:
+	take_hit(amount, Vector3.ZERO)
+
+
 ## Tira vida, sem empurrão nem interrupção. Sentado, um golpe o acorda.
-func take_hit(amount: int, _direction: Vector3) -> bool:
+func take_hit(amount: int, _direction: Vector3, _knock_scale := 1.0) -> bool:
 	if state == State.DEAD:
 		return false
 	health -= amount

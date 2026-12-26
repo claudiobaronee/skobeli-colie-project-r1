@@ -2,29 +2,33 @@ class_name HerbPie
 extends RefCounted
 ## A torta de ervas, no tamanho dos modelos de comida do KayKit: um pratinho
 ## com a torta dourada, a borda em ondas e folhas de erva por cima. É uma
-## malha só, para as mordidas (Leftovers) atravessarem a torta inteira.
+## malha só, para as mordidas (Leftovers) atravessarem a torta inteira. A torta
+## de amora é a mesma, com o recheio roxo.
 
 ## O nome em RecipeData.model.
 const MODEL := "herb_pie"
+const BERRY_MODEL := "berry_pie"
 const SEGMENTS := 32
 ## As cores, uma por coluna da textura.
 const COLORS: Array[Color] = [Color("e9e2d2"), Color("b9743a"), Color("e8b566"), Color("8aa63a"), Color("4f8a3c")]
 
+const BERRY_COLORS: Array[Color] = [Color("e9e2d2"), Color("b9743a"), Color("e8b566"), Color("5b2a6e"), Color("8a3f9a")]
+
 enum Tint { PLATE, SIDE, CRUST, FILLING, LEAF }
 
-static var _mesh: ArrayMesh
+static var _meshes: Dictionary = {}
 
 
-static func create() -> Node3D:
-	if _mesh == null:
-		_mesh = _build()
+static func create(berry := false) -> Node3D:
+	if not _meshes.has(berry):
+		_meshes[berry] = _build(BERRY_COLORS if berry else COLORS)
 	var pie := MeshInstance3D.new()
-	pie.name = "HerbPie"
-	pie.mesh = _mesh
+	pie.name = "BerryPie" if berry else "HerbPie"
+	pie.mesh = _meshes[berry]
 	return pie
 
 
-static func _build() -> ArrayMesh:
+static func _build(colors: Array[Color]) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# O perfil da torta, de fora para dentro: [raio, altura, cor da faixa].
@@ -58,7 +62,7 @@ static func _build() -> ArrayMesh:
 		_triangle(surface, middle - side * 0.05, tip, middle + side * 0.05, Tint.LEAF)
 	surface.generate_normals()
 	var mesh := surface.commit()
-	mesh.surface_set_material(0, _material())
+	mesh.surface_set_material(0, _material(colors))
 	return mesh
 
 
@@ -91,10 +95,10 @@ static func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, 
 		surface.add_vertex(vertex)
 
 
-static func _material() -> StandardMaterial3D:
+static func _material(colors: Array[Color]) -> StandardMaterial3D:
 	var image := Image.create(COLORS.size(), 1, false, Image.FORMAT_RGB8)
 	for index in range(COLORS.size()):
-		image.set_pixel(index, 0, COLORS[index])
+		image.set_pixel(index, 0, colors[index])
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = ImageTexture.create_from_image(image)
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST

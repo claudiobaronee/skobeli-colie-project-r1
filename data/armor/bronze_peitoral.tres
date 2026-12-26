@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ArmorData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/armor_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "bronze_peitoral"
+name = "Peitoral de Bronze"
+set_id = "bronze_do_mineiro"
+slot = 1
+recipe = {"cobre": 7, "estanho": 3}
+era = 1
+hearts = 0
+reduction = 0.25
+block = 0
+dash_cooldown = 0
+parts = Array[String](["Knight/Knight_Body", "Knight/Knight_ArmLeft", "Knight/Knight_ArmRight"])
+hides = Array[String](["body", "arms"])
+tint = Color(1, 0.66, 0.36, 1)
+shield_color = Color(0.72, 0.45, 0.2, 1)
+shield_trim = Color(0.35, 0.5, 0.42, 1)
+shield_round = true

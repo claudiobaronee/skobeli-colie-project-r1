@@ -18,8 +18,20 @@ extends Resource
 @export var ingredients: Dictionary[String, int] = {}
 ## 1 = começa sabendo; 2 ou mais = a receita vem da masmorra.
 @export var tier := 1
+## O ingrediente que ensina a receita na primeira vez que se acha ("" nenhum).
+@export var learned_from := ""
+
 ## Uma bebida (o chá): não vai para a lousa, e uma porção serve o grupo todo.
 @export var drink := false
+
+
+## Como se descobre a receita, para as dicas.
+func where_to_learn() -> String:
+
+	if learned_from != "":
+		var ingredient := Catalog.ingredient(learned_from)
+		return "Se aprende ao achar um ingrediente novo %s." % (ingredient.origin() if ingredient != null else "")
+	return "Dizem que o pergaminho está na masmorra."
 
 
 ## Quantas porções a despensa dá para fazer.

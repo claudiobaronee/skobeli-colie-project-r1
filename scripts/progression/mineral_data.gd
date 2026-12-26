@@ -21,8 +21,18 @@ extends Resource
 @export var min_level := 1
 @export_range(0.0, 1.0) var vein_chance := 0.0
 ## A ferramenta mínima (ToolData.mining_tier) que quebra o bloco: 0 qualquer
-## coisa, 1 picareta de pedra, 2 picareta de ferro.
+## coisa, 1 picareta de pedra, 2 de bronze, 3 de ferro, 4 de prata.
 @export var min_tier := 0
+## Não é da masmorra: vem da floresta (a madeira). Fica guardado junto.
+@export var outdoors := false
+## O que cai no lugar dele ("" ele mesmo). As rochas duras em volta das câmaras
+## seladas (granito, basalto, obsidiana) dão pedra comum.
+@export var drops := ""
+
+
+## O id do que vai para a mochila.
+func drop_id() -> String:
+	return drops if drops != "" else id
 
 
 func roll_yield(rng: RandomNumberGenerator) -> int:

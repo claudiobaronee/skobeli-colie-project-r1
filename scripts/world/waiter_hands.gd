@@ -45,6 +45,12 @@ func update_hand(index: int, item: Node3D, drink: bool, delta: float) -> void:
 	_move(index, spot, 1.0 - exp(-14.0 * delta))
 
 
+## Esconde ou mostra uma mão (a direita some quando segura uma ferramenta, que
+## vem com a mão dela, veja Wilds).
+func show_hand(index: int, shown: bool) -> void:
+	_hands[index].visible = shown
+
+
 ## Estica a mão para a frente e volta.
 func reach(index: int) -> void:
 	if _reach[index] <= 0.0:

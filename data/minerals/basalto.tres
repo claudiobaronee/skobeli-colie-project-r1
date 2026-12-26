@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="MineralData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/mineral_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/stone.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "basalto"
+name = "Basalto"
+icon = ExtResource("2_icon")
+hardness = 22
+min_yield = 1
+max_yield = 1
+vein_color = Color(0.2, 0.24, 0.34, 1)
+min_level = 1
+vein_chance = 0
+min_tier = 3
+drops = "pedra"

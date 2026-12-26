@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="RecipeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/recipe_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/fish_gold.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "dourado_na_brasa"
+name = "Dourado na brasa"
+prep_time = 11.0
+price = 80
+model = "food_dinner"
+model_scale = 0.24
+icon = ExtResource("2_icon")
+ingredients = Dictionary[String, int]({"dourado":1,"ervas_do_mato":1})
+tier = 2
+learned_from = "dourado"

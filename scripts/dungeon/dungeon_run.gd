@@ -1,8 +1,9 @@
 class_name DungeonRun
 extends Node3D
 ## Uma expedição à masmorra (a cena dungeon.tscn). O garçom desce pela
-## caverna em frente à porta da taverna antes de abrir o salão, uma vez por dia, e chega a um
-## andar sorteado com a semente do dia (DungeonLayout). Esqueletos guardam
+## caverna em frente à porta da taverna antes de abrir o salão, quantas vezes
+## quiser, e a cada descida chega a um andar novo, sorteado com a semente do dia
+## e da descida (DungeonLayout). Esqueletos guardam
 ## as salas; eles e o baú da sala mais funda deixam cair ingredientes,
 ## principalmente o cogumelo das cavernas, que o fornecedor não vende.
 ##
@@ -13,23 +14,25 @@ extends Node3D
 ## - quando a vida acaba: desmaia e volta com metade de cada ingrediente.
 ## Os pergaminhos de receita e as peças de armadura nunca se perdem.
 ##
-## As salas ficam soltas dentro da rocha maciça (DungeonLayout, RockMass), sem
-## corredor: para ir de uma a outra é preciso cavar. Cada bloco quebrado vira
-## túnel e solta pedra (ou o minério do veio: carvão, ferro), que volta na
-## mochila para GameState.minerals. Na barra de 1 a 9 (teclas ou rodinha do
-## mouse) fica o que vai na mão: a espada velha e o que se fabrica na aba
-## Craft do inventário (picaretas cavam mais rápido, espadas batem mais, e as
-## tochas se fincam no chão para iluminar o túnel). Em algumas células vazias
-## há bolsões escondidos com um baú pequeno.
+## Da sala de entrada sai uma rede de cavernas naturais (DungeonLayout.caverns),
+## com mobs e coisas para pegar. As salas de tijolo ficam soltas dentro da
+## rocha maciça (RockMass): para chegar nelas é preciso cavar. O que se cava
+## vira túnel e solta pedra (ou o minério do veio), que volta na mochila para
+## GameState.minerals. Na barra de 1 a 9 (teclas ou rodinha do mouse), a mesma
+## da taverna, fica o que vai na mão: a espada velha e o que se fabrica na
+## bancada de trabalho lá fora (picaretas cavam mais rápido e quebram o minério
+## da era seguinte, veja Era; espadas batem mais; bastões varrem em volta e
+## empurram; arcos e cajados atiram, veja Ranged; e as tochas se fincam no chão
+## para iluminar o túnel). Em algumas células vazias há bolsões escondidos com um baú pequeno,
+## e a câmara selada, em rocha dura, que pede uma picareta melhor.
 ##
 ## Peças de armadura (que ainda não foram achadas) caem às vezes dos
 ## esqueletos, mais dos guerreiros, e sempre do baú do fundo.
 ##
 ## No modo debug (F1) o explorador não leva dano (F2 liga e desliga o dano), tem
-## todas as ferramentas, a tocha não apaga e dá para descer mais de uma vez no
-## mesmo dia.
+## todas as ferramentas e a tocha não apaga.
 
-const TORCH_TIME := 150.0
+const TORCH_TIME := 240.0
 const STAIRS_RANGE := 1.8
 const CHEST_RANGE := 2.2
 const PICKUP_RANGE := 1.1
@@ -70,6 +73,17 @@ const ARMOR_DROP_WARRIOR := 0.3
 const ARMOR_DROP_OTHER := 0.05
 ## Chance de o baú pequeno de um bolsão escondido ter uma peça de armadura.
 const CACHE_ARMOR_CHANCE := 0.35
+## Até onde a câmera vê, em metros: um pouco além de onde a névoa fecha.
+const VIEW_DISTANCE := 40.0
+## Quantas salas escondidas a bússola marca de uma vez, fora a do baú.
+const COMPASS_ROOMS := 3
+## O que o baú da câmara selada dá do minério mais novo do nível.
+const VAULT_ORE := 6
+## Quantos ladrilhos de caverna para cada mob, e o máximo por caverna.
+const CAVERN_TILES_PER_MOB := 18
+const CAVERN_MAX_MOBS := 4
+## De que distância o que se esconde nota o explorador numa caverna.
+const CAVERN_NOTICE := 6.0
 ## Acender a tocha de reserva soma isto à dificuldade da descida, que começa
 ## em 1 a cada descida e multiplica a vida e o dano dos esqueletos.
 const DIFFICULTY_PER_TORCH := 0.5
@@ -122,6 +136,9 @@ var _rng := RandomNumberGenerator.new()
 var _end_wait := 0.0
 ## O que está na mão em primeira pessoa.
 var held: HeldItem
+## O arco e os cajados, e a mira deles.
+var ranged: Ranged
+var aim: AimHud
 ## O espaço da barra (0 a 8) que está na mão.
 var selected_slot := 0
 ## As salas e bolsões que o explorador já achou (para avisar ao abrir um).
@@ -166,12 +183,22 @@ func _ready() -> void:
 
 	follow_camera = FollowCamera.new(explorer)
 	follow_camera.name = "FollowCamera"
+	follow_camera.view_distance = VIEW_DISTANCE
 	add_child(follow_camera)
 	explorer.camera = follow_camera
 	# A câmera esconde o corpo; a luz da tocha tem de continuar acesa.
 	explorer.torch_light.layers = 1
 	_build_first_person_sword()
 	_build_first_person_shield()
+	aim = AimHud.new()
+	add_child(aim)
+	ranged = Ranged.new(follow_camera, held, aim, explorer)
+	add_child(ranged)
+	ranged.refused.connect(func(text: String) -> void: hud.flash(text))
+	ranged.struck.connect(func(_target: Node3D) -> void: Sfx.play("acertou"))
+	ranged.healed.connect(func(hearts: float) -> void:
+		explorer.heal(hearts)
+		hud.set_health(explorer.health, int(explorer.max_health)))
 
 	hud = DungeonHud.new()
 	hud.name = "DungeonHud"
@@ -188,6 +215,7 @@ func _ready() -> void:
 	inventory_panel.can_open = func() -> bool: return not finished
 	add_child(inventory_panel)
 	inventory_panel.changed.connect(_on_armor_changed)
+	inventory_panel.bar_changed.connect(_on_crafted.bind(null))
 	_apply_camera_settings()
 	follow_camera.snap()
 
@@ -196,9 +224,15 @@ func _ready() -> void:
 	Sfx.crowd(0.0)
 	hud.show_hot_dish()
 	_spawn_enemies()
-	select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
+	_stock_caverns()
+	# Entra com o que já tinha na mão; de mãos livres (ou com a vara), com a espada.
+	var in_hand := GameState.hotbar_tool(GameState.hand_slot) if GameState.hand_slot >= 0 else null
+	if in_hand != null and in_hand.kind != ToolData.Kind.ROD:
+		select_slot(GameState.hand_slot)
+	else:
+		select_slot(maxi(GameState.hotbar.find(Catalog.STARTER_TOOL), 0))
 	hud.set_health(explorer.health, int(explorer.max_health))
-	hud.flash("%s! As salas estão escondidas na rocha: cave para achar. A tocha dura %d s." % [String(level["name"]), int(torch_time)])
+	hud.flash("%s! Siga as cavernas e cave para achar as salas. A tocha dura %d s." % [String(level["name"]), int(torch_time)])
 
 
 func _apply_camera_settings() -> void:
@@ -220,25 +254,11 @@ func _spawn_enemies() -> void:
 		var depth := int(room["depth"])
 		var count := mini(1 + depth / 2 + _rng.randi_range(0, 1), 4)
 		var kinds: Array[String] = []
-		var mobs: Dictionary = level["mobs"]
 		if room["kind"] == "treasure":
 			for guard: String in level["guards"]:
 				kinds.append(guard)
-		elif mobs.has("only"):
-			# As Catacumbas só têm magos; o Ninho, só aranhas.
-			for i in range(count):
-				kinds.append(String(mobs["only"]))
 		else:
-			var heavy_chance := float(mobs.get("heavy_chance", 0.2))
-			for i in range(count):
-				var roll := _rng.randf()
-				var heavies := kinds.count(String(mobs["heavy"]))
-				if depth >= 2 and roll < heavy_chance and heavies < int(mobs.get("heavy_max", count)):
-					kinds.append(String(mobs["heavy"]))
-				elif roll < heavy_chance + 0.25:
-					kinds.append(String(mobs["sneaky"]))
-				else:
-					kinds.append(String(mobs["basic"]))
+			kinds = _pick_mobs(depth, count)
 		var rect: Rect2i = room["rect"]
 		for guard_index in range(kinds.size()):
 			var kind := kinds[guard_index]
@@ -264,11 +284,73 @@ func _spawn_enemies() -> void:
 				# O raio de ameaça é metade do lado maior da sala.
 				var notice := float(maxi(rect.size.x, rect.size.y)) * DungeonLayout.TILE * 0.5
 				enemy.hide_behind(hiding.get("rock"), hiding.get("watch", layout.room_center(index)), notice)
+	_spawn_cavern_enemies()
 	# Uma tocha por dia: um dos esqueletos do andar a carrega.
 	# (o rei não: no fim da luta ela já não serve).
 	var carriers := enemies.filter(func(enemy: SkeletonEnemy) -> bool: return enemy != king)
 	if not carriers.is_empty():
 		torch_carrier = carriers[_rng.randi_range(0, carriers.size() - 1)]
+
+
+## Sorteia `count` mobs do nível: o tipo único dele (as Catacumbas só têm magos;
+## o Ninho, só aranhas) ou o comum, o que se esconde e o forte.
+func _pick_mobs(depth: int, count: int) -> Array[String]:
+	var kinds: Array[String] = []
+	var mobs: Dictionary = level["mobs"]
+	var heavy_chance := float(mobs.get("heavy_chance", 0.2))
+	for i in range(count):
+		if mobs.has("only"):
+			kinds.append(String(mobs["only"]))
+			continue
+		var roll := _rng.randf()
+		var heavies := kinds.count(String(mobs["heavy"]))
+		if depth >= 2 and roll < heavy_chance and heavies < int(mobs.get("heavy_max", count)):
+			kinds.append(String(mobs["heavy"]))
+		elif roll < heavy_chance + 0.25:
+			kinds.append(String(mobs["sneaky"]))
+		else:
+			kinds.append(String(mobs["basic"]))
+	return kinds
+
+
+## Os mobs das cavernas, conforme o tamanho delas.
+func _spawn_cavern_enemies() -> void:
+	for cavern in layout.caverns:
+		var tiles: Array = cavern["tiles"]
+		var count := clampi(tiles.size() / CAVERN_TILES_PER_MOB, 1, CAVERN_MAX_MOBS)
+		for kind in _pick_mobs(int(cavern["depth"]), count):
+			var enemy := spawn_enemy(kind, _cavern_spot(cavern))
+			if bool(EnemyStats.of(kind).get("hides", false)):
+				enemy.hide_behind(null, DungeonLayout.tile_to_world(cavern["center"]), CAVERN_NOTICE)
+
+
+## Um ponto livre da caverna, longe das paredes, das colunas e da sala de
+## entrada.
+func _cavern_spot(cavern: Dictionary) -> Vector3:
+	var tiles: Array = cavern["tiles"]
+	var spot := DungeonLayout.tile_to_world(cavern["center"])
+	for attempt in range(20):
+		var candidate := DungeonLayout.tile_to_world(tiles[_rng.randi_range(0, tiles.size() - 1)])
+		if candidate.distance_to(dungeon_floor.arrival_spot) > SkeletonEnemy.SIGHT and dungeon_floor.cave_spot_free(candidate):
+			return candidate
+	return spot
+
+
+## O que se acha solto nas cavernas: o raro do nível entre os cogumelos e no
+## lago, minério nos cristais e mantimentos no acampamento.
+func _stock_caverns() -> void:
+	for cavern in layout.caverns:
+		match String(cavern["kind"]):
+			"crystals":
+				var ore := layout.newest_ore()
+				for i in range(3):
+					drop(ore.id, 1, _cavern_spot(cavern))
+			"camp":
+				for i in range(2):
+					drop(COMMON_LOOT[_rng.randi_range(0, COMMON_LOOT.size() - 1)], 2, _cavern_spot(cavern))
+			_:
+				for i in range(2):
+					drop(rare_item(0.6), 1, _cavern_spot(cavern))
 
 
 func spawn_enemy(kind: String, spot: Vector3) -> SkeletonEnemy:
@@ -338,9 +420,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		if explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH:
 			if place_torch() != null:
 				_swing_first_person_sword()
+		elif explorer.tool != null and explorer.tool.is_ranged():
+			if explorer.controls_enabled and explorer.is_alive():
+				ranged.press(explorer.tool)
 		else:
 			_holding_attack = true
 			_swing()
+		return
+	if event.is_action_released("attack"):
+		ranged.release(explorer.tool)
+		return
+	if event.is_action_pressed("next_arrow"):
+		GameState.next_arrow()
+		_refresh_hotbar()
 		return
 	for i in range(GameState.HOTBAR_SIZE):
 		if event.is_action_pressed("hotbar_%d" % (i + 1)):
@@ -384,7 +476,7 @@ func _swing() -> void:
 func _keep_swinging() -> void:
 	if not Input.is_action_pressed("attack"):
 		_holding_attack = false
-	elif _holding_attack and not (explorer.tool != null and explorer.tool.kind == ToolData.Kind.TORCH):
+	elif _holding_attack and not (explorer.tool != null and (explorer.tool.kind == ToolData.Kind.TORCH or explorer.tool.is_ranged())):
 		_swing()
 
 
@@ -526,9 +618,12 @@ func _physics_process(delta: float) -> void:
 	_collect_loot()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if hud == null:
 		return
+	ranged.bonus = int(explorer.stats.get("damage", 0))
+	ranged.update(delta, explorer.tool if not finished and explorer.is_alive() and explorer.controls_enabled else null)
+	_refresh_hotbar()
 	if in_king_fight():
 		hud.set_boss(SkeletonKing.NAME, float(king.health) / float(king.max_health))
 	else:
@@ -550,7 +645,7 @@ func _process(_delta: float) -> void:
 				hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú"]])
 		"cache":
 			hud.set_hint([[GameSettings.key_text("interact"), "abrir o baú escondido"]])
-		"rock":
+		"rock" when explorer.tool == null or not explorer.tool.is_ranged():
 			hud.set_hint([["Segure o clique", _rock_hint()]])
 		_:
 			if spare_torch:
@@ -715,9 +810,26 @@ func _rock_hint() -> String:
 	var aim := explorer.rock_in_reach()
 	var vein := layout.vein_at(aim["tile"])
 	var what := "cavar a rocha" if vein.is_empty() else "minerar " + Catalog.item_name(vein).to_lower()
-	if explorer.mining_tier() < dungeon_floor.rock_mass.tier_at(aim["tile"]):
-		return "%s (precisa de picareta de pedra)" % what
-	return what
+	var tier := dungeon_floor.rock_mass.tier_at(aim["tile"])
+	if explorer.mining_tier() < tier:
+		return "%s (precisa de %s)" % [what, _pickaxe_name(tier)]
+	return "%s (%s)" % [what, _dig_effort(dungeon_floor.rock_mass.hardness_at(aim["tile"]) / maxf(explorer.mining_power(), 0.5))]
+
+
+## Como a rocha parece para o que está na mão: `effort` é a dureza dividida pela
+## força da ferramenta.
+func _dig_effort(effort: float) -> String:
+	if effort >= 3.0:
+		return "muito dura"
+	if effort >= 1.5:
+		return "dura"
+	return "média" if effort >= 0.7 else "mole"
+
+
+## O nome da picareta mais simples que quebra rocha do nível `tier`.
+func _pickaxe_name(tier: int) -> String:
+	var pickaxe := Catalog.pickaxe_for(tier)
+	return pickaxe.name.to_lower() if pickaxe != null else "uma picareta melhor"
 
 
 ## Saiu rocha bastante para um item: ele salta de onde o golpe acertou, para
@@ -755,21 +867,31 @@ func _on_rock_opened(tile: Vector2i) -> void:
 						Sfx.play("sala")
 						hud.flash("Um bolsão escondido na rocha!")
 						return
+		if layout.in_vault(next) and not _found_places.has("vault"):
+			_found_places["vault"] = true
+			Sfx.play("sala")
+			hud.flash("Você abriu a câmara selada!")
+			return
 
 
-func _on_rock_refused(_point: Vector3, reason: String) -> void:
+func _on_rock_refused(point: Vector3, reason: String) -> void:
 	if reason == "tier":
-		hud.flash("Duro demais para isto: faça uma picareta de pedra na bancada, do lado de fora da taverna.")
+		var tile := DungeonLayout.world_to_tile(point)
+		var tier := dungeon_floor.rock_mass.tier_at(tile)
+		hud.flash("%s é duro demais para isto: faça a %s na bancada, do lado de fora da taverna." % [Catalog.item_name(dungeon_floor.rock_mass.mineral_at(tile)), _pickaxe_name(tier)])
 	else:
 		hud.flash("Rocha maciça: aqui é o fim da masmorra.")
 
 
 ## As marcas da bússola: um "?" para cada sala que ainda não foi aberta (o
 ## da sala do baú é dourado), um "!" na sala do baú já aberta enquanto o baú
-## está fechado, e a escada de volta. Os bolsões ficam de fora: são segredo.
+## está fechado (das outras salas, só as COMPASS_ROOMS mais perto, para as
+## marcas não se amontoarem), um cadeado para a câmara selada ainda fechada, e a escada de
+## volta. Os bolsões ficam de fora: são segredo.
 func compass_marks() -> Array:
 	var marks: Array = []
 	var from := explorer.global_position
+	var hidden_rooms: Array = []
 	for index in range(layout.rooms.size()):
 		if index == layout.entrance:
 			continue
@@ -779,8 +901,15 @@ func compass_marks() -> Array:
 			kind = "treasure" if index == layout.treasure else "room"
 		elif index == layout.treasure and not chest_opened:
 			kind = "chest"
-		if kind != "":
+		if kind == "room":
+			hidden_rooms.append(_mark(from, layout.room_center(index), kind))
+		elif kind != "":
 			marks.append(_mark(from, dungeon_floor.chest_spot if kind == "chest" else layout.room_center(index), kind))
+	hidden_rooms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["meters"] < b["meters"])
+	# As importantes por último, para ficarem por cima.
+	marks = hidden_rooms.slice(0, COMPASS_ROOMS) + marks
+	if not _found_places.has("vault"):
+		marks.append(_mark(from, layout.vault_center(), "vault"))
 	marks.append(_mark(from, dungeon_floor.stairs_spot, "stairs"))
 	return marks
 
@@ -800,16 +929,19 @@ func mark_room_found(index: int) -> void:
 ## Põe na mão o que está no espaço slot da barra (vazio: mão livre).
 func select_slot(slot: int) -> void:
 	selected_slot = clampi(slot, 0, GameState.HOTBAR_SIZE - 1)
+	GameState.hand_slot = selected_slot
 	explorer.tool = GameState.hotbar_tool(selected_slot)
 	_build_first_person_sword()
 	_refresh_hotbar()
 	if explorer.tool != null:
-		hud.show_tool_name(explorer.tool.name)
+		hud.hotbar.show_name(explorer.tool.name)
 
 
 func _refresh_hotbar() -> void:
 	if hud != null:
-		hud.set_hotbar(GameState.hotbar, selected_slot)
+		hud.hotbar.refresh(selected_slot)
+		var casts := explorer.tool != null and explorer.tool.kind == ToolData.Kind.STAFF
+		hud.hotbar.set_mana(ranged.mana / Magic.MAX_MANA if casts else -1.0)
 
 
 ## A barra mudou (fabricou algo, por exemplo): a mão pode ter mudado.
@@ -858,6 +990,16 @@ func open_cache(index: int) -> void:
 		var tween := create_tween()
 		tween.tween_property(lid, "rotation:x", deg_to_rad(-75.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var spot: Vector3 = cache["spot"]
+	if bool(cache["vault"]):
+		# A câmara selada: um punhado do minério da era, o raro do nível e uma
+		# peça de armadura.
+		for i in range(VAULT_ORE / 2):
+			drop(layout.newest_ore().id, 2, spot)
+		for i in range(3):
+			drop(rare_item(0.5), 1, spot)
+		drop_armor(spot)
+		hud.flash("O tesouro da câmara selada!")
+		return
 	for i in range(2):
 		drop(rare_item(0.5), 1, spot)
 	drop(COMMON_LOOT[_rng.randi_range(0, COMMON_LOOT.size() - 1)], 2, spot)
@@ -938,7 +1080,16 @@ func _build_first_person_sword() -> void:
 		held = HeldItem.new()
 		held.camera = follow_camera
 		follow_camera.hand_anchor(0).add_child(held)
+	# Com o escudo vestido a esquerda está ocupada.
+	held.left_free = GameState.equipped_piece("shield") == null
 	held.set_tool(explorer.tool)
+	_show_left_hand()
+
+
+## A mão esquerda livre some quando o que está na mão pede as duas.
+func _show_left_hand() -> void:
+	if is_instance_valid(_fp_left_hand):
+		_fp_left_hand.visible = not held.uses_left()
 
 
 func _swing_first_person_sword() -> void:
@@ -982,6 +1133,7 @@ func _build_first_person_shield() -> void:
 		_fp_left_hand.position = Vector3(-0.03, -0.02, 0.02)
 		_fp_left_hand.rotation_degrees = Vector3(-48.0, -14.0, -6.0)
 		anchor.add_child(_fp_left_hand)
+		_show_left_hand()
 		return
 	_fp_shield = Node3D.new()
 	_fp_shield.name = "FirstPersonShield"
@@ -1020,6 +1172,7 @@ func _on_armor_changed() -> void:
 	if _fp_shield != null:
 		_fp_shield.queue_free()
 		_fp_shield = null
+	_build_first_person_sword()
 	_build_first_person_shield()
 
 

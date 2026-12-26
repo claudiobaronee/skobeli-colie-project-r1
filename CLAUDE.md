@@ -25,21 +25,29 @@ descreve as regras, os controles e o cardápio.
   salvas em `user://configuracoes.cfg`. As teclas padrão ficam em `GameSettings.DEFAULT_KEYS`;
   ação nova aparece sozinha no menu, dê um nome a ela em `GameSettings.ACTION_LABELS`.
 - `dungeon.tscn` + `scripts/dungeon/`: a masmorra, que se desce pela boca de caverna do morro do vilarejo, em frente à porta da taverna.
+  As eras (`Era`, em `scripts/progression/`): Pedra, Bronze, Ferro e Prata. O campo `era` de `ToolData` e `ArmorData` diz a aba da bancada, e a picareta de uma era quebra (`mining_tier`) o minério (`min_tier`) da seguinte.
   A armadura: `ArmorData` (Resources em `data/armor/`, listados no `Catalog` com os sets em
   `Catalog.ARMOR_SETS`), a coleção e o que está vestido em `GameState` (`armor_stats()` soma os bônus),
   `ArmorLook` (`scripts/world/`) veste os bonecos com as malhas KayKit e `ArmorPanel` é o manequim.
   `DungeonLayout` gera a planta do andar a partir de uma semente (`GameState.dungeon_seed()`),
-  com as salas soltas dentro da rocha maciça, sem corredor (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`),
-  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `RockMass` a rocha em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
-  rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`),
+  com uma rede de cavernas naturais ligada à entrada (`layout.caverns` e `layout.cave`), as salas soltas dentro da rocha maciça (`layout.rock`: todo bloco que se cava, com o veio dele; os veios saem em `_add_veins`) e a câmara selada (`layout.vault`, cercada pela rocha `seal` do nível),
+  `DungeonFloor` monta as peças (e as pedras onde os rogues se escondem), `CaveHalls` enfeita as cavernas, `RockMass` a rocha e o teto em voxels onde cada golpe abre uma cratera (surface nets por pedaços,
+  rachaduras e pintas de minério em `scripts/world/rock_mass.gdshader`; minério novo é um `MineralData` em `data/minerals/`; as contas rodam em 4 threads, mais do que isso fica mais lento),
   `Explorer` é o herói (o que tem na mão é uma `ToolData` da barra de 1 a 9, em `data/tools/`; o craft fica em `GameState.craft` e na bancada lá fora, `WorkbenchPanel`; `HeldItem` anima o que está na mão e `ToolModels`, em `scripts/world/`, modela as espadas e picaretas em código, um desenho por `ToolData.Look`; `FirstPersonHand` é a mão com o braço, `WaiterHands` as duas do garçom, e as formas em facetas vêm de `LowPoly`), `SkeletonEnemy` os inimigos (esqueletos, o ranger e o bárbaro do
   KayKit e a aranha de `assets/opengameart_spider/`; vida, dano e velocidade de cada um ficam só em `EnemyStats`),
   `LibraryDressing` e `FloatingBooks` os livros e estantes do nível 5, `SkeletonKing` o chefe do nível 6 e `KingDressing` a coroa, o trono, os braseiros e os estandartes dele, `LootPickup` o saque, `IceBolt` a bola de gelo do mago, `DungeonHud` o HUD e `DungeonRun` a expedição (tocha, mochila e a volta
   com `GameState.bring_home`). `DungeonLevels` lista os níveis (dificuldade, o que os libera, os mobs, os guardas e o saque do baú, o chão especial), e
   `DungeonLevelPanel` (`scripts/ui/`) é a escolha na boca da caverna.
+- `scripts/weapons/`: o que se usa na mão, igual em todo lugar. `ToolBelt` é a barra de 1 a 9 fora da masmorra (na masmorra é o `DungeonRun`), as duas com `GameState.hotbar` e `GameState.hand_slot`;
+  `Ranged` o arco e os cajados na mão (puxar a corda, mana, lançar), `Shot` o que voa e o que ele acerta (`SkeletonEnemy` e `WildAnimal`, pelos grupos), `Magic` os números de cada magia, `SpellFx` os efeitos em partículas (com `Ribbon`, os rastros, e `magic_orb.gdshader`)
+  e `Ailments` o fogo e o gelo que ficam no inimigo. Arma nova é uma `ToolData` em `data/tools/` listada no `Catalog`; as flechas (`Kind.ARROW`) ficam fora da barra, em `GameState.arrows()`. `Hotbar` e `AimHud` (`scripts/ui/`) são a barra e a mira na tela.
+- `scripts/wilds/`: a floresta e o rio a leste do vilarejo, para antes de abrir o salão. `WildsMap` é o mapa e as regras puras (onde nasce o quê, a trilha, a água, os peixes do dia e quanto cada coisa demora a voltar);
+  `Wilds` a cena que `restaurant_demo.gd` atualiza (o alvo do E, o corte, a caça e a pesca com a ferramenta que o jogador pôs na mão), refeita quando o salão cresce; `WildTree`, `WildPlant` e `WildAnimal` as coisas da floresta, `WildRiver` o rio, a ponte e o trapiche,
+  `Fishing` as regras da pesca, `WildModels` e `WildBow` os modelos em código. O que já se tirou fica em `GameState.wilds_taken` (chave e dia, `wild_ready` e `take_wild`).
+  Ingrediente de fora tem `place` ("floresta" ou "rio"); a receita se aprende por `learned_from`.
 - `scripts/world/dungeon_tavern.gd` monta a taverna (paredes, andar de enxaimel, telhado, forro) e `dungeon_gate.gd` (`DungeonGate`) o portal da masmorra na encosta (arco, pilastras, grade, escadaria);
   `scripts/world/village.gd` (`Village`) monta o vilarejo em volta (casas, praça, horta, celeiro, morro da caverna
-  e a floresta que fecha o mapa); `Village.bounds()` é até onde o garçom anda lá fora.
+  e a floresta que fecha o mapa); `WildsMap.whole()` é até onde o garçom anda lá fora.
   `VillageKit` (`scripts/world/village_kit.gd`) carrega os modelos com textura (Quaternius, em `assets/quaternius_village/` e
   `assets/quaternius_nature/`), monta as casas peça por peça, espalha plantas em MultiMesh e dá os materiais: o chão
   (`terrain.gdshader`, texturas Poly Haven com a máscara dos caminhos) e a rocha triplanar (`triplanar_rock.gdshader`).
@@ -61,7 +69,7 @@ escrita de prompts. A lista, a origem e a licença de cada uma estão em
 - Sem abrir o editor: `godot --headless --path . --import` e depois
   `godot --headless --path . --quit-after 180`, procurando `SCRIPT ERROR` na saída.
   Testes da progressão: `godot --headless --path . -s tests/test_progression.gd` e da masmorra:
-  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` e do plano do dia: `-s tests/test_day.gd` (saem com código 1 se algo falhar).
+  `-s tests/test_dungeon.gd`, da armadura: `-s tests/test_armor.gd` da cerveja: `-s tests/test_beer.gd` do ritmo do turno (tarefas, combo e sons): `-s tests/test_flow.gd` do plano do dia: `-s tests/test_day.gd` do lado de fora: `-s tests/test_wilds.gd` e das armas e da mochila: `-s tests/test_weapons.gd` (saem com código 1 se algo falhar).
   As skills `godot-gdscript` e `godot-gdscript-headless-testing` detalham isso.
 
 ## Fluxo
