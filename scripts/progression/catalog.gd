@@ -45,14 +45,6 @@ const RECIPE_PATHS: Array[String] = [
 	"res://data/recipes/cha_de_ervas.tres",
 ]
 
-const UPGRADE_PATHS: Array[String] = [
-	"res://data/upgrades/mesa_2_lugares.tres",
-	"res://data/upgrades/mesa_4_lugares.tres",
-	"res://data/upgrades/fogao_a_lenha.tres",
-	"res://data/upgrades/ampliacao_1.tres",
-	"res://data/upgrades/ampliacao_2.tres",
-]
-
 ## As peças do modo de construir (PieceData), na ordem do catálogo.
 const PIECE_PATHS: Array[String] = [
 	"res://data/pieces/parede_trelica.tres",
@@ -81,21 +73,36 @@ const PIECE_PATHS: Array[String] = [
 	"res://data/pieces/tocha_de_parede.tres",
 	"res://data/pieces/velas_de_parede.tres",
 	"res://data/pieces/armas_cruzadas.tres",
+	"res://data/pieces/mesa_2_lugares.tres",
+	"res://data/pieces/mesa_4_lugares.tres",
+	"res://data/pieces/mesa_de_quintal.tres",
+	"res://data/pieces/mesa_de_quintal_grande.tres",
+	"res://data/pieces/fogao_a_lenha.tres",
+	"res://data/pieces/cerca.tres",
+	"res://data/pieces/portao.tres",
+	"res://data/pieces/piso_de_lajes.tres",
+	"res://data/pieces/lampiao.tres",
+	"res://data/pieces/arbusto_florido.tres",
+	"res://data/pieces/balcao_da_cozinha.tres",
+	"res://data/pieces/pia.tres",
+	"res://data/pieces/barril_de_cerveja.tres",
+	"res://data/pieces/chaleira.tres",
+	"res://data/pieces/manequim.tres",
+	"res://data/pieces/lousa.tres",
 ]
 
-## As propriedades da cidade (PropertyData), na ordem em que costumam ser compradas.
-const PROPERTY_PATHS: Array[String] = [
-	"res://data/properties/barraca.tres",
-	"res://data/properties/horta.tres",
-	"res://data/properties/taverna.tres",
-	"res://data/properties/terreno.tres",
-	"res://data/properties/casa_da_ponte.tres",
-	"res://data/properties/casa_do_beco.tres",
-	"res://data/properties/hospedaria.tres",
-	"res://data/properties/celeiro.tres",
-	"res://data/properties/ferraria.tres",
-	"res://data/properties/armazem.tres",
-	"res://data/properties/mansao.tres",
+## As lojas dos moradores do vilarejo (ShopData).
+const SHOP_PATHS: Array[String] = [
+	"res://data/shops/barraca.tres",
+	"res://data/shops/horta.tres",
+	"res://data/shops/celeiro.tres",
+	"res://data/shops/ferraria.tres",
+	"res://data/shops/armazem.tres",
+	"res://data/shops/peixaria.tres",
+	"res://data/shops/beco.tres",
+	"res://data/shops/hospedaria.tres",
+	"res://data/shops/madeireira.tres",
+	"res://data/shops/mansao.tres",
 ]
 
 ## As peças de armadura, set por set, na ordem dos espaços (elmo, peitoral,
@@ -195,10 +202,9 @@ const ARMOR_SETS := {
 static var _ingredients: Dictionary = {}
 static var _minerals: Dictionary = {}
 static var _tools: Dictionary = {}
-static var _upgrades: Dictionary = {}
 static var _recipes: Dictionary = {}
 static var _armor: Dictionary = {}
-static var _properties: Dictionary = {}
+static var _shops: Dictionary = {}
 static var _pieces: Dictionary = {}
 
 
@@ -222,36 +228,28 @@ static func recipes() -> Array[RecipeData]:
 	return list
 
 
-static func upgrades() -> Array[UpgradeData]:
+static func shops() -> Array[ShopData]:
 	_load()
-	var list: Array[UpgradeData] = []
-	for path in UPGRADE_PATHS:
-		var item: UpgradeData = _upgrades.get(path)
+	var list: Array[ShopData] = []
+	for path in SHOP_PATHS:
+		var item: ShopData = _shops.get(path)
 		if item != null:
 			list.append(item)
 	return list
 
 
-static func upgrade(id: String) -> UpgradeData:
-	for item in upgrades():
-		if item.id == id:
+## A loja do morador que fica em `place` (a chave de Town.spots).
+static func shop_at(place: String) -> ShopData:
+	for item in shops():
+		if item.place == place:
 			return item
 	return null
 
 
-static func properties() -> Array[PropertyData]:
-	_load()
-	var list: Array[PropertyData] = []
-	for path in PROPERTY_PATHS:
-		var item: PropertyData = _properties.get(path)
-		if item != null:
-			list.append(item)
-	return list
-
-
-static func property(id: String) -> PropertyData:
-	for item in properties():
-		if item.id == id:
+## Quem vende isto no vilarejo, ou null.
+static func shop_selling(item_id: String) -> ShopData:
+	for item in shops():
+		if item.goods.any(func(good: Dictionary) -> bool: return good["item"] == item_id):
 			return item
 	return null
 
@@ -373,7 +371,9 @@ static func item_name(id: String) -> String:
 	if mineral_item != null:
 		return mineral_item.name
 	var tool_item := tool(id)
-	return tool_item.name if tool_item != null else id
+	if tool_item != null:
+		return tool_item.name
+	return recipe(id).name if recipe(id) != null else id
 
 
 static func recipe(id: String) -> RecipeData:
@@ -410,18 +410,12 @@ static func _load() -> void:
 			push_error("Receita não encontrada: " + path)
 			continue
 		_recipes[path] = item
-	for path in UPGRADE_PATHS:
-		var item := load(path) as UpgradeData
+	for path in SHOP_PATHS:
+		var item := load(path) as ShopData
 		if item == null:
-			push_error("Melhoria não encontrada: " + path)
+			push_error("Loja não encontrada: " + path)
 			continue
-		_upgrades[path] = item
-	for path in PROPERTY_PATHS:
-		var item := load(path) as PropertyData
-		if item == null:
-			push_error("Propriedade não encontrada: " + path)
-			continue
-		_properties[path] = item
+		_shops[path] = item
 	for path in PIECE_PATHS:
 		var item := load(path) as PieceData
 		if item == null:

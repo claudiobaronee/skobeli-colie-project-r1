@@ -1,9 +1,9 @@
 class_name Town
 extends Node3D
-## Os donos das propriedades, cada um parado na frente do seu lugar no
-## vilarejo, com o nome e a situação do lugar escritos em cima. E perto de um
-## deles abre a conversa (TownPanel). Os prédios são do Village; `spots` acompanha
-## as posições de Village._build_houses, _build_square e _build_farm.
+## Os moradores que vendem coisas, cada um parado na frente da sua loja no
+## vilarejo, com o nome escrito em cima. E perto de um deles abre a banca
+## (ShopPanel). Os prédios são do Village; `spots` acompanha as posições de
+## Village._build_houses, _build_square e _build_farm.
 
 const LABEL_HEIGHT := 1.95
 const LABEL_RANGE := 16.0
@@ -12,7 +12,6 @@ var room_width: float
 var room_size: float
 ## A chave do lugar -> {"spot", "yaw"}.
 var _spots: Dictionary = {}
-var _labels: Dictionary = {}
 
 
 func _init(p_room_width: float, p_room_size: float) -> void:
@@ -25,7 +24,6 @@ func _init(p_room_width: float, p_room_size: float) -> void:
 func _ready() -> void:
 	for place: String in _spots:
 		_add_owner(place)
-	refresh()
 
 
 ## Onde fica cada dono: ao lado da porta, de costas para a casa.
@@ -40,7 +38,8 @@ static func spots(w: float, d: float) -> Dictionary:
 		"casa_da_ponte": _at_door(Vector2(w + 14.0, 13.0), -PI * 0.5, 1.4),
 		"mansao": _at_door(Vector2(0.0, d + 14.5), PI, 1.4),
 		"casa_do_beco": _at_door(Vector2(10.0, d + 14.5), PI, 0.4),
-		"terreno": {"spot": Vector3(BuildSite.lot_rect(d).position.x - 0.7, 0.0, d + 8.6), "yaw": PI},
+		# Ao lado da pilha de lenha, no fundo do terreno do restaurante.
+		"terreno": {"spot": Vector3(4.9, 0.0, d + 1.5), "yaw": 0.0},
 		"celeiro": _at_door(Vector2(w + 14.0, d + 13.0), -PI * 0.75, -1.2, 5.4),
 	}
 
@@ -67,35 +66,12 @@ func place_near(point: Vector3, reach: float) -> String:
 	return best
 
 
-## A propriedade de que se fala num lugar: a primeira ainda não comprada (o Barão
-## vende a taverna e, no fim, a mansão) ou a última.
-static func property_at(place: String) -> PropertyData:
-	var found: PropertyData = null
-	for item in Catalog.properties():
-		if item.place != place:
-			continue
-		found = item
-		if not GameState.owns_property(item.id):
-			break
-	return found
-
-
 static func owner_name(place: String) -> String:
-	return property_at(place).owner_name
-
-
-## Põe nos letreiros o que mudou com uma compra.
-func refresh() -> void:
-	for place: String in _labels:
-		var item := property_at(place)
-		var label := _labels[place] as Label3D
-		var mine := GameState.owns_property(item.id)
-		label.text = "%s\n%s" % [item.owner_name, item.name + (" (sua)" if mine else "")]
-		label.modulate = UiTheme.GOLD if mine else UiTheme.CREAM
+	return Catalog.shop_at(place).owner_name
 
 
 func _add_owner(place: String) -> void:
-	var item := property_at(place)
+	var item := Catalog.shop_at(place)
 	var body := StaticBody3D.new()
 	body.name = "Owner_" + place
 	body.collision_layer = DungeonTavern.WALL_LAYER | 1
@@ -130,5 +106,6 @@ func _add_owner(place: String) -> void:
 	label.outline_modulate = UiTheme.WOOD_EDGE
 	label.pixel_size = 0.0035
 	label.visibility_range_end = LABEL_RANGE
+	label.text = "%s\n%s" % [item.owner_name, item.name]
+	label.modulate = UiTheme.CREAM
 	body.add_child(label)
-	_labels[place] = label

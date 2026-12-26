@@ -1,9 +1,9 @@
 class_name BuildRules
 extends RefCounted
 ## As regras de construir, sem cena: onde cada peça encaixa na grade, o que não
-## pode ficar junto, que área as paredes fecham e o que falta para o lugar abrir.
+## pode ficar junto, que área as paredes fecham e o que falta para o salão abrir.
 ##
-## Uma construção é uma lista de {"piece", "x", "z", "turn"} no espaço do lote (o
+## Uma construção é uma lista de {"piece", "x", "z", "turn"} no espaço do terreno (o
 ## canto dele é 0, 0). x e z são o meio da peça, em metros, e turn são quartos de
 ## volta. As paredes ficam nas bordas de quadrados de MODULE metros: deitadas (ao
 ## longo de x) têm x ímpar e z par; em pé (ao longo de z), o contrário.
@@ -16,8 +16,15 @@ const STONE_HALF := 0.25
 const DOOR_GAP := 1.04
 ## Folga de um móvel dentro dos quadrados dele.
 const MARGIN := 0.06
-## Um comércio pede pelo menos estes quadrados de 2 m fechados.
-const MIN_CELLS := 4
+## Meia largura do garçom, e o passo da grade em que se confere o caminho dele.
+const BODY := 0.3
+const STEP := 0.25
+## Até onde do móvel o garçom alcança.
+const ARM := 0.9
+## Quanto do vilarejo em volta do terreno conta como caminho.
+const STREET := 2.0
+## A porta da rua: a fila espera do lado de fora dela, então ela não sai do lugar.
+const ENTRANCE := Vector2(0.0, 3.0)
 
 
 static func piece_of(entry: Dictionary) -> PieceData:
@@ -82,25 +89,64 @@ static func blockers(piece: PieceData, entry: Dictionary) -> Array[Rect2]:
 
 # --- Encaixe -------------------------------------------------------------------
 
-## A borda da grade mais perto de `point`. Com `walled`, o lote já tem paredes em
-## volta (a taverna) e as bordas de fora não contam. A frente olha para fora do
-## lote, ou para dentro com `flip`.
-static func snap_edge(plot: Vector2, walled: bool, point: Vector2, flip: bool) -> Dictionary:
-	var margin := MODULE if walled else 0.0
-	var line := Vector2(
-		clampf(roundf(point.x / MODULE) * MODULE, margin, plot.x - margin),
-		clampf(roundf(point.y / MODULE) * MODULE, margin, plot.y - margin))
-	var middle := Vector2(
-		clampf(floorf(point.x / MODULE) * MODULE + 1.0, 1.0, plot.x - 1.0),
-		clampf(floorf(point.y / MODULE) * MODULE + 1.0, 1.0, plot.y - 1.0))
-	var turn := 0
-	var spot := Vector2(middle.x, line.y)
+## A borda da grade mais perto de `point`. A frente olha para fora do terreno, ou
+## para dentro com `flip`; numa sala fechada, BuildSite.place vira a face certa
+## para a rua.
+static func snap_edge(plot: Vector2, point: Vector2, flip := false) -> Dictionary:
+	var line := (point / MODULE).round() * MODULE
+	line = line.clamp(Vector2.ZERO, plot)
+	var middle := ((point / MODULE).floor() * MODULE + Vector2.ONE).clamp(Vector2.ONE, plot - Vector2.ONE)
 	if absf(point.x - line.x) < absf(point.y - line.y):
-		spot = Vector2(line.x, middle.y)
+		return _edge(plot, Vector2(line.x, middle.y), flip)
+	return _edge(plot, Vector2(middle.x, line.y), flip)
+
+
+static func _edge(plot: Vector2, spot: Vector2, flip := false) -> Dictionary:
+	var turn := 0
+	if posmod(roundi(spot.x), 2) == 0:
 		turn = 1 if spot.x > plot.x * 0.5 else 3
 	else:
 		turn = 0 if spot.y > plot.y * 0.5 else 2
 	return {"x": spot.x, "z": spot.y, "turn": posmod(turn + (2 if flip else 0), 4)}
+
+
+## As bordas de um arrasto de `from` a `to`: uma fileira reta no sentido em que se
+## andou mais ou, com `box`, as quatro paredes de uma sala. Sem andar um módulo
+## inteiro, só a borda mais perto.
+static func edge_run(plot: Vector2, from: Vector2, to: Vector2, box := false, flip := false) -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	var a := ((from / MODULE).round() * MODULE).clamp(Vector2.ZERO, plot)
+	var b := ((to / MODULE).round() * MODULE).clamp(Vector2.ZERO, plot)
+	var low := a.min(b)
+	var high := a.max(b)
+	if box and low.x < high.x and low.y < high.y:
+		for x in range(int(low.x) + 1, int(high.x), 2):
+			list.append(_edge(plot, Vector2(x, low.y), flip))
+			list.append(_edge(plot, Vector2(x, high.y), flip))
+		for z in range(int(low.y) + 1, int(high.y), 2):
+			list.append(_edge(plot, Vector2(low.x, z), flip))
+			list.append(_edge(plot, Vector2(high.x, z), flip))
+	elif absf(to.x - from.x) >= absf(to.y - from.y):
+		for x in range(int(low.x) + 1, int(high.x), 2):
+			list.append(_edge(plot, Vector2(x, a.y), flip))
+	else:
+		for z in range(int(low.y) + 1, int(high.y), 2):
+			list.append(_edge(plot, Vector2(a.x, z), flip))
+	if list.is_empty():
+		list.append(snap_edge(plot, to, flip))
+	return list
+
+
+## Os quadrados de piso de um arrasto, de canto a canto.
+static func floor_run(plot: Vector2, from: Vector2, to: Vector2) -> Array[Dictionary]:
+	var last := plot / MODULE - Vector2.ONE
+	var a := (from / MODULE).floor().clamp(Vector2.ZERO, last)
+	var b := (to / MODULE).floor().clamp(Vector2.ZERO, last)
+	var list: Array[Dictionary] = []
+	for x in range(int(minf(a.x, b.x)), int(maxf(a.x, b.x)) + 1):
+		for z in range(int(minf(a.y, b.y)), int(maxf(a.y, b.y)) + 1):
+			list.append({"x": x * MODULE + 1.0, "z": z * MODULE + 1.0, "turn": 0})
+	return list
 
 
 ## Os quadrados mais perto de `point`, para um piso, móvel ou tapete.
@@ -112,9 +158,8 @@ static func snap_cells(plot: Vector2, piece: PieceData, point: Vector2, turn: in
 	return {"x": corner.x + size.x * 0.5, "z": corner.y + size.y * 0.5, "turn": posmod(turn, 4)}
 
 
-## Os lugares onde se pendura algo: os dois lados de cada parede inteira da
-## construção e, na taverna, os trechos livres das paredes de fora.
-static func hang_spots(plot: Vector2, walled: bool, layout: Array) -> Array[Dictionary]:
+## Os lugares onde se pendura algo: os dois lados de cada parede inteira.
+static func hang_spots(layout: Array) -> Array[Dictionary]:
 	var spots: Array[Dictionary] = []
 	for entry: Dictionary in layout:
 		var piece := piece_of(entry)
@@ -122,38 +167,29 @@ static func hang_spots(plot: Vector2, walled: bool, layout: Array) -> Array[Dict
 			continue
 		for back in [0, 2]:
 			var turn := posmod(int(entry["turn"]) + back, 4)
-			var normal := facing(turn)
-			# Uma parede na divisa do lote não tem lado de dentro do outro lado, mas
-			# o de fora vale: é a fachada.
-			spots.append({"x": at(entry).x, "z": at(entry).y, "turn": turn, "out": half_wall(piece), "normal": normal})
-	if walled:
-		spots.append_array(_outer_spots(plot))
-	return spots
-
-
-## Os trechos das paredes de pedra da taverna sem janela, tocha, porta, baú,
-## lousa nem manequim (DungeonTavern._build_tavern_walls).
-static func _outer_spots(plot: Vector2) -> Array[Dictionary]:
-	var spots: Array[Dictionary] = []
-	for x: float in [1.0, 11.0, 15.0, 17.0, 23.0]:
-		if x < plot.x and absf(x - (plot.x - 3.0)) > 0.9 and absf(x - plot.x * 0.5) > 0.9 and int(x / MODULE) % 3 != 1:
-			spots.append({"x": x, "z": 0.0, "turn": 0, "out": 0.0, "normal": Vector2(0, 1)})
-	spots.append({"x": 0.0, "z": 7.0, "turn": 1, "out": 0.0, "normal": Vector2(1, 0)})
-	for z: float in [1.0, 7.0]:
-		spots.append({"x": plot.x, "z": z, "turn": 3, "out": 0.0, "normal": Vector2(-1, 0)})
+			spots.append({"x": at(entry).x, "z": at(entry).y, "turn": turn, "out": half_wall(piece), "normal": facing(turn)})
 	return spots
 
 
 # --- O que não pode --------------------------------------------------------------
 
 ## Por que a peça não cabe em `entry`, ou "" se cabe. `layout` é o resto da
-## construção, sem ela.
-static func problem(plot: Vector2, walled: bool, layout: Array, piece: PieceData, entry: Dictionary) -> String:
+## construção, sem ela; `land`, os pedaços de terreno comprados; `inside`, os
+## quadrados fechados (enclosed).
+static func problem(land: Array[Rect2], inside: Dictionary, layout: Array, piece: PieceData, entry: Dictionary) -> String:
 	if piece.kind == PieceData.Kind.HANG:
-		return _hang_problem(plot, walled, layout, entry)
+		return _hang_problem(layout, entry)
 	var area := footprint(piece, entry)
-	if not piece.is_edge() and not Rect2(Vector2.ZERO, plot).grow(0.01).encloses(area):
-		return "Fica fora do lote."
+	if piece.is_edge():
+		if not land.any(func(part: Rect2) -> bool: return part.grow(0.01).has_point(at(entry))):
+			return "Este pedaço de terreno ainda não é seu."
+	else:
+		if not _on_land(land, area):
+			return "Este pedaço de terreno ainda não é seu."
+		if piece.place == PieceData.Place.INSIDE and not indoors(inside, area):
+			return "Isto fica dentro, entre paredes."
+		if piece.place == PieceData.Place.OUTSIDE and touches_indoors(inside, area):
+			return "Isto fica ao ar livre."
 	var inner := area.grow(-0.05)
 	for other: Dictionary in layout:
 		var other_piece := piece_of(other)
@@ -181,11 +217,44 @@ static func problem(plot: Vector2, walled: bool, layout: Array, piece: PieceData
 	return ""
 
 
-static func _hang_problem(plot: Vector2, walled: bool, layout: Array, entry: Dictionary) -> String:
+static func _on_land(land: Array[Rect2], area: Rect2) -> bool:
+	for x in range(floori(area.position.x + 0.01), ceili(area.end.x - 0.01)):
+		for z in range(floori(area.position.y + 0.01), ceili(area.end.y - 0.01)):
+			var cell := Vector2(x + 0.5, z + 0.5)
+			if not land.any(func(part: Rect2) -> bool: return part.has_point(cell)):
+				return false
+	return true
+
+
+static func _cell(point: Vector2) -> Vector2i:
+	return Vector2i((point / MODULE).floor())
+
+
+## A área toda fica entre paredes?
+static func indoors(inside: Dictionary, area: Rect2) -> bool:
+	return _count_inside(inside, area) == _count_inside({}, area, true)
+
+
+static func touches_indoors(inside: Dictionary, area: Rect2) -> bool:
+	return _count_inside(inside, area) > 0
+
+
+static func _count_inside(inside: Dictionary, area: Rect2, all := false) -> int:
+	var count := 0
+	var low := _cell(area.position + Vector2.ONE * 0.05)
+	var high := _cell(area.end - Vector2.ONE * 0.05)
+	for x in range(low.x, high.x + 1):
+		for z in range(low.y, high.y + 1):
+			if all or inside.has(Vector2i(x, z)):
+				count += 1
+	return count
+
+
+static func _hang_problem(layout: Array, entry: Dictionary) -> String:
 	for other: Dictionary in layout:
 		if piece_of(other).kind == PieceData.Kind.HANG and at(other).is_equal_approx(at(entry)) and int(other["turn"]) == int(entry["turn"]):
 			return "Já há algo pendurado aqui."
-	for spot in hang_spots(plot, walled, layout):
+	for spot in hang_spots(layout):
 		if at(spot).is_equal_approx(at(entry)) and int(spot["turn"]) == int(entry["turn"]):
 			return ""
 	return "Só se pendura numa parede inteira."
@@ -277,85 +346,76 @@ static func regions(inside: Dictionary) -> Array[Array]:
 
 # --- Pronto para abrir -------------------------------------------------------------
 
-## O que ainda falta para o lote virar um comércio, na ordem de fazer. Vazio: pronto.
+## O que cada papel precisa ser para o salão funcionar, e como se fala dele.
+const NEEDED := {"cozinha": "o balcão da cozinha", "pia": "a tina de lavar", "barril": "o barril de cerveja"}
+
+
+## O que falta para abrir o salão, na ordem de fazer. Vazio: pronto.
 static func missing(plot: Vector2, layout: Array) -> PackedStringArray:
 	var list: PackedStringArray = []
 	var inside := enclosed(plot, layout)
-	if inside.size() < MIN_CELLS:
-		list.append("feche com paredes pelo menos 4 por 4 metros")
-	var doors: Array[Dictionary] = []
-	var counters: Array[Dictionary] = []
+	if not inside.has(_cell(ENTRANCE + Vector2.ONE)):
+		list.append("feche com paredes a sala da porta da rua")
+		return list
+	var reach := reachable(plot, layout)
+	var tables := 0
 	for entry: Dictionary in layout:
 		var piece := piece_of(entry)
-		if piece.kind == PieceData.Kind.DOOR:
-			var sides := _cells_beside(entry)
-			if inside.has(sides[0]) != inside.has(sides[1]):
-				doors.append(entry)
-		elif piece.role == "balcao" and inside.has(Vector2i((at(entry) / MODULE).floor())):
-			counters.append(entry)
-	if doors.is_empty():
-		list.append("ponha uma porta para a rua")
-	if counters.is_empty():
-		list.append("ponha um balcão lá dentro")
-	if list.is_empty() and not _counter_reachable(plot, layout, inside, doors, counters):
-		list.append("deixe um caminho livre da porta ao balcão")
+		if piece.seats == 0 and not NEEDED.has(piece.role):
+			continue
+		var area := footprint(piece, entry)
+		var called: String = NEEDED.get(piece.role, "uma das mesas")
+		if piece.place == PieceData.Place.INSIDE and not indoors(inside, area):
+			list.append("ponha para dentro %s" % called)
+		elif piece.place == PieceData.Place.OUTSIDE and touches_indoors(inside, area):
+			list.append("leve para fora a mesa de quintal")
+		elif not can_reach(reach, layout, area):
+			list.append("deixe um caminho livre até %s" % called)
+		elif piece.seats > 0:
+			tables += 1
+	if tables == 0 and list.is_empty():
+		list.append("ponha pelo menos uma mesa")
 	return list
 
 
-static func _cells_beside(edge: Dictionary) -> Array[Vector2i]:
-	var normal := facing(int(edge["turn"]))
-	return [Vector2i(((at(edge) + normal) / MODULE).floor()), Vector2i(((at(edge) - normal) / MODULE).floor())]
-
-
-## Anda pelos quadrados de 1 m, das portas até encostar num balcão.
-static func _counter_reachable(plot: Vector2, layout: Array, inside: Dictionary, doors: Array[Dictionary], counters: Array[Dictionary]) -> bool:
-	var taken := {}
-	var walls := {}
+## Os pontos (em passos de STEP) aonde o garçom chega a pé desde a porta da rua,
+## pelo terreno e pela beira da rua.
+static func reachable(plot: Vector2, layout: Array) -> Dictionary:
+	var blocked := {}
 	for entry: Dictionary in layout:
-		var piece := piece_of(entry)
-		if piece.kind == PieceData.Kind.FURNITURE:
-			var area := footprint(piece, entry)
-			for x in range(roundi(area.position.x), roundi(area.end.x)):
-				for z in range(roundi(area.position.y), roundi(area.end.y)):
-					taken[Vector2i(x, z)] = true
-		elif piece.is_edge() and piece.kind != PieceData.Kind.DOOR:
-			# As duas metades da parede, cada uma entre dois quadrados de 1 m.
-			var along := Vector2(0.5, 0.0) if posmod(int(entry["turn"]), 2) == 0 else Vector2(0.0, 0.5)
-			for half: Vector2 in [along, -along]:
-				walls[Vector2i(((at(entry) + half) * 2.0).round())] = true
-	var goals := {}
-	for counter in counters:
-		var area := footprint(piece_of(counter), counter)
-		for x in range(roundi(area.position.x) - 1, roundi(area.end.x) + 1):
-			for z in range(roundi(area.position.y) - 1, roundi(area.end.y) + 1):
-				var beside_x := x >= roundi(area.position.x) and x < roundi(area.end.x)
-				var beside_z := z >= roundi(area.position.y) and z < roundi(area.end.y)
-				if beside_x != beside_z:
-					goals[Vector2i(x, z)] = true
-	var queue: Array[Vector2i] = []
-	var seen := {}
-	for door in doors:
-		for cell in _cells_beside(door):
-			if not inside.has(cell):
-				continue
-			var step := Vector2(cell) * MODULE + Vector2.ONE - at(door)
-			var start := Vector2i((at(door) + step.sign() * 0.5).floor())
-			queue.append(start)
-			seen[start] = true
+		for area in blockers(piece_of(entry), entry):
+			var wide := area.grow(BODY - 0.01)
+			for x in range(ceili(wide.position.x / STEP), floori(wide.end.x / STEP) + 1):
+				for z in range(ceili(wide.position.y / STEP), floori(wide.end.y / STEP) + 1):
+					blocked[Vector2i(x, z)] = true
+	var low := Vector2i.ONE * roundi(-STREET / STEP)
+	var high := Vector2i(((plot + Vector2.ONE * STREET) / STEP).round())
+	var start := Vector2i(((ENTRANCE + Vector2(1.0, 0.0)) / STEP).round())
+	if blocked.has(start):
+		return {}
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
 	while not queue.is_empty():
 		var cell: Vector2i = queue.pop_back()
-		if goals.has(cell):
-			return true
 		for step: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 			var next := cell + step
-			if next.x < 0 or next.y < 0 or next.x >= int(plot.x) or next.y >= int(plot.y):
-				continue
-			if seen.has(next) or taken.has(next) or walls.has(cell + next + Vector2i.ONE):
-				continue
-			if not inside.has(Vector2i((Vector2(next) / MODULE).floor())):
+			if next.x < low.x or next.y < low.y or next.x > high.x or next.y > high.y or seen.has(next) or blocked.has(next):
 				continue
 			seen[next] = true
 			queue.append(next)
+	return seen
+
+
+## De algum desses pontos o garçom alcança a área, sem parede no meio?
+static func can_reach(reach: Dictionary, layout: Array, area: Rect2) -> bool:
+	var wide := area.grow(ARM)
+	for x in range(ceili(wide.position.x / STEP), floori(wide.end.x / STEP) + 1):
+		for z in range(ceili(wide.position.y / STEP), floori(wide.end.y / STEP) + 1):
+			if not reach.has(Vector2i(x, z)):
+				continue
+			var spot := Vector2(x, z) * STEP
+			if not wall_between(layout, spot, spot.clamp(area.position + area.size * 0.2, area.end - area.size * 0.2)):
+				return true
 	return false
 
 

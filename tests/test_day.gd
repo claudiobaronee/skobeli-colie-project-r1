@@ -98,7 +98,7 @@ func _test_traffic() -> void:
 	_check(_groups(plan, 5.0, 100, 14) > _groups(plan, 5.0, 0, 14), "a reputação também")
 	_check(_groups(plan, 5.0, 100, 10) > _groups(plan, 5.0, 100, 6), "mais mesas, mais gente")
 	_check(Traffic.new(plan, 5.0, 100, 6).needs_tables() and not Traffic.new(plan, 3.0, 0, 6).needs_tables(), "avisa quando faltam mesas")
-	_check(_groups(plan, 0.0, 0, 6) == Traffic.MIN_GROUPS, "mesmo mal avaliada, vem alguém")
+	_check(_groups(plan, 0.0, 0, 1) == Traffic.MIN_GROUPS, "mesmo mal avaliada, vem alguém")
 	_check(_groups(_plan("", "feira"), 3.0, 0, 6) == 13, "a feira traz mais gente")
 	for strength in [1.4, 1.8]:
 		plan.rush_strength = strength
@@ -180,7 +180,7 @@ func _test_note() -> void:
 	_game._open_restaurant()
 	_game._update_hud()
 	_check(not hud._day_note.visible, "aberto o salão, o bilhete some")
-	_check(_game.arrivals.size() == 10 and _game.critic_in > 0, "os grupos do dia estão marcados, com o crítico no meio")
+	_check(_game.arrivals.size() == 6 and _game.critic_in > 0, "os grupos do dia estão marcados, com o crítico no meio")
 
 
 func _test_paying() -> void:

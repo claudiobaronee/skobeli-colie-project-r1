@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ShopData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/shop_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "barraca"
+name = "Barraca de feira"
+place = "barraca"
+owner_name = "Dona Rosa"
+owner_model = "Rogue.glb"
+greeting = "Trinta anos nesta praça, meu bem. O que tem na banca hoje é o que veio da roça de manhã, e sai mais barato que o fornecedor."
+goods = [{"item":"arroz","amount":5,"price":4,"daily":3}, {"item":"feijoada","amount":5,"price":12,"daily":3}, {"item":"legumes","amount":5,"price":8,"daily":2}]

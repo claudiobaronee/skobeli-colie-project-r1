@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ShopData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/shop_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "horta"
+name = "Horta da estrada"
+place = "horta"
+owner_name = "Seu Tonico"
+owner_model = "Barbarian.glb"
+greeting = "Colhi agora há pouco. Leve logo, que amanhã já é outra colheita."
+goods = [{"item":"legumes","amount":5,"price":7,"daily":3}, {"item":"ervas_do_mato","amount":2,"price":12,"daily":2}, {"item":"amora","amount":2,"price":16,"daily":1}, {"item":"mel","amount":1,"price":14,"daily":1}]

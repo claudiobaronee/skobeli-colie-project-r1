@@ -1,7 +1,7 @@
 extends SceneTree
 ## Testes do modo de construir: o encaixe na grade, o que não cabe, o que as paredes
-## fecham, o que falta para abrir, o preço, o conforto e a construção de verdade no
-## terreno e na taverna.
+## fecham, o telhado, o que falta para abrir, o preço, o terreno em pedaços, o
+## conforto e a construção de verdade, vista de cima.
 ## Rodar: godot --headless --path . -s tests/test_build.gd
 ## Sai com código 1 se algum teste falhar.
 
@@ -18,7 +18,10 @@ func _initialize() -> void:
 	_test_snap()
 	_test_problems()
 	_test_rooms()
+	_test_roof()
+	_test_missing()
 	_test_money()
+	_test_land()
 	_test_save()
 	await _test_in_scene()
 	print("construção: %s" % ("OK" if _failures == 0 else "%d falha(s)" % _failures))
@@ -35,8 +38,9 @@ func _entry(id: String, x: float, z: float, turn := 0) -> Dictionary:
 	return {"piece": id, "x": x, "z": z, "turn": turn}
 
 
-func _problem(layout: Array, entry: Dictionary, plot := LOT, walled := false) -> String:
-	return BuildRules.problem(plot, walled, layout, BuildRules.piece_of(entry), entry)
+func _problem(layout: Array, entry: Dictionary) -> String:
+	var land: Array[Rect2] = [Rect2(Vector2.ZERO, LOT)]
+	return BuildRules.problem(land, BuildRules.enclosed(LOT, layout), layout, BuildRules.piece_of(entry), entry)
 
 
 ## Uma sala de 4 x 4 m no canto do lote, com a porta para a rua (z = 0).
@@ -53,37 +57,43 @@ func _test_pieces() -> void:
 	_check(Catalog.pieces().size() == Catalog.PIECE_PATHS.size(), "todas as peças carregam")
 	for piece in Catalog.pieces():
 		_check(Catalog.piece(piece.id) == piece, "o arquivo tem o nome da peça: " + piece.id)
-		_check(piece.on_lot or piece.in_tavern, "serve para algum lugar: " + piece.id)
 		for material_id: String in piece.materials:
 			_check(Catalog.mineral(material_id) != null, "%s usa um material que existe: %s" % [piece.id, material_id])
 		var model := PieceModels.make(piece)
 		var bounds := DungeonTavern.mesh_bounds(model)
 		_check(bounds.size.length() > 0.2, "tem desenho: " + piece.id)
-		if piece.kind == PieceData.Kind.FURNITURE:
-			_check(bounds.size.x <= piece.size.x + 0.05 and bounds.size.z <= piece.size.y + 0.05, "cabe nos quadrados dela: %s %s" % [piece.id, bounds.size])
+		if piece.kind == PieceData.Kind.FURNITURE and piece.seats == 0:
+			# (As mesas têm um tapete, que passa por baixo das cadeiras.)
+			_check(bounds.size.x <= piece.size.x + 0.1 and bounds.size.z <= piece.size.y + 0.1, "cabe nos quadrados dela: %s %s" % [piece.id, bounds.size])
 		model.free()
 
 
 func _test_snap() -> void:
-	var edge := BuildRules.snap_edge(LOT, false, Vector2(2.7, 0.3), false)
+	var edge := BuildRules.snap_edge(LOT, Vector2(2.7, 0.3))
 	_check(edge == {"x": 3.0, "z": 0.0, "turn": 2}, "a parede deitada vai para a borda, de frente para a rua: %s" % edge)
-	edge = BuildRules.snap_edge(LOT, false, Vector2(7.8, 4.9), false)
+	edge = BuildRules.snap_edge(LOT, Vector2(7.8, 4.9))
 	_check(edge == {"x": 8.0, "z": 5.0, "turn": 1}, "a parede em pé também: %s" % edge)
-	_check(int(BuildRules.snap_edge(LOT, false, Vector2(7.8, 4.9), true)["turn"]) == 3, "girar troca o lado")
-	edge = BuildRules.snap_edge(Vector2(16, 16), true, Vector2(0.1, 5.0), false)
-	_check(edge == {"x": 1.0, "z": 6.0, "turn": 2}, "na taverna não há parede nova em cima das de fora")
+	_check(int(BuildRules.snap_edge(LOT, Vector2(7.8, 4.9), true)["turn"]) == 3, "girar troca o lado")
+	_check(BuildRules.edge_run(LOT, Vector2(0.2, 3.9), Vector2(5.8, 4.4)).size() == 3, "arrastar 6 metros levanta 3 paredes")
+	var box := BuildRules.edge_run(LOT, Vector2(0.1, 0.1), Vector2(4.1, 6.1), true)
+	_check(box.size() == 10, "com Shift, a volta toda de uma sala: %d" % box.size())
+	_check(BuildRules.floor_run(LOT, Vector2(0.5, 0.5), Vector2(3.5, 5.5)).size() == 6, "o chão se pinta em retângulo")
 	var counter := Catalog.piece("balcao")
-	_check(BuildRules.snap_cells(LOT, counter, Vector2(-3, 40), 0) == {"x": 1.0, "z": 9.5, "turn": 0}, "o móvel fica dentro do lote")
+	_check(BuildRules.snap_cells(LOT, counter, Vector2(-3, 40), 0) == {"x": 1.0, "z": 9.5, "turn": 0}, "o móvel fica dentro do terreno")
 	_check(BuildRules.span(counter, 1) == Vector2(1, 2), "girado, troca largura e fundo")
 
 
 func _test_problems() -> void:
 	var room := _room()
 	_check(_problem(room, _entry("parede_reboco", 3, 0)) != "", "duas paredes não ficam na mesma borda")
+	_check(_problem(room, _entry("parede_reboco", 9, 4)) != "", "nem no terreno dos outros")
 	_check(_problem(room, _entry("barril", 1.5, 0.5)) != "", "não se tapa a porta por dentro")
 	_check(_problem(room, _entry("tapete_azul", 2, 1.5)) == "", "mas um tapete na porta pode")
 	_check(_problem(room, _entry("balcao", 4, 2.5)) != "", "um móvel não atravessa a parede")
 	_check(_problem(room, _entry("balcao", 3, 2.5)) == "", "e cabe encostado nela")
+	_check(_problem(room, _entry("mesa_de_quintal", 6.5, 6.5)) == "", "a mesa de quintal fica fora")
+	_check(_problem(room, _entry("mesa_de_quintal", 2, 2.5)) != "", "e não dentro")
+	_check(_problem(room, _entry("mesa_2_lugares", 6.5, 6.5)) != "", "a mesa do salão, o contrário")
 	room.append(_entry("balcao", 2, 2.5))
 	_check(_problem(room, _entry("barril", 2.5, 2.5)) != "", "dois móveis não ficam no mesmo lugar")
 	_check(_problem(room, _entry("parede_reboco", 2, 3, 1)) != "", "uma parede não corta um móvel")
@@ -100,12 +110,6 @@ func _test_problems() -> void:
 func _test_rooms() -> void:
 	var room := _room()
 	_check(BuildRules.enclosed(LOT, room).size() == 4, "as paredes fecham os 4 quadrados")
-	_check(BuildRules.missing(LOT, room).size() == 1, "só falta o balcão: %s" % [BuildRules.missing(LOT, room)])
-	room.append(_entry("balcao", 1, 3.5))
-	_check(BuildRules.missing(LOT, room).is_empty(), "com o balcão, está pronto: %s" % [BuildRules.missing(LOT, room)])
-	# Um cerco de caixotes entre a porta e o balcão.
-	var blocked := room + [_entry("caixotes", 0.5, 2.5), _entry("caixotes", 1.5, 2.5), _entry("caixotes", 2.5, 2.5), _entry("caixotes", 3.5, 2.5)]
-	_check(BuildRules.missing(LOT, blocked).size() == 1, "o caminho até o balcão precisa estar livre")
 	var wall: Dictionary = room.pop_at(2)
 	_check(BuildRules.enclosed(LOT, room).is_empty(), "sem uma parede, nada fica fechado")
 	room.append(_entry("meia_parede", wall["x"], wall["z"]))
@@ -116,69 +120,101 @@ func _test_rooms() -> void:
 	_check(not BuildRules.wall_between([_entry("meia_parede", 6, 3, 1)], Vector2(4, 3), Vector2(8, 3)), "a meia parede não")
 
 
+## O telhado cobre a sala toda, seja qual for o desenho dela.
+func _test_roof() -> void:
+	var shapes := {
+		"um quadrado": [Vector2i(0, 0)],
+		"um L": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(0, 2)],
+		"um pátio": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)],
+	}
+	for called: String in shapes:
+		var cells: Array[Vector2i] = []
+		cells.assign(shapes[called])
+		var faces := RoofShape.mesh(cells).get_faces()
+		for cell in cells:
+			for spot: Vector2 in [Vector2(0.4, 0.7), Vector2(1.3, 0.55), Vector2(1.7, 1.6)]:
+				var point := Vector2(cell) * BuildRules.MODULE + spot
+				_check(_covered(faces, point), "o telhado de %s cobre %s" % [called, point])
+
+
+func _covered(faces: PackedVector3Array, point: Vector2) -> bool:
+	for index in range(0, faces.size(), 3):
+		var a := Vector2(faces[index].x, faces[index].z)
+		var b := Vector2(faces[index + 1].x, faces[index + 1].z)
+		var c := Vector2(faces[index + 2].x, faces[index + 2].z)
+		if Geometry2D.point_is_inside_triangle(point, a, b, c):
+			return true
+	return false
+
+
+func _test_missing() -> void:
+	GameState.new_game()
+	var plot := BuildSite.PLOT
+	var layout := GameState.building
+	_check(BuildRules.missing(plot, layout).is_empty(), "a casinha do primeiro dia abre: %s" % [BuildRules.missing(plot, layout)])
+	var without := layout.filter(func(entry: Dictionary) -> bool: return entry["x"] != 1.0 or entry["z"] != 0.0)
+	_check(not BuildRules.missing(plot, without).is_empty(), "sem uma parede, não")
+	without = layout.filter(func(entry: Dictionary) -> bool: return BuildRules.piece_of(entry).seats == 0)
+	_check(not BuildRules.missing(plot, without).is_empty(), "nem sem mesa")
+	var blocked := layout.duplicate()
+	for z in range(1, 8, 2):
+		blocked.append(_entry("parede_pedra", 2, z, 1))
+	_check(not BuildRules.missing(plot, blocked).is_empty(), "nem com uma parede entre a porta e o resto")
+	blocked[-2] = _entry("passagem_pedra", 2, 5, 1)
+	_check(not BuildRules.missing(plot, blocked).has("deixe um caminho livre até a tina de lavar"), "uma passagem resolve: %s" % [BuildRules.missing(plot, blocked)])
+
+
 func _test_money() -> void:
 	GameState.new_game()
+	var before := GameState.building.size()
 	GameState.coins = 100
-	var wall := _entry("parede_reboco", 1, 0)
-	_check(not GameState.build_piece("terreno", wall), "sem madeira não se levanta parede")
+	var wall := _entry("parede_reboco", 3, 4)
+	_check(not GameState.build_piece(wall), "sem madeira não se levanta parede")
 	GameState.minerals["madeira"] = 3
-	_check(GameState.build_piece("terreno", wall) and GameState.coins == 75 and GameState.mineral_stock("madeira") == 1, "a peça gasta moedas e madeira")
-	GameState.dismantle("terreno", 0)
-	_check(GameState.coins == 87 and GameState.mineral_stock("madeira") == 3 and GameState.building("terreno").is_empty(), "desmontar devolve a madeira e metade das moedas")
-	GameState.debt = 10
-	_check(GameState.why_not_build(Catalog.piece("parede_reboco")) != "", "com dívida não se constrói")
-	GameState.debt = 0
+	_check(GameState.build_piece(wall) and GameState.coins == 75 and GameState.mineral_stock("madeira") == 1, "a peça gasta moedas e madeira")
+	GameState.dismantle(before)
+	_check(GameState.coins == 87 and GameState.mineral_stock("madeira") == 3 and GameState.building.size() == before, "desmontar devolve a madeira e metade das moedas")
+	_check(GameState.why_not_build(Catalog.piece("pia")) != "", "a pia é uma só")
+	GameState.building.clear()
 	for index in range(5):
-		GameState.building("taverna").append(_entry("vaso_de_flores", index + 0.5, 5.5))
-	_check(is_equal_approx(GameState.comfort("taverna"), 0.06), "a mesma peça conta três vezes para o conforto")
+		GameState.building.append(_entry("vaso_de_flores", index + 0.5, 5.5))
+	_check(is_equal_approx(GameState.comfort(), 0.06), "a mesma peça conta três vezes para o conforto")
 	for piece in Catalog.pieces():
 		for index in range(3):
-			GameState.building("taverna").append(_entry(piece.id, 0, 0))
-	_check(is_equal_approx(GameState.comfort("taverna"), GameState.COMFORT_MAX), "o conforto tem um máximo")
+			GameState.building.append(_entry(piece.id, 0, 0))
+	_check(is_equal_approx(GameState.comfort(), GameState.COMFORT_MAX), "o conforto tem um máximo")
+
+
+func _test_land() -> void:
+	GameState.new_game()
+	_check(GameState.owns_parcel(0) and not GameState.owns_parcel(1), "ele começa com um pedaço")
+	GameState.coins = 100
+	_check(not GameState.buy_parcel(1), "sem moedas não se compra terreno")
+	GameState.coins = 10000
+	_check(not GameState.buy_parcel(8), "só se compra o pedaço vizinho")
+	var last := 0
+	for index in [1, 2, 5, 4, 3, 6, 7, 8]:
+		_check(GameState.parcel_price() > last, "cada pedaço custa mais")
+		last = GameState.parcel_price()
+		_check(GameState.buy_parcel(index), "compra o pedaço %d" % index)
+	_check(GameState.owns_all_land(), "até o terreno inteiro")
 
 
 func _test_save() -> void:
 	GameState.new_game()
-	GameState.building("terreno").assign(_room())
-	GameState.building("terreno").append(_entry("tocha_de_parede", 3, 0, 0))
+	GameState.building.append(_entry("parede_pedra", 3, 4))
+	var size := GameState.building.size()
 	GameState.save_game()
 	var saved := JSON.stringify(GameState.to_dict())
-	GameState.buildings = {}
+	GameState.building.clear()
 	_check(GameState.load_game() and JSON.stringify(GameState.to_dict()) == saved, "o save guarda a construção")
-	GameState.from_dict({"version": 5, "day": 4, "buildings": {"terreno": [{"piece": "sumiu", "x": 1, "z": 1, "turn": 0}]}})
-	_check(GameState.building("terreno").is_empty(), "uma peça que não existe mais é ignorada")
-	GameState.new_game()
-	GameState.coins = 100000
-	GameState.reputation = 500
-	GameState.minerals["madeira"] = 999
-	GameState.building("taverna").append(_entry("armas_cruzadas", 16, 7, 3))
-	var expansion: UpgradeData = Catalog.upgrades().filter(func(item: UpgradeData) -> bool: return item.kind == UpgradeData.Kind.EXPANSION)[0]
-	_check(GameState.buy_upgrade(expansion) and float(GameState.building("taverna")[0]["x"]) == GameState.room_width(), "o que pende da parede da direita vai com ela na ampliação")
+	var data := GameState.to_dict().duplicate(true)
+	data["building"].append({"piece": "sumiu", "x": 1, "z": 1, "turn": 0})
+	GameState.from_dict(data)
+	_check(GameState.building.size() == size, "uma peça que não existe mais é ignorada")
 
 
-## Olha para `point` (no mundo) de onde o jogador está.
-func _look(scene: Node, point: Vector3) -> void:
-	var eye: Vector3 = scene.follow_camera.eye_position()
-	var away := point - eye
-	scene.follow_camera.rotation.y = atan2(-away.x, -away.z)
-	eye = scene.follow_camera.eye_position()
-	away = point - eye
-	scene.follow_camera.rotation.y = atan2(-away.x, -away.z)
-	scene.follow_camera._pitch = atan2(away.y, Vector2(away.x, away.z).length())
-	scene.player.rotation.y = scene.follow_camera.facing_yaw()
-	await process_frame
-	await process_frame
-
-
-func _stand(scene: Node, spot: Vector3) -> void:
-	scene.player.global_position = spot
-	scene.player.velocity = Vector3.ZERO
-	scene.player.reset_physics_interpolation()
-	await physics_frame
-	await physics_frame
-
-
-func _press(scene: Node, action: String) -> void:
+func _key(action: String) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = GameSettings.DEFAULT_KEYS[action][0]
 	event.pressed = true
@@ -186,96 +222,120 @@ func _press(scene: Node, action: String) -> void:
 	await process_frame
 
 
+## Clica num ponto do terreno, ou arrasta de `from` a `to`.
+func _drag(build: BuildMode, from: Vector2, to := Vector2.INF, box := false) -> void:
+	build.aim_at(from)
+	build.press(box)
+	if to.is_finite():
+		build.aim_at(to)
+	build.release()
+
+
+func _count(id: String) -> int:
+	return GameState.building.filter(func(entry: Dictionary) -> bool: return entry["piece"] == id).size()
+
+
 func _test_in_scene() -> void:
 	GameState.new_game()
+	GameState.coins = 3000
+	GameState.reputation = 50
+	GameState.minerals = {"madeira": 99, "pedra": 99, "carvao": 9, "ferro": 9, "cobre": 9}
 	var scene: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	for _index in range(3):
 		await physics_frame
-	var lot: BuildSite = scene.sites[0]
 	var build: BuildMode = scene.build
-	await _stand(scene, Vector3(17.0, 0.0, 26.5))
-	await _press(scene, "build_mode")
-	_check(not build.is_active(), "no terreno dos outros não se constrói")
-	GameState.properties.assign(["taverna", "terreno"])
-	GameState.coins = 3000
-	GameState.minerals = {"madeira": 99, "pedra": 99, "carvao": 9, "ferro": 9, "cobre": 9}
-	await _press(scene, "build_mode")
-	_check(build.is_active() and build.panel.is_open(), "B abre o catálogo no terreno")
-	build.panel.close()
+	var site: BuildSite = scene.site
+	await _key("build_mode")
+	_check(build.is_active() and build.panel.is_open(), "B sobe a vista e abre a barra das peças")
+	# O teste aponta para onde quer, não para o mouse.
+	build.set_process(false)
 
-	# Ergue a sala de verdade, olhando para cada borda de dentro dela.
-	await _stand(scene, Vector3(15.0, 0.0, 27.0))
-	for wanted: Dictionary in _room():
-		build.take_piece(BuildRules.piece_of(wanted))
-		var at := lot.position + Vector3(wanted["x"], 0.0, wanted["z"])
-		await _look(scene, at)
-		await process_frame
-		var got := build.entry
-		_check(got.get("x") == float(wanted["x"]) and got.get("z") == float(wanted["z"]), "a mira encaixa %s: %s" % [wanted, got])
-		await _press(scene, "interact")
-	_check(lot.layout().size() == 8, "as 8 peças entram: %d (%s)" % [lot.layout().size(), build.problem])
-	_check(lot.find_children("Roof", "", true, false).size() == 1, "o telhado aparece quando a sala fecha")
-	_check(build.piece != null, "a peça continua na mão para pôr outra")
-	await _press(scene, "build_cancel")
+	# Compra o pedaço ao lado e estende o salão para ele, arrastando.
+	build.take_piece(Catalog.piece("parede_reboco"))
+	_drag(build, Vector2(8, 0), Vector2(14, 6), true)
+	_check(_count("parede_reboco") == 6, "não se constrói no terreno dos outros")
+	build.let_go()
+	var coins := GameState.coins
+	_drag(build, Vector2(12, 4))
+	_check(GameState.owns_parcel(1) and GameState.coins == coins - 150, "um clique compra o pedaço vizinho")
+	build.take_piece(Catalog.piece("parede_reboco"))
+	coins = GameState.coins
+	_drag(build, Vector2(8, 0), Vector2(14, 6), true)
+	_check(site.inside.size() == 16 + 9, "arrastar com Shift fecha a sala nova: %d" % site.inside.size())
+	_check(GameState.coins < coins, "e cobra a fileira")
+	await _key("build_cancel")
 	_check(build.piece == null and build.is_active(), "X larga a peça e continua construindo")
 
-	# Pendura uma tocha por dentro, tenta tirar a parede dela e troca a tocha de lugar.
-	build.take_piece(Catalog.piece("tocha_de_parede"))
-	await _look(scene, lot.position + Vector3(4.0, 1.6, 1.0))
+	# Derruba uma parede do meio, desfaz e refaz.
+	build.take_hammer()
+	var walls := _count("parede_reboco")
+	coins = GameState.coins
+	_drag(build, Vector2(8, 5))
+	_check(_count("parede_reboco") == walls - 1 and site.inside.size() == 25, "a marreta derruba a parede, e o telhado continua")
+	build.undo()
+	_check(_count("parede_reboco") == walls and GameState.coins == coins, "desfazer devolve a parede e as moedas")
+	build.take_hammer()
+	_drag(build, Vector2(8, 5))
+	_drag(build, Vector2(0, 3))
+	_check(_count("porta_madeira") == 1, "a porta da rua não cai")
+	_drag(build, Vector2(7, 7.5))
+	_check(_count("pia") <= 1, "a pia não se duplica")
+	if _count("pia") == 0:
+		build.undo()
+
+	# Troca uma parede por janela com um clique, sem tirar antes.
+	build.take_piece(Catalog.piece("janela_arco"))
+	_drag(build, Vector2(14, 3))
+	_check(_count("janela_arco") == 1 and site.inside.size() == 25, "a janela entra no lugar da parede")
+
+	# Muda uma mesa de lugar, de graça.
+	build.let_go()
+	coins = GameState.coins
+	_drag(build, Vector2(4.5, 4.5))
+	_check(build.piece != null and build.piece.id == "mesa_2_lugares", "um clique pega a mesa")
+	_drag(build, Vector2(10.5, 2.5))
+	_check(GameState.coins == coins and scene.tables.size() == 2, "mudar de lugar é de graça")
+	var moved := false
+	for table in scene.tables:
+		moved = moved or table.position.x > 8.0
+	_check(moved, "e a mesa do turno vai junto")
+
+	# Com o mouse de verdade: o clique na tela acha a mesa, e o botão direito larga.
+	build.let_go()
+	root.size = Vector2i(1600, 900)
 	await process_frame
-	await _press(scene, "interact")
-	_check(lot.layout().size() == 9 and lot.layout()[8]["piece"] == "tocha_de_parede" and int(lot.layout()[8]["turn"]) == 3, "a tocha fica do lado de dentro: %s %s" % [lot.layout().back(), build.problem])
-	await _press(scene, "build_cancel")
-	await physics_frame
-	await _look(scene, lot.position + Vector3(4.0, 0.4, 1.0))
-	await process_frame
-	_check(build.target == 6, "a mira acha a parede: %d" % build.target)
-	await _press(scene, "build_remove")
-	_check(lot.layout().size() == 9, "não se desmonta a parede com algo pendurado")
-	await _look(scene, lot.position + Vector3(4.0, 1.7, 1.0))
-	await process_frame
-	_check(build.target == 8, "a mira acha a tocha: %d" % build.target)
-	var coins := GameState.coins
-	await _press(scene, "interact")
-	_check(build.piece != null and lot.layout().size() == 8, "E pega a tocha")
-	await _press(scene, "build_cancel")
-	_check(lot.layout().size() == 9 and GameState.coins == coins, "largar a devolve ao lugar, de graça")
-	await physics_frame
-	await process_frame
-	await process_frame
-	await _press(scene, "build_remove")
-	_check(lot.layout().size() == 8 and GameState.coins == coins + 15, "G desmonta e devolve metade")
+	build._move_camera(100.0)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = build._camera.unproject_position(Vector3(10.5, 0.8, 2.5))
+	click.global_position = click.position
+	root.push_input(click, true)
+	_check(build.piece != null and build.piece.id == "mesa_2_lugares", "o clique na tela pega a mesa em %s" % click.position)
+	click = click.duplicate()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	root.push_input(click, true)
+	_check(build.piece == null and scene.tables.size() == 2, "o botão direito a devolve ao lugar")
+
+	# Uma mesa no quintal novo.
+	build.let_go()
+	build.take_piece(Catalog.piece("mesa_de_quintal"))
+	_drag(build, Vector2(11.5, 7.2))
+	_check(scene.tables.size() == 3, "a mesa de quintal também recebe clientes")
+	await _key("build_mode")
+	_check(not build.is_active() and not build.panel.is_open(), "B de novo volta a andar")
+	print("falta para abrir: ", site.missing)
 
 	# As paredes seguram o garçom, e pela porta ele passa.
-	build.stop()
-	await _stand(scene, Vector3(14.0, 0.0, 27.0))
-	_check(scene.player.test_move(scene.player.global_transform, Vector3(-3.0, 0.0, 0.0)), "a parede barra")
-	_check(not scene.player.test_move(scene.player.global_transform, Vector3(0.0, 0.0, -3.0)), "pela porta se passa")
-
-	# Na taverna: as regras do salão.
-	await _stand(scene, Vector3(8.0, 0.0, 6.0))
-	await _press(scene, "build_mode")
-	_check(build.is_active() and build.site == scene.sites[1], "com a escritura, B constrói na taverna")
-	build.panel.close()
-	var tavern: BuildSite = scene.sites[1]
-	var barrel := Catalog.piece("barril")
-	_check(scene._build_problem(tavern, barrel, _entry("barril", 4.5, 3.5)) != "", "nada em cima das mesas")
-	_check(scene._build_problem(tavern, barrel, _entry("barril", 1.5, 3.5)) != "", "nem na frente da porta")
-	_check(scene._build_problem(tavern, barrel, _entry("barril", 8.5, 12.5)) != "", "nem no corredor do balcão")
-	_check(scene._build_problem(tavern, barrel, _entry("barril", 6.5, 6.5)) == "", "no meio do salão pode")
-	# Uma parede de fora a fora corta o caminho até o balcão; com uma passagem, não.
-	for x in range(1, 15, 2):
-		tavern.layout().append(_entry("parede_pedra", x, 6))
-	tavern.refresh()
 	await physics_frame
-	var last := _entry("parede_pedra", 15, 6)
-	_check(scene._build_path_problem(tavern, Catalog.piece("parede_pedra"), last) != "", "a última parede fecharia o salão")
-	var started := Time.get_ticks_msec()
-	var reason: String = scene._build_path_problem(tavern, Catalog.piece("passagem_pedra"), last)
-	_check(reason == "", "uma passagem deixa ir ao balcão: " + reason)
-	print("caminho conferido em %d ms" % (Time.get_ticks_msec() - started))
-	build.stop()
+	await physics_frame
+	scene.player.global_position = Vector3(1.0, 0.0, 1.0)
+	await physics_frame
+	_check(scene.player.test_move(scene.player.global_transform, Vector3(-2.0, 0.0, 0.0)), "a parede barra")
+	scene.player.global_position = Vector3(1.0, 0.0, 3.0)
+	await physics_frame
+	_check(not scene.player.test_move(scene.player.global_transform, Vector3(-2.5, 0.0, 0.0)), "pela porta se passa")
 	GameState.new_game()
 	scene.queue_free()
 	await process_frame

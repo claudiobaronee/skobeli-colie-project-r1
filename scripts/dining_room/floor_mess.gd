@@ -26,7 +26,7 @@ static func spawn(parent: Node3D, spot: Vector3, p_kind: Kind) -> FloorMess:
 	mess.kind = p_kind
 	mess.name = "Spill" if p_kind == Kind.SPILL else "Crumbs"
 	parent.add_child(mess)
-	mess.global_position = Vector3(spot.x, 0.0, spot.z)
+	mess.global_position = Vector3(spot.x, 0.015, spot.z)
 	mess.rotation.y = randf() * TAU
 	return mess
 

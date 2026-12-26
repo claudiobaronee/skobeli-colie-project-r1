@@ -13,8 +13,8 @@ extends Node3D
 ## galerias e os túneis têm chão de rocha bruta, e CaveHalls enfeita as
 ## cavernas.
 
-const SCALE := DungeonTavern.TILE_SCALE
-const WALL_HEIGHT_SCALE := DungeonTavern.WALL_HEIGHT_SCALE
+const SCALE := 0.5
+const WALL_HEIGHT_SCALE := 0.6
 const WALL_HEIGHT := 4.0 * WALL_HEIGHT_SCALE
 const WALL_THICKNESS := 0.5
 const TORCH_COLOR := DungeonTavern.TORCH_COLOR

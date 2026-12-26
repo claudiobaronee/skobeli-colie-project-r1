@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ShopData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/shop_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "hospedaria"
+name = "Hospedaria"
+place = "hospedaria"
+owner_name = "Dona Celeste"
+owner_model = "Mage.glb"
+greeting = "Vinte anos cozinhando para viajante. Tenho umas receitas guardadas, se você cuidar bem delas."
+goods = [{"item":"ensopado_de_coelho","amount":1,"price":120,"daily":1}, {"item":"ensopado_de_cogumelo","amount":1,"price":150,"daily":1}, {"item":"torta_de_amora","amount":1,"price":180,"daily":1}]

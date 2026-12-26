@@ -121,62 +121,45 @@ func _test_old_menu_save() -> void:
 
 func _test_upgrades() -> void:
 	GameState.new_game()
-	var small := Catalog.upgrade("mesa_2_lugares")
-	var big := Catalog.upgrade("mesa_4_lugares")
-	var stove := Catalog.upgrade("fogao_a_lenha")
-	_check(Catalog.upgrades().size() == Catalog.UPGRADE_PATHS.size(), "todas as melhorias carregam")
-	_check(GameState.table_layout.size() == GameState.START_TABLES.size(), "o salão começa com as mesas iniciais")
-	GameState.coins = small.cost - 1
-	_check(not GameState.buy_table(small, Vector2(14.5, 3.5)), "sem moedas não compra")
+	var small := {"piece": "mesa_2_lugares", "x": 1.5, "z": 1.5, "turn": 1}
+	var stove := Catalog.piece("fogao_a_lenha")
+	_check(GameState.tables().size() == 2, "o restaurante começa com 2 mesas")
+	GameState.coins = 0
+	GameState.minerals = {"madeira": 99, "pedra": 99, "ferro": 9}
+	_check(not GameState.build_piece(small), "sem moedas não compra")
 	GameState.coins = 1000
-	_check(GameState.buy_table(small, Vector2(14.5, 3.5)), "compra a mesa")
-	_check(GameState.buy_table(small, Vector2(14.5, 10.0)), "mesas se compram mais de uma vez")
-	_check(GameState.coins == 1000 - 2 * small.cost, "as mesas saem do cofre")
-	_check(not GameState.buy_table(big, Vector2(1.0, 1.0)), "sem reputação não compra")
-	_check(not GameState.buy_upgrade(small), "mesa não se compra sem lugar")
+	_check(GameState.build_piece(small) and GameState.tables().size() == 3, "compra a mesa")
+	_check(GameState.coins == 1000 - Catalog.piece("mesa_2_lugares").cost, "a mesa sai do cofre")
+	_check(stove.min_reputation == 0 or GameState.why_not_build(stove) != "", "sem reputação não compra o fogão")
 	GameState.reputation = stove.min_reputation
-	_check(GameState.buy_upgrade(stove), "compra o fogão com reputação")
-	_check(not GameState.buy_upgrade(stove), "o fogão só se compra uma vez")
-	_check(is_equal_approx(GameState.prep_multiplier(), stove.prep_multiplier), "o fogão acelera o preparo")
+	_check(GameState.build_piece({"piece": stove.id, "x": 2.0, "z": 5.5, "turn": 0}), "compra o fogão com reputação")
+	_check(GameState.why_not_build(stove) != "", "o fogão só se compra uma vez")
+	_check(is_equal_approx(GameState.prep_multiplier(), stove.prep_multiplier) and stove.prep_multiplier < 1.0, "o fogão acelera o preparo")
 	var order := Order.new(1, Catalog.recipe("prato_executivo"), 2)
 	_check(is_equal_approx(order.prep_total, order.dish.prep_time * stove.prep_multiplier), "o pedido usa o tempo com o fogão")
-	GameState.move_table(0, Vector2(5.0, 4.0))
+	GameState.save_game()
 	var saved := JSON.stringify(GameState.to_dict())
-	GameState.upgrades.clear()
-	GameState.table_layout.clear()
+	GameState.building.clear()
 	GameState.load_game()
-	_check(JSON.stringify(GameState.to_dict()) == saved, "melhorias e mesas ficam no save")
-	_check(is_equal_approx(GameState.table_layout[0]["x"], 5.0), "a mesa movida fica no lugar novo")
-	while GameState.table_layout.size() < GameState.max_tables():
-		GameState.table_layout.append({"x": 0.0, "z": 0.0, "capacity": 2})
-	_check(GameState.why_not_buy(small) != "", "com o salão cheio não compra mais mesa")
+	_check(JSON.stringify(GameState.to_dict()) == saved, "as peças ficam no save")
 	# Modo debug: compra sem gastar e sem reputação.
+	GameState.new_game()
 	GameState.coins = 0
-	GameState.reputation = 0
-	GameState.table_layout = GameState.START_TABLES.duplicate(true)
 	GameState.toggle_debug()
-	_check(GameState.buy_table(big, Vector2(1.0, 1.0)) and GameState.coins == 0, "no modo debug compra sem gastar")
+	_check(GameState.build_piece({"piece": "mesa_4_lugares", "x": 2.0, "z": 5.0, "turn": 0}) and GameState.coins == 0, "no modo debug compra sem gastar")
 	GameState.toggle_debug()
-	_check(not GameState.buy_table(big, Vector2(1.0, 1.0)), "sem o modo debug volta a pedir moedas")
+	_check(GameState.why_not_build(Catalog.piece("mesa_4_lugares")) != "", "sem o modo debug volta a pedir moedas")
 	_test_debug_mode()
 	# Um save da versão 2: as estrelas eram de 0 a 3 e passam a valer de 0 a 5.
 	GameState.from_dict({"version": 2, "reputation": 6})
 	_check(GameState.reputation == 10 and GameState.star_history.is_empty(), "reputação antiga vai para a escala de 5 estrelas")
-	# Um save da versão 1, com as mesas de lugar fixo.
-	GameState.from_dict({"version": 1, "upgrades": ["mesa_parede_direita", "fogao_a_lenha"]})
-	_check(GameState.table_layout.size() == GameState.START_TABLES.size() + 1 and GameState.owns("fogao_a_lenha"), "save antigo vira o formato novo")
-	# Ampliações: uma depois da outra, alargam o salão e deixam mais mesas.
+	# Um save de antes do restaurante de peças: recomeça na casinha, com o que ele
+	# tinha gasto em melhorias e propriedades de volta no cofre, menos a dívida.
+	GameState.from_dict({"version": 5, "day": 9, "coins": 100, "upgrades": ["fogao_a_lenha"], "properties": ["taverna"], "debt": 20,
+		"buildings": {"terreno": [{"piece": "parede_reboco", "x": 1.0, "z": 0.0, "turn": 0}]}})
+	_check(GameState.coins == 100 + 120 + 1800 + 25 - 20, "o save antigo recebe o que gastou: %d" % GameState.coins)
+	_check(GameState.day == 9 and GameState.building.size() == GameState.START_BUILDING.size() and GameState.parcels == ([0] as Array[int]), "e começa na casinha")
 	GameState.new_game()
-	GameState.coins = 1000
-	GameState.reputation = 20
-	var wing := Catalog.upgrade("ampliacao_1")
-	var hall := Catalog.upgrade("ampliacao_2")
-	_check(is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH), "o salão começa sem ampliação")
-	_check(not GameState.buy_upgrade(hall), "a segunda ampliação pede a primeira")
-	GameState.minerals["madeira"] = 200
-	_check(GameState.buy_upgrade(wing) and is_equal_approx(GameState.room_width(), GameState.ROOM_DEPTH + wing.room_extra), "a ampliação alarga o salão")
-	_check(GameState.max_tables() == GameState.MAX_TABLES + wing.extra_tables, "a ampliação deixa mais mesas")
-	_check(GameState.buy_upgrade(hall) and not GameState.buy_upgrade(wing), "cada ampliação se compra uma vez")
 
 
 func _test_tables_in_room() -> void:
@@ -188,67 +171,28 @@ func _test_tables_in_room() -> void:
 	await process_frame
 	await physics_frame
 	_check(scene.planning and not scene.menu_panel.is_open(), "o dia começa sem painel aberto")
-	_check(scene.tables.size() == 6, "o salão começa com 6 mesas")
-	# Comprar uma mesa: ela segue o garçom e só é paga quando ele a deixa.
-	scene.player.global_position = Vector3(8.0, 0.0, 6.0)
-	scene.player.rotation.y = 0.0
-	var coins_before: int = GameState.coins
-	scene._start_buying_table(Catalog.upgrade("mesa_2_lugares"))
-	_check(not scene.placing["valid"], "não cabe em cima das outras mesas: %s" % [scene.placing["spot"]])
-	# Encostada no balcão, não: o corredor do balcão fica livre.
-	scene.player.global_position = Vector3(14.5, 0.0, 9.5)
-	scene._update_placement()
-	_check(not scene.placing["valid"], "não tapa o corredor do balcão: %s" % [scene.placing["spot"]])
-	# Na porta da fila, não.
-	scene.player.global_position = Vector3(2.5, 0.0, 6.0)
-	scene.player.rotation.y = PI
-	scene._update_placement()
-	_check(not scene.placing["valid"], "não tapa a porta: %s %s" % [scene.placing["spot"], scene.placing["problem"]])
-	scene.player.global_position = Vector3(12.8, 0.0, 3.5)
-	scene.player.rotation.y = PI * 0.5
-	scene._update_placement()
-	_check(scene.placing["valid"], "cabe na ponta direita do salão: %s %s" % [scene.placing["spot"], scene.placing["problem"]])
-	scene._confirm_placement()
-	_check(scene.tables.size() == 7 and scene.placing.is_empty(), "a mesa comprada fica no salão")
-	_check(GameState.coins == coins_before - 60, "a mesa é paga ao ser deixada")
-	# Mover uma mesa que já existe e desistir devolve ao lugar.
-	var first: Table = scene.tables[0]
-	var origin: Vector2 = first.position
-	scene._start_moving_table(first)
-	scene._cancel_placement()
-	_check(first.position == origin and scene.table_rigs[0].position == Vector3(origin.x, 0.0, origin.y), "cancelar devolve a mesa")
+	_check(scene.tables.size() == 2, "o restaurante começa com 2 mesas")
+	_check(scene.site.missing.is_empty(), "e pronto para abrir: %s" % [scene.site.missing])
+	GameState.minerals = {"madeira": 99, "pedra": 99}
+	GameState.build_piece({"piece": "mesa_2_lugares", "x": 1.5, "z": 1.0, "turn": 0})
+	scene.site.refresh()
+	_check(scene.tables.size() == 3, "a mesa construída entra no turno")
+	# Sem a pia, o salão não abre.
+	var sink: Dictionary = scene.site.find_role("pia")
+	GameState.building.erase(sink)
+	scene.site.refresh()
+	scene._try_open_restaurant()
+	_check(scene.planning and scene.hud._notice.visible, "sem a pia, o salão não abre e o aviso diz por quê")
+	GameState.building.append(sink)
+	scene.site.refresh()
+	GameState.save_game()
 	scene.queue_free()
 	await process_frame
 	var again: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(again)
 	await process_frame
-	_check(again.tables.size() == 7, "a mesa comprada continua no dia seguinte")
-	# Ampliar o salão: a parede da direita vai para longe e cabe mesa lá.
 	await physics_frame
-	again.player.global_position = Vector3(15.0, 0.0, 6.0)
-	again.player.rotation.y = PI * 0.5
-	again._start_buying_table(Catalog.upgrade("mesa_2_lugares"))
-	_check(not again.placing["valid"], "sem ampliação a mesa não passa da parede: %s" % [again.placing["spot"]])
-	again._cancel_placement()
-	var wing := Catalog.upgrade("ampliacao_1")
-	GameState.minerals["madeira"] = 200
-	_check(GameState.buy_upgrade(wing), "compra a ampliação")
-	again._on_upgrade_bought(wing)
-	await physics_frame
-	_check(is_equal_approx(again.room_width, GameState.ROOM_DEPTH + wing.room_extra), "o salão fica mais largo")
-	again.player.global_position = Vector3(16.5, 0.0, 6.0)
-	again._start_buying_table(Catalog.upgrade("mesa_2_lugares"))
-	_check(again.placing["valid"], "na parte nova do salão cabe mesa: %s %s" % [again.placing["spot"], again.placing["problem"]])
-	again._cancel_placement()
-	# A imagem do baú monta sem erro para todas as melhorias.
-	for upgrade in Catalog.upgrades():
-		var preview := UpgradePreview.make(upgrade, Vector2i(64, 40))
-		_check(preview.get_child_count() == 1, "imagem de %s" % upgrade.id)
-		preview.free()
-	again.upgrade_panel.open()
-	await process_frame
-	_check(again.upgrade_panel._cards.get_child_count() == Catalog.upgrades().size(), "o baú mostra um cartão por melhoria")
-	again.upgrade_panel.close()
+	_check(again.tables.size() == 3, "a mesa continua no dia seguinte")
 	# A bancada de trabalho lá fora: perto dela, E abre o craft, que gasta o
 	# que está no baú de casa.
 	_check(again.find_child("Workbench", true, false) != null, "a bancada de trabalho fica do lado de fora")
@@ -284,11 +228,10 @@ func _test_order_uses_pantry() -> void:
 	_check(scene.escorted == null and scene.guest_queue.position_of(group) == 1, "o grupo volta para o começo da fila")
 	scene._lead_group(group)
 	scene._update_escorted(0.1)
-	# O jogador escolhe a mesa: aqui, a última de quatro lugares (o jogo
-	# escolheria a menor que serve).
+	# O jogador escolhe a mesa: aqui, a última.
 	var table: Table = null
 	for candidate in scene.tables:
-		if candidate.capacity == 4:
+		if candidate.capacity >= 2:
 			table = candidate
 	scene._seat_escorted(table)
 	_check(table != null and table.group == group and scene.escorted == null, "o grupo senta na mesa escolhida")
@@ -370,7 +313,6 @@ func _test_debug_mode() -> void:
 	for tool_id in GameState.DEBUG_HOTBAR:
 		_check(GameState.hotbar.has(tool_id), "no modo debug a barra tem " + tool_id)
 	_check(Menu.from_board([stew] as Array[RecipeData]).choose_for(GuestGroup.PROFILE_HURRIED, 2, GameState.usable_pantry()) != null, "no modo debug o cliente pode pedir qualquer prato")
-	_check(GameState.why_not_buy(Catalog.upgrade("ampliacao_2")) == "", "no modo debug a segunda ampliação não pede a primeira")
 	_check(GameState.consume(stew, 4), "no modo debug servir não gasta")
 	_check(GameState.use_tool("tocha_de_carvao"), "no modo debug a tocha não gasta")
 	_check(GameState.buy_pack(Catalog.ingredient("carne")), "no modo debug o fornecedor não muda a despensa")

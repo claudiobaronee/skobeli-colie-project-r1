@@ -40,6 +40,9 @@ const TRANSITIONS := {
 
 var index: int
 var position: Vector2
+## O giro da mesa, que as cadeiras acompanham, e o chão que ela ocupa com elas.
+var yaw := 0.0
+var area: Rect2
 ## Quantos lugares a mesa tem; só cabe grupo até esse tamanho.
 var capacity: int
 var state: State = State.FREE
@@ -61,6 +64,7 @@ var _staying_for_drink := false
 func _init(p_index: int, p_position: Vector2, p_capacity: int) -> void:
 	index = p_index
 	position = p_position
+	area = Rect2(p_position - Vector2.ONE * 0.5, Vector2.ONE)
 	capacity = p_capacity
 
 

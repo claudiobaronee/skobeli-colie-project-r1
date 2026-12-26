@@ -1,7 +1,7 @@
 class_name GameState
 extends RefCounted
 ## O progresso que passa de um dia para o outro: o cofre, a reputação, a
-## despensa, as receitas conhecidas, o quadro do cardápio e as melhorias. Tudo é estático
+## despensa, as receitas conhecidas, o quadro do cardápio, o terreno e a construção. Tudo é estático
 ## (GameState.coins, GameState.buy_pack(...)), então qualquer cena lê e muda
 ## o mesmo estado sem precisar de autoload, e nenhuma cena guarda progresso
 ## sozinha. O save é lido no primeiro uso da classe. Rodando pelo editor (F5 ou
@@ -17,7 +17,7 @@ const EDITOR_SAVE_PATH := "user://save_editor.json"
 ## Onde o jogo salva. Os testes trocam por outro arquivo para não mexer no
 ## save de quem joga.
 static var save_path := SAVE_PATH
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 ## Quantos pratos cabem no quadro do cardápio de um turno.
 const BOARD_SLOTS := 3
 ## O fornecedor vende em pacotes.
@@ -32,36 +32,61 @@ const START_PANTRY := {
 	"especiarias": 3,
 }
 const START_RECIPES: Array[String] = ["prato_executivo"]
-## As mesas do salão no primeiro dia: (x, z) e lugares. A fileira da frente
-## tem mesas de dois lugares e a do fundo, de quatro.
-const START_TABLES: Array[Dictionary] = [
-	{"x": 4.0, "z": 3.3, "capacity": 2},
-	{"x": 8.0, "z": 3.3, "capacity": 2},
-	{"x": 12.0, "z": 3.3, "capacity": 2},
-	{"x": 4.0, "z": 8.8, "capacity": 4},
-	{"x": 8.0, "z": 8.8, "capacity": 4},
-	{"x": 12.0, "z": 8.8, "capacity": 4},
+## O terreno do restaurante: um quadrado de PLOT metros, em PARCELS por PARCELS
+## pedaços de PARCEL metros, com o canto em (0, 0). A porta da rua fica no lado oeste.
+const PLOT := 24.0
+const PARCEL := 8.0
+const PARCELS := 3
+## O pedaço em que está a casinha do primeiro dia (coluna + linha * PARCELS).
+const START_PARCEL := 0
+## O preço do segundo pedaço, do terceiro e assim por diante.
+const PARCEL_PRICES: Array[int] = [150, 260, 420, 620, 880, 1200, 1600, 2100]
+## A casinha do primeiro dia, peça por peça (veja BuildRules).
+const START_BUILDING: Array[Dictionary] = [
+	{"piece": "parede_reboco", "x": 0.0, "z": 1.0, "turn": 3},
+	{"piece": "porta_madeira", "x": 0.0, "z": 3.0, "turn": 3},
+	{"piece": "parede_reboco", "x": 0.0, "z": 5.0, "turn": 3},
+	{"piece": "parede_trelica", "x": 0.0, "z": 7.0, "turn": 3},
+	{"piece": "parede_reboco", "x": 1.0, "z": 0.0, "turn": 2},
+	{"piece": "janela_venezianas", "x": 3.0, "z": 0.0, "turn": 2},
+	{"piece": "janela_venezianas", "x": 5.0, "z": 0.0, "turn": 2},
+	{"piece": "parede_reboco", "x": 7.0, "z": 0.0, "turn": 2},
+	{"piece": "parede_reboco", "x": 8.0, "z": 1.0, "turn": 1},
+	{"piece": "janela_venezianas", "x": 8.0, "z": 3.0, "turn": 1},
+	{"piece": "parede_reboco", "x": 8.0, "z": 5.0, "turn": 1},
+	{"piece": "parede_trelica", "x": 8.0, "z": 7.0, "turn": 1},
+	{"piece": "parede_trelica", "x": 1.0, "z": 8.0, "turn": 0},
+	{"piece": "parede_trelica", "x": 3.0, "z": 8.0, "turn": 0},
+	{"piece": "parede_trelica", "x": 5.0, "z": 8.0, "turn": 0},
+	{"piece": "parede_trelica", "x": 7.0, "z": 8.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 1.0, "z": 1.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 1.0, "z": 3.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 1.0, "z": 5.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 1.0, "z": 7.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 3.0, "z": 1.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 3.0, "z": 3.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 3.0, "z": 5.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 3.0, "z": 7.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 5.0, "z": 1.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 5.0, "z": 3.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 5.0, "z": 5.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 5.0, "z": 7.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 7.0, "z": 1.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 7.0, "z": 3.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 7.0, "z": 5.0, "turn": 0},
+	{"piece": "piso_tabuas", "x": 7.0, "z": 7.0, "turn": 0},
+	{"piece": "barril_de_cerveja", "x": 1.0, "z": 7.5, "turn": 2},
+	{"piece": "balcao_da_cozinha", "x": 4.0, "z": 7.5, "turn": 2},
+	{"piece": "pia", "x": 7.0, "z": 7.5, "turn": 2},
+	{"piece": "chaleira", "x": 7.5, "z": 5.5, "turn": 3},
+	{"piece": "manequim", "x": 7.5, "z": 0.5, "turn": 0},
+	{"piece": "lousa", "x": 0.0, "z": 5.0, "turn": 1},
+	{"piece": "mesa_2_lugares", "x": 4.5, "z": 1.5, "turn": 1},
+	{"piece": "mesa_2_lugares", "x": 4.5, "z": 4.5, "turn": 1},
+	{"piece": "tocha_de_parede", "x": 8.0, "z": 1.0, "turn": 3},
+	{"piece": "tocha_de_parede", "x": 0.0, "z": 1.0, "turn": 3},
+	{"piece": "tocha_de_parede", "x": 0.0, "z": 5.0, "turn": 3},
 ]
-## Quantas mesas cabem no salão sem ampliação, contando as compradas.
-const MAX_TABLES := 10
-## O salão sem ampliação é um quadrado de ROOM_DEPTH metros; as ampliações
-## o alargam para a direita (veja room_width()).
-const ROOM_DEPTH := 16.0
-
-## O aluguel da taverna, enquanto ela é do Barão: começa no dia RENT_FIRST_DAY,
-## e sobe RENT_STEP a cada RENT_STEP_DAYS dias, até RENT_MAX.
-const RENT_FIRST_DAY := 3
-const RENT_BASE := 60
-const RENT_STEP := 10
-const RENT_STEP_DAYS := 3
-const RENT_MAX := 180
-## Os juros por dia sobre a dívida que sobrou da véspera.
-const DEBT_INTEREST := 0.1
-## O que a cobrança nunca leva do cofre, para dar para comprar ingredientes.
-const RENT_SPARES := 35
-## Quanto cada compra encarece as propriedades que faltam.
-const PRICE_GROWTH := 1.1
-const TAVERN := "taverna"
 
 static var day := 1
 static var coins := START_COINS
@@ -80,12 +105,6 @@ static var minerals: Dictionary = {}
 static var known_recipes: Array[String] = []
 ## As receitas escolhidas para o próximo turno, na ordem do quadro.
 static var menu_board: Array[String] = []
-## As melhorias únicas compradas (como o fogão), na ordem da compra. As mesas
-## compradas entram em table_layout.
-static var upgrades: Array[String] = []
-## Onde está cada mesa do salão: {"x", "z", "capacity"}. O jogador move as
-## mesas e posiciona as compradas antes de abrir o salão.
-static var table_layout: Array[Dictionary] = []
 ## Quantas vezes o garçom já desceu à masmorra: cada descida tem o seu andar.
 static var dungeon_trips := 0
 ## Sorteada no jogo novo; com o dia, dá a semente do andar da masmorra.
@@ -124,15 +143,12 @@ static var debug_mode := false
 ## No modo debug, se os mobs da masmorra tiram vida (F2). Volta a false sempre
 ## que o F1 liga ou desliga.
 static var debug_damage := false
-## As propriedades compradas (ids de PropertyData), na ordem da compra.
-static var properties: Array[String] = []
-## O que se deve ao Barão.
-static var debt := 0
-## O primeiro dia em que se cobra aluguel.
-static var rent_from_day := RENT_FIRST_DAY
-## O que o jogador construiu: id do lugar (BuildSite) -> lista de peças, cada uma
-## {"piece", "x", "z", "turn"} no espaço do lote (BuildRules).
-static var buildings: Dictionary = {}
+## Os pedaços de terreno comprados (coluna + linha * PARCELS), na ordem da compra.
+static var parcels: Array[int] = [START_PARCEL]
+## O restaurante, peça por peça: {"piece", "x", "z", "turn"} (BuildRules).
+static var building: Array = []
+## O que já se comprou hoje nas lojas: "loja/coisa" -> quantas vezes.
+static var shop_sold: Dictionary = {}
 ## As cartas da história já lidas (ids de Story).
 static var letters_read: Array[String] = []
 ## Quanto o modo debug mostra de cada ingrediente, mineral e tocha.
@@ -162,13 +178,10 @@ static func new_game() -> void:
 	known_recipes = START_RECIPES.duplicate()
 	menu_board = START_RECIPES.duplicate()
 	menu_board.resize(mini(menu_board.size(), BOARD_SLOTS))
-	upgrades.clear()
-	table_layout = START_TABLES.duplicate(true)
-	properties.clear()
-	debt = 0
-	rent_from_day = RENT_FIRST_DAY
+	parcels.assign([START_PARCEL])
+	building = START_BUILDING.duplicate(true)
+	shop_sold = {}
 	letters_read.clear()
-	buildings = {}
 	dungeon_trips = 0
 	hand_slot = -1
 	arrow_id = ""
@@ -257,11 +270,7 @@ static func consume(recipe: RecipeData, portions: int) -> bool:
 
 
 static func pack_price(ingredient: IngredientData) -> int:
-	var full := ingredient.supplier_price * SUPPLIER_PACK
-	var discount := 0.0
-	for item in owned_properties():
-		discount = maxf(discount, item.supplier_discount)
-	return ceili(float(full) * (1.0 - discount))
+	return ingredient.supplier_price * SUPPLIER_PACK
 
 
 ## Compra um pacote do fornecedor com as moedas do cofre. No modo debug a
@@ -326,110 +335,72 @@ static func coins_text() -> String:
 	return "∞ (debug)" if debug_mode else "$%d" % coins
 
 
-# --- Melhorias ----------------------------------------------------------------
+# --- Lojas do vilarejo --------------------------------------------------------
 
-static func owns(upgrade_id: String) -> bool:
-	return upgrades.has(upgrade_id)
-
-
-## Por que a melhoria não pode ser comprada agora, ou "" se pode.
-static func why_not_buy(upgrade: UpgradeData) -> String:
-	if upgrade.kind != UpgradeData.Kind.TABLE and owns(upgrade.id):
-		return "Comprada"
-	if upgrade.kind == UpgradeData.Kind.TABLE and table_layout.size() >= max_tables():
-		return "Salão cheio"
-	if upgrade.requires != "" and not owns(upgrade.requires) and not debug_mode:
-		var before := Catalog.upgrade(upgrade.requires)
-		return "Antes: %s" % (before.name if before != null else upgrade.requires)
-	if reputation < upgrade.min_reputation and not debug_mode:
-		return "Precisa de %d estrelas" % upgrade.min_reputation
-	if debt > 0 and not debug_mode:
-		return "Pague a dívida antes"
-	if not can_afford(upgrade.cost):
-		return "Faltam $%d" % (upgrade.cost - coins)
-	return _missing_materials(upgrade.materials, {}).trim_suffix(".")
+## Quantas vezes ainda se compra isto hoje.
+static func shop_left(shop: ShopData, good: Dictionary) -> int:
+	return maxi(int(good["daily"]) - int(shop_sold.get(shop.id + "/" + String(good["item"]), 0)), 0)
 
 
-static func can_buy(upgrade: UpgradeData) -> bool:
-	return why_not_buy(upgrade) == ""
+## Por que não dá para comprar agora, ou "" se dá.
+static func why_not_shop(shop: ShopData, good: Dictionary) -> String:
+	var item_id := String(good["item"])
+	if known_recipes.has(item_id):
+		return "Você já sabe"
+	var item := Catalog.tool(item_id)
+	if item != null and not item.stacks() and tool_count(item_id) > 0:
+		return "Você já tem"
+	if shop_left(shop, good) <= 0:
+		return "Volte amanhã"
+	if not can_afford(int(good["price"])):
+		return "Faltam $%d" % (int(good["price"]) - coins)
+	return ""
 
 
-## Compra uma melhoria única (as mesas usam buy_table).
-static func buy_upgrade(upgrade: UpgradeData) -> bool:
-	if upgrade.kind == UpgradeData.Kind.TABLE or not can_buy(upgrade):
+## Compra uma vez a coisa da banca. A receita se aprende na hora, e o ingrediente
+## que ensina uma receita ensina também quando vem da loja: as novas estão em
+## `learned`, se vier.
+static func buy_good(shop: ShopData, good: Dictionary, learned: Array[RecipeData] = []) -> bool:
+	if why_not_shop(shop, good) != "":
 		return false
-	_spend(upgrade.cost)
-	if not debug_mode:
-		_spend_materials(upgrade.materials, {})
-	var old_width := room_width()
-	upgrades.append(upgrade.id)
-	for entry: Dictionary in building(TAVERN):
-		# O que estava pendurado na parede da direita vai junto com ela.
-		if is_equal_approx(float(entry["x"]), old_width):
-			entry["x"] = room_width()
+	_spend(int(good["price"]))
+	var item_id := String(good["item"])
+	var key := shop.id + "/" + item_id
+	shop_sold[key] = int(shop_sold.get(key, 0)) + 1
+	var amount := int(good["amount"])
+	if Catalog.recipe(item_id) != null:
+		known_recipes.append(item_id)
+		learned.append(Catalog.recipe(item_id))
+	elif Catalog.tool(item_id) != null:
+		add_tool(item_id, amount)
+		_put_on_hotbar(item_id)
+	elif Catalog.mineral(item_id) != null:
+		minerals[item_id] = int(minerals.get(item_id, 0)) + amount
+	else:
+		pantry[item_id] = int(pantry.get(item_id, 0)) + amount
+		learned.append_array(_learn_from(item_id))
 	save_game()
 	return true
 
 
-## Compra uma mesa e a põe no salão em `spot` (x, z).
-static func buy_table(upgrade: UpgradeData, spot: Vector2) -> bool:
-	if upgrade.kind != UpgradeData.Kind.TABLE or not can_buy(upgrade):
-		return false
-	_spend(upgrade.cost)
-	table_layout.append({"x": spot.x, "z": spot.y, "capacity": upgrade.table_capacity})
-	save_game()
-	return true
+## As receitas que o ingrediente ensina, na primeira vez que ele aparece.
+static func _learn_from(item_id: String) -> Array[RecipeData]:
+	var learned: Array[RecipeData] = []
+	for recipe in Catalog.recipes():
+		if recipe.learned_from == item_id and not known_recipes.has(recipe.id):
+			known_recipes.append(recipe.id)
+			learned.append(recipe)
+	return learned
 
 
-## A largura do salão (x), contando as ampliações compradas. A profundidade
-## (z) não muda: a cozinha e o balcão ficam sempre no fundo.
-static func room_width() -> float:
-	var width := ROOM_DEPTH
-	for upgrade in owned(UpgradeData.Kind.EXPANSION):
-		width += upgrade.room_extra
-	return width
-
-
-## Quantas mesas cabem no salão, contando as ampliações.
-static func max_tables() -> int:
-	var count := MAX_TABLES
-	for upgrade in owned(UpgradeData.Kind.EXPANSION):
-		count += upgrade.extra_tables
-	return count
-
-
-static func move_table(index: int, spot: Vector2) -> void:
-	if index < 0 or index >= table_layout.size():
-		return
-	table_layout[index]["x"] = spot.x
-	table_layout[index]["z"] = spot.y
-	save_game()
-
-
-## As melhorias compradas de um tipo, na ordem da compra.
-static func owned(kind: UpgradeData.Kind) -> Array[UpgradeData]:
-	var list: Array[UpgradeData] = []
-	for upgrade_id in upgrades:
-		var upgrade := Catalog.upgrade(upgrade_id)
-		if upgrade != null and upgrade.kind == kind:
-			list.append(upgrade)
-	return list
-
-
-## Quanto do tempo normal a cozinha leva para preparar um prato.
-static func prep_multiplier() -> float:
-	var multiplier := 1.0
-	for upgrade in owned(UpgradeData.Kind.KITCHEN):
-		multiplier *= upgrade.prep_multiplier
-	return multiplier
-
+# --- Fim do dia ---------------------------------------------------------------
 
 ## Fecha o dia: o que o turno rendeu vai para o cofre, as estrelas viram
-## reputação e entram na avaliação, as propriedades rendem, o Barão cobra e o
-## jogo salva. Devolve as contas do dia (veja _settle_day).
-static func finish_day(earned: int, stars: int) -> Dictionary:
+## reputação e entram na avaliação, as lojas do vilarejo se enchem de novo e o
+## jogo salva.
+static func finish_day(earned: int, stars: int) -> void:
 	coins += earned
-	var report := _settle_day()
+	shop_sold.clear()
 	reputation += stars
 	star_history.append(stars)
 	while star_history.size() > STAR_HISTORY_DAYS:
@@ -437,7 +408,6 @@ static func finish_day(earned: int, stars: int) -> Dictionary:
 	day += 1
 	day_plan = DayPlan.make(day, world_seed, known_recipes, day_plan)
 	save_game()
-	return report
 
 
 ## A avaliação da taverna agora (0 a 5), pelas estrelas dos últimos dias.
@@ -445,108 +415,51 @@ static func rating() -> float:
 	return Reputation.rating(star_history)
 
 
-# --- Propriedades, aluguel e dívida ---------------------------------------------
+# --- Terreno --------------------------------------------------------------------
 
-static func owns_property(id: String) -> bool:
-	return properties.has(id)
-
-
-static func owned_properties() -> Array[PropertyData]:
-	var list: Array[PropertyData] = []
-	for id in properties:
-		var item := Catalog.property(id)
-		if item != null:
-			list.append(item)
-	return list
+static func owns_parcel(index: int) -> bool:
+	return parcels.has(index)
 
 
-## A cidade inteira já é do jogador.
-static func owns_city() -> bool:
-	return owned_properties().size() == Catalog.properties().size()
+static func parcel_rect(index: int) -> Rect2:
+	return Rect2(Vector2(index % PARCELS, index / PARCELS) * PARCEL, Vector2.ONE * PARCEL)
 
 
-## O preço de hoje: cada propriedade já comprada encarece as que faltam.
-static func property_price(item: PropertyData) -> int:
-	return roundi(float(item.price) * pow(PRICE_GROWTH, properties.size()) / 10.0) * 10
+## O pedaço em que fica o ponto (x, z), ou -1 fora do terreno.
+static func parcel_at(point: Vector2) -> int:
+	if not Rect2(0.0, 0.0, PLOT, PLOT).has_point(point):
+		return -1
+	return int(point.x / PARCEL) + int(point.y / PARCEL) * PARCELS
 
 
-## Por que o dono não vende agora, ou "" se vende.
-static func why_not_buy_property(item: PropertyData) -> String:
-	if owns_property(item.id):
-		return "É sua"
-	# A ordem da história vale também no modo debug.
-	if item.last and properties.size() < Catalog.properties().size() - 1:
-		return "Só depois de todas as outras"
-	if item.needs_tavern and not owns_property(TAVERN):
-		return "Compre a taverna antes"
-	if not debug_mode:
-		if debt > 0:
-			return "Pague a dívida antes"
-		if reputation < item.min_reputation:
-			return "Precisa de %d estrelas" % item.min_reputation
-	if not can_afford(property_price(item)):
-		return "Faltam $%d" % (property_price(item) - coins)
+static func owns_all_land() -> bool:
+	return parcels.size() == PARCELS * PARCELS
+
+
+## O preço de hoje de qualquer pedaço: cada um comprado encarece os outros.
+static func parcel_price() -> int:
+	return PARCEL_PRICES[clampi(parcels.size() - 1, 0, PARCEL_PRICES.size() - 1)]
+
+
+static func why_not_buy_parcel(index: int) -> String:
+	if index < 0 or owns_parcel(index):
+		return "Já é seu"
+	var beside := parcels.any(func(other: int) -> bool:
+		return absi(other % PARCELS - index % PARCELS) + absi(other / PARCELS - index / PARCELS) == 1)
+	if not beside:
+		return "Compre antes o pedaço do lado"
+	if not can_afford(parcel_price()):
+		return "Faltam $%d" % (parcel_price() - coins)
 	return ""
 
 
-static func buy_property(item: PropertyData) -> bool:
-	if why_not_buy_property(item) != "":
+static func buy_parcel(index: int) -> bool:
+	if why_not_buy_parcel(index) != "":
 		return false
-	_spend(property_price(item))
-	properties.append(item.id)
+	_spend(parcel_price())
+	parcels.append(index)
 	save_game()
 	return true
-
-
-## O aluguel cobrado no fim do dia `on_day`; 0 antes da carência acabar ou com a
-## taverna comprada.
-static func rent_on(on_day: int) -> int:
-	if owns_property(TAVERN) or on_day < rent_from_day:
-		return 0
-	return mini(RENT_BASE + RENT_STEP * ((on_day - rent_from_day) / RENT_STEP_DAYS), RENT_MAX)
-
-
-## Paga da dívida o que o cofre der. Devolve quanto pagou.
-static func pay_debt() -> int:
-	var paid := mini(coins, debt)
-	coins -= paid
-	debt -= paid
-	save_game()
-	return paid
-
-
-## Os grupos a mais que as propriedades mandam para a taverna.
-static func extra_groups() -> int:
-	var count := 0
-	for item in owned_properties():
-		count += item.extra_groups
-	return count
-
-
-## Fecha as contas do dia: as propriedades rendem, a dívida da véspera cresce, o
-## aluguel entra na conta e o cofre paga o que der, menos RENT_SPARES. Devolve
-## "income", "goods", "interest", "rent", "paid" e "debt" (o que ficou devendo).
-## No modo debug ninguém cobra.
-static func _settle_day() -> Dictionary:
-	var report := {"income": 0, "goods": {}, "interest": 0, "rent": 0, "paid": 0, "debt": debt}
-	for item in owned_properties():
-		report["income"] += item.daily_coins
-		for good_id: String in item.daily_goods:
-			var amount := int(item.daily_goods[good_id])
-			report["goods"][good_id] = int(report["goods"].get(good_id, 0)) + amount
-			var shelf := minerals if Catalog.mineral(good_id) != null else pantry
-			shelf[good_id] = int(shelf.get(good_id, 0)) + amount
-	coins += int(report["income"])
-	if debug_mode:
-		return report
-	report["interest"] = ceili(float(debt) * DEBT_INTEREST)
-	report["rent"] = rent_on(day)
-	debt += int(report["interest"]) + int(report["rent"])
-	report["paid"] = mini(debt, maxi(coins - RENT_SPARES, 0))
-	coins -= int(report["paid"])
-	debt -= int(report["paid"])
-	report["debt"] = debt
-	return report
 
 
 # --- Construção -----------------------------------------------------------------
@@ -559,31 +472,51 @@ const COMFORT_REPEATS := 3
 const COMFORT_MAX := 0.2
 
 
-## As peças postas num lugar (a própria lista, para mudar no lugar).
-static func building(site: String) -> Array:
-	if not buildings.has(site):
-		buildings[site] = []
-	return buildings[site]
+## As mesas do restaurante, na ordem em que foram postas: {"x", "z", "turn", "seats"}.
+static func tables() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for entry: Dictionary in building:
+		var piece := Catalog.piece(String(entry["piece"]))
+		if piece.seats > 0:
+			list.append({"x": entry["x"], "z": entry["z"], "turn": entry["turn"], "seats": piece.seats})
+	return list
+
+
+## Quanto do tempo normal a cozinha leva para preparar um prato. A mesma peça só
+## ajuda uma vez.
+static func prep_multiplier() -> float:
+	var multiplier := 1.0
+	var counted: Array[String] = []
+	for entry: Dictionary in building:
+		var piece := Catalog.piece(String(entry["piece"]))
+		if not counted.has(piece.id):
+			counted.append(piece.id)
+			multiplier *= piece.prep_multiplier
+	return multiplier
 
 
 ## Por que não dá para fazer a peça agora, ou "" se dá.
 static func why_not_build(piece: PieceData) -> String:
-	if debt > 0 and not debug_mode:
-		return "Pague a dívida antes"
+	if piece.prep_multiplier < 1.0 and building.any(func(entry: Dictionary) -> bool: return entry["piece"] == piece.id):
+		return "Você já tem"
+	if piece.unique:
+		return "Já está no restaurante"
+	if reputation < piece.min_reputation and not debug_mode:
+		return "Precisa de %d estrelas" % piece.min_reputation
 	if not can_afford(piece.cost):
 		return "Faltam $%d" % (piece.cost - coins)
 	return _missing_materials(piece.materials, {}).trim_suffix(".")
 
 
 ## Compra a peça e a põe em `entry`. O encaixe quem confere é o BuildMode.
-static func build_piece(site: String, entry: Dictionary) -> bool:
+static func build_piece(entry: Dictionary) -> bool:
 	var piece := Catalog.piece(String(entry["piece"]))
 	if piece == null or why_not_build(piece) != "":
 		return false
 	_spend(piece.cost)
 	if not debug_mode:
 		_spend_materials(piece.materials, {})
-	building(site).append(entry)
+	building.append(entry)
 	save_game()
 	return true
 
@@ -593,22 +526,36 @@ static func refund(piece: PieceData) -> int:
 	return floori(float(piece.cost) * DISMANTLE_REFUND)
 
 
-static func dismantle(site: String, index: int) -> void:
-	var entry: Dictionary = building(site)[index]
-	building(site).remove_at(index)
+static func dismantle(index: int) -> void:
+	var piece := Catalog.piece(String(building[index]["piece"]))
+	if piece.unique:
+		return
+	building.remove_at(index)
 	if not debug_mode:
-		var piece := Catalog.piece(String(entry["piece"]))
 		coins += refund(piece)
 		for mineral_id: String in piece.materials:
 			minerals[mineral_id] = int(minerals.get(mineral_id, 0)) + int(piece.materials[mineral_id])
 	save_game()
 
 
-## Quanto a gorjeta sobe com os enfeites de um lugar (0,1 = 10%).
-static func comfort(site: String) -> float:
+## Tudo o que uma obra muda, para o Ctrl+Z.
+static func work_snapshot() -> Dictionary:
+	return {"building": building.duplicate(true), "coins": coins, "minerals": minerals.duplicate(), "parcels": parcels.duplicate()}
+
+
+static func restore_work(snapshot: Dictionary) -> void:
+	building = (snapshot["building"] as Array).duplicate(true)
+	coins = int(snapshot["coins"])
+	minerals = (snapshot["minerals"] as Dictionary).duplicate()
+	parcels.assign(snapshot["parcels"])
+	save_game()
+
+
+## Quanto a gorjeta sobe com os enfeites do restaurante (0,1 = 10%).
+static func comfort() -> float:
 	var counted := {}
 	var points := 0
-	for entry: Dictionary in building(site):
+	for entry: Dictionary in building:
 		var piece := Catalog.piece(String(entry["piece"]))
 		counted[piece.id] = int(counted.get(piece.id, 0)) + 1
 		if int(counted[piece.id]) <= COMFORT_REPEATS:
@@ -673,10 +620,7 @@ static func take_wild(key: String, items: Dictionary) -> Array[RecipeData]:
 			minerals[item_id] = int(minerals.get(item_id, 0)) + int(items[item_id])
 			continue
 		pantry[item_id] = int(pantry.get(item_id, 0)) + int(items[item_id])
-		for recipe in Catalog.recipes():
-			if recipe.learned_from == String(item_id) and not known_recipes.has(recipe.id):
-				known_recipes.append(recipe.id)
-				learned.append(recipe)
+		learned.append_array(_learn_from(String(item_id)))
 	save_game()
 	return learned
 
@@ -993,14 +937,11 @@ static func to_dict() -> Dictionary:
 		"minerals": minerals,
 		"known_recipes": known_recipes,
 		"menu_board": menu_board,
-		"upgrades": upgrades,
-		"table_layout": table_layout,
+		"parcels": parcels,
+		"building": building,
+		"shop_sold": shop_sold,
 		"dungeon_trips": dungeon_trips,
-		"properties": properties,
-		"debt": debt,
-		"rent_from_day": rent_from_day,
 		"letters_read": letters_read,
-		"buildings": buildings,
 		"arrow_id": arrow_id,
 		"wilds_taken": wilds_taken,
 		"world_seed": world_seed,
@@ -1018,22 +959,26 @@ static func from_dict(data: Dictionary) -> void:
 	dungeon_trips = int(data.get("dungeon_trips", 0))
 	arrow_id = String(data.get("arrow_id", ""))
 	hand_slot = -1
-	properties.clear()
-	for property_id in data.get("properties", []):
-		if Catalog.property(String(property_id)) != null and not properties.has(String(property_id)):
-			properties.append(String(property_id))
-	debt = maxi(int(data.get("debt", 0)), 0)
-	rent_from_day = int(data.get("rent_from_day", RENT_FIRST_DAY))
+	parcels.assign([START_PARCEL])
+	for index in data.get("parcels", []):
+		if int(index) >= 0 and int(index) < PARCELS * PARCELS and not parcels.has(int(index)):
+			parcels.append(int(index))
+	shop_sold = {}
+	var saved_sales: Dictionary = data.get("shop_sold", {})
+	for key: String in saved_sales:
+		shop_sold[key] = int(saved_sales[key])
 	letters_read.clear()
 	for letter_id in data.get("letters_read", []):
 		letters_read.append(String(letter_id))
-	buildings = {}
-	var saved_buildings: Dictionary = data.get("buildings", {})
-	for site: String in saved_buildings:
-		building(site)
-		for entry: Dictionary in saved_buildings[site]:
-			if Catalog.piece(String(entry.get("piece", ""))) != null:
-				building(site).append({"piece": String(entry["piece"]), "x": float(entry["x"]), "z": float(entry["z"]), "turn": int(entry["turn"])})
+	building = []
+	for entry: Dictionary in data.get("building", START_BUILDING):
+		if Catalog.piece(String(entry.get("piece", ""))) != null:
+			building.append({"piece": String(entry["piece"]), "x": float(entry["x"]), "z": float(entry["z"]), "turn": int(entry["turn"])})
+	# O que vem com o restaurante nunca falta.
+	for entry in START_BUILDING:
+		var piece := Catalog.piece(String(entry["piece"]))
+		if piece.unique and not building.any(func(other: Dictionary) -> bool: return other["piece"] == piece.id):
+			building.append(entry.duplicate())
 	world_seed = int(data.get("world_seed", 0))
 	wilds_taken = {}
 	var saved_wilds: Dictionary = data.get("wilds_taken", {})
@@ -1086,19 +1031,6 @@ static func from_dict(data: Dictionary) -> void:
 	for recipe_id in data.get("known_recipes", START_RECIPES):
 		if Catalog.recipe(String(recipe_id)) != null:
 			known_recipes.append(String(recipe_id))
-	upgrades.clear()
-	for upgrade_id in data.get("upgrades", []):
-		var upgrade := Catalog.upgrade(String(upgrade_id))
-		if upgrade != null and upgrade.kind != UpgradeData.Kind.TABLE and not upgrades.has(upgrade.id):
-			upgrades.append(upgrade.id)
-	table_layout.clear()
-	for entry in data.get("table_layout", START_TABLES):
-		if entry is Dictionary and table_layout.size() < max_tables():
-			table_layout.append({
-				"x": float(entry.get("x", 0.0)),
-				"z": float(entry.get("z", 0.0)),
-				"capacity": int(entry.get("capacity", 2)),
-			})
 	menu_board.clear()
 	for recipe_id in data.get("menu_board", []):
 		if known_recipes.has(String(recipe_id)) and menu_board.size() < BOARD_SLOTS:
@@ -1142,14 +1074,6 @@ static func _migrate(data: Dictionary) -> Dictionary:
 	var version := int(data.get("version", 1))
 	if version > SAVE_VERSION:
 		push_warning("Save de uma versão mais nova do jogo (%d)." % version)
-	if version < 2:
-		# Na versão 1 as mesas compradas eram melhorias com lugar fixo.
-		var layout: Array = START_TABLES.duplicate(true)
-		var fixed_spots := {"mesa_parede_direita": Vector2(14.6, 3.3), "mesa_canto_direito": Vector2(14.6, 9.8)}
-		for upgrade_id in data.get("upgrades", []):
-			if fixed_spots.has(upgrade_id):
-				layout.append({"x": fixed_spots[upgrade_id].x, "z": fixed_spots[upgrade_id].y, "capacity": 2})
-		data["table_layout"] = layout
 	if version < 3:
 		# Até a versão 2 cada dia dava de 0 a 3 estrelas; agora dá de 0 a 5.
 		data["reputation"] = roundi(float(data.get("reputation", 0)) * 5.0 / 3.0)
@@ -1168,7 +1092,25 @@ static func _migrate(data: Dictionary) -> Dictionary:
 			if not kept.has("prato_executivo") and (key == "known_recipes" or kept.size() < BOARD_SLOTS):
 				kept.push_front("prato_executivo")
 			data[key] = kept
-	if version < 5:
-		# Até a versão 4 não havia aluguel: quem já jogava ganha a mesma carência.
-		data["rent_from_day"] = int(data.get("day", 1)) + RENT_FIRST_DAY - 1
+	if version < 6:
+		# Até a versão 5 o salão era grande e pronto. O restaurante recomeça na casinha,
+		# e o que se gastou no antigo volta em moedas.
+		data["coins"] = int(data.get("coins", START_COINS)) + _old_spending(data)
 	return data
+
+
+## O que um save de até a versão 5 gastou em mesas, melhorias, propriedades e peças.
+static func _old_spending(data: Dictionary) -> int:
+	var prices := {"fogao_a_lenha": 120, "ampliacao_1": 180, "ampliacao_2": 350, "barraca": 600, "horta": 900, "taverna": 1800,
+		"terreno": 900, "casa_da_ponte": 1200, "casa_do_beco": 1300, "hospedaria": 1500, "celeiro": 1900, "ferraria": 2200, "armazem": 2600, "mansao": 8000}
+	var total := 0
+	for key in ["upgrades", "properties"]:
+		for id in data.get(key, []):
+			total += int(prices.get(String(id), 0))
+	total += maxi((data.get("table_layout", []) as Array).size() - 6, 0) * 60
+	var sites: Dictionary = data.get("buildings", {})
+	for site: String in sites:
+		for entry: Dictionary in sites[site]:
+			var piece := Catalog.piece(String(entry.get("piece", "")))
+			total += piece.cost if piece != null else 0
+	return maxi(total - int(data.get("debt", 0)), 0)

@@ -1,7 +1,7 @@
 class_name PieceData
 extends Resource
 ## Uma peça do modo de construir: parede, porta, piso, móvel ou enfeite. O jogador
-## a escolhe no catálogo (BuildPanel) e a põe num lugar que é dele (BuildMode). O
+## a escolhe no catálogo (BuildPanel) e a põe no terreno dele (BuildMode). O
 ## desenho de cada uma sai de `look`, em PieceModels, e as regras de encaixe do
 ## `kind`, em BuildRules.
 
@@ -23,14 +23,23 @@ enum Kind { WALL, WINDOW, DOOR, FLOOR, FURNITURE, RUG, HANG }
 @export var cost := 20
 ## id do mineral (madeira, pedra, minérios) -> unidades.
 @export var materials: Dictionary = {}
-## Onde ela pode ser posta.
-@export var on_lot := true
-@export var in_tavern := false
-## Pontos de conforto: na taverna, cada um vale 1% de gorjeta (GameState.comfort).
+## Onde ela pode ficar: em qualquer parte, dentro (entre paredes) ou no quintal.
+enum Place { ANYWHERE, INSIDE, OUTSIDE }
+@export var place := Place.ANYWHERE
+## Vem com o restaurante e só há uma: muda de lugar, mas não se compra nem se desmonta.
+@export var unique := false
+## Lugares, se é uma mesa.
+@export var seats := 0
+## Soma de estrelas que a compra pede.
+@export var min_reputation := 0
+## Quanto do tempo normal a cozinha leva com ela (0,75 = 25% mais rápido).
+@export var prep_multiplier := 1.0
+## Pontos de conforto: cada um vale 1% de gorjeta (GameState.comfort).
 @export var comfort := 0
 ## Uma parede baixa separa, mas não fecha o lugar nem segura o barulho.
 @export var low := false
-## O que ela faz num comércio: "balcao" ou "prateleira".
+## O que ela faz no turno: "cozinha", "pia", "barril", "chaleira", "lousa",
+## "manequim", "fogao" ou "mesa".
 @export var role := ""
 
 

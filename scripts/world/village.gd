@@ -82,7 +82,6 @@ func _paint_mask() -> void:
 	var size := Vector2i((_mask_rect.size * MASK_RESOLUTION).ceil())
 	_mask = Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
 	_mask.fill(Color.BLACK)
-	var lot := BuildSite.lot_rect(d)
 	var ring := [Vector2(-4.0, -7.0), Vector2(w + 7.0, -7.0), Vector2(w + 7.0, d + 7.0), Vector2(-4.0, d + 7.0)]
 	var segments := [
 		[Vector2(-0.4, entrance_z), Vector2(cave.x + 1.2, cave.z), 2.6],
@@ -95,9 +94,6 @@ func _paint_mask() -> void:
 		[Vector2(0.0, d + 7.0), Vector2(0.0, d + 11.5), 1.6],
 		[Vector2(10.0, d + 7.0), Vector2(10.0, d + 12.0), 1.6],
 		[Vector2(w + 7.0, d + 7.0), Vector2(w + 10.0, d + 10.0), 2.0],
-		[Vector2(lot.get_center().x, d + 7.0), Vector2(lot.get_center().x, lot.position.y + 1.0), 2.4],
-		# A terra batida do lote à venda.
-		[Vector2(lot.get_center().x, lot.position.y + 3.6), Vector2(lot.get_center().x, lot.end.y - 3.6), 8.4],
 	]
 	for i in range(ring.size()):
 		segments.append([ring[i], ring[(i + 1) % ring.size()], 2.4])
@@ -564,7 +560,7 @@ func _build_props() -> void:
 	for prop in [
 		["barrel_small_stack", Vector3(w - 2.5, 0.0, d + 1.2), 0.3, 0.5],
 		["barrel_large", Vector3(w - 4.0, 0.0, d + 1.1), 0.0, 0.45],
-		["crates_stacked", Vector3(w + 1.4, 0.0, 5.0), 0.4, 0.45],
+		["crates_stacked", Vector3(w + 1.6, 0.0, 5.0), 0.4, 0.45],
 		["box_stacked", Vector3(w + 1.2, 0.0, 7.0), 0.0, 0.45],
 		["keg_decorated", Vector3(-1.4, 0.0, entrance_z - 2.4), 0.6, 0.5],
 	]:
@@ -631,8 +627,8 @@ func _build_forest() -> void:
 ## caminhos, da praça, das casas e da taverna. Somem com a distância.
 func _build_ground_cover() -> void:
 	var area := bounds(room_width, room_size).grow(1.0)
-	var tavern := Rect2(Vector2(-1.6, -1.6), Vector2(room_width + 3.2, room_size + 3.2))
-	var lot := BuildSite.lot_rect(room_size).grow(0.3)
+	# O mato do terreno do restaurante é do BuildSite, que o tira a cada pedaço comprado.
+	var tavern := Rect2(Vector2(-0.6, -0.6), Vector2(room_width + 1.2, room_size + 1.2))
 	var pieces := {
 		"Grass_Common_Short": [0.26, 0.36, 0.0],
 		"Grass_Wispy_Tall": [0.22, 0.3, 0.0],
@@ -653,7 +649,7 @@ func _build_ground_cover() -> void:
 		while x < area.end.x:
 			var spot := Vector2(x + _rng.randf_range(-0.5, 0.5), z + _rng.randf_range(-0.5, 0.5))
 			x += step
-			if tavern.has_point(spot) or lot.has_point(spot) or _paved(spot) > 0.05 or _is_blocked(spot):
+			if tavern.has_point(spot) or _paved(spot) > 0.05 or _is_blocked(spot):
 				continue
 			if _rng.randf() < 0.2:
 				continue

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="PieceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/piece_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "balcao_da_cozinha"
+name = "Balcão da cozinha"
+description = "Os pratos prontos e as bebidas saem daqui."
+kind = 4
+look = "kitchen_counter"
+size = Vector2i(4, 1)
+height = 0.90
+cost = 0
+materials = {}
+comfort = 0
+low = false
+role = "cozinha"
+place = 1
+unique = true
+seats = 0
+min_reputation = 0
+prep_multiplier = 1.0

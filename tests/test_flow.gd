@@ -13,6 +13,10 @@ func _initialize() -> void:
 	GameState.save_path = "user://save_teste.json"
 	Story.quiet = true
 	await process_frame
+	# Os testes servem um grupo de quatro.
+	for entry in GameState.building:
+		if entry["piece"] == "mesa_2_lugares":
+			entry["piece"] = "mesa_4_lugares"
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
 	for _index in range(3):
@@ -50,7 +54,7 @@ func _clear_mugs() -> void:
 
 
 func _test_timing() -> void:
-	_game.player.global_position = _game.KEG_SPOT
+	_game.player.global_position = _game._role_spot("barril")
 	_press_e()
 	_check(_game.task_kind == "fill" and _game.task_time_left > 0.0, "E no barril começa a encher")
 	_game._update_task(_game.FILL_TIME * (_game.TIMING_START + 0.05))
@@ -71,7 +75,7 @@ func _test_timing() -> void:
 
 
 func _test_buffer() -> void:
-	_game.player.global_position = _game.KEG_SPOT
+	_game.player.global_position = _game._role_spot("barril")
 	_press_e()
 	_game._update_task(_game.FILL_TIME * 0.9)
 	_press_e()

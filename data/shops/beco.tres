@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ShopData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/shop_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "beco"
+name = "Casa do beco"
+place = "casa_do_beco"
+owner_name = "Nina"
+owner_model = "Rogue_Hooded.glb"
+greeting = "Ninguém repara nesta casa, e é por isso que gosto dela. Não me pergunte de onde vem."
+goods = [{"item":"cogumelo_das_cavernas","amount":2,"price":20,"daily":2}, {"item":"ervas_raras","amount":1,"price":22,"daily":1}, {"item":"ovo_de_aranha","amount":1,"price":30,"daily":1}, {"item":"trufa_negra","amount":1,"price":55,"daily":1}]

@@ -35,7 +35,7 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 	var list := plan.ingredients(backpack)
 	if in_dungeon:
 		list = list.filter(func(item: Dictionary) -> bool: return int(item["level"]) > 0)
-	var state := str(plan.to_dict(), list, groups, capped, GameState.properties.size(), GameState.debt, GameState.day)
+	var state := str(plan.to_dict(), list, groups, capped, GameState.parcels.size(), GameState.day)
 	if state == _shown:
 		return
 	_shown = state
@@ -49,7 +49,7 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 	if in_dungeon:
 		_text("Em alta: %s" % dish.name.to_lower(), 24, dish.icon)
 	else:
-		_column.add_child(UiTheme.title_label("Hoje na taverna", 32, UiIcons.INK, null, false))
+		_column.add_child(UiTheme.title_label("Hoje no restaurante", 32, UiIcons.INK, null, false))
 		if not plan.event_id.is_empty():
 			_text(String(plan.event()["name"]), 28, UiIcons.STAR)
 			_text(String(plan.event()["text"]), 21)
@@ -62,22 +62,8 @@ func show_plan(plan: DayPlan, backpack: Dictionary = {}, groups := 0, capped := 
 		_text("Hoje devem vir cerca de %d grupos de clientes. No meio do turno, eles chegam mais juntos." % groups, 21, UiIcons.PERSON)
 		if capped:
 			_text("Viria mais gente se houvesse mais mesas.", 21)
-		_text(rent_text(), 21, UiIcons.COIN)
 		_text(Story.goal(), 21, UiIcons.SCROLL)
 	reset_size.call_deferred()
-
-
-## O que o Barão cobra: o aluguel de hoje e a dívida.
-static func rent_text() -> String:
-	var rent := GameState.rent_on(GameState.day)
-	var text := "A taverna é sua: não há aluguel."
-	if rent > 0:
-		text = "Hoje, ao fechar, o Barão cobra $%d de aluguel." % rent
-	elif not GameState.owns_property(GameState.TAVERN):
-		text = "O Barão começa a cobrar aluguel no dia %d." % GameState.rent_from_day
-	if GameState.debt > 0:
-		text += " Você deve $%d a ele, com juros de %d%% por dia." % [GameState.debt, roundi(GameState.DEBT_INTEREST * 100.0)]
-	return text
 
 
 func _ingredient(item: Dictionary) -> void:
@@ -88,6 +74,9 @@ func _ingredient(item: Dictionary) -> void:
 		var source := String(DungeonLevels.get_level(level)["name"]) if level > 0 else ("fornecedor" if place.is_empty() else "")
 		if not place.is_empty():
 			source += (" ou " if level > 0 else "") + place
+		var shop := Catalog.shop_selling(String(item["id"]))
+		if shop != null:
+			source += (" ou " if not source.is_empty() else "") + shop.owner_name
 		text += " (%s)" % source
 	_text(text, 21, UiIcons.ingredient(String(item["id"])))
 

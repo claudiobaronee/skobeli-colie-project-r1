@@ -142,12 +142,13 @@ func follow(leader: Vector3, delta: float) -> void:
 
 ## Troca os personagens da fila por personagens sentados à mesa e
 ## recomeça a paciência para esperar o pedido.
-func sit_at(parent: Node3D, table_position: Vector3) -> void:
+func sit_at(parent: Node3D, table_position: Vector3, table_yaw := 0.0) -> void:
 	_change_state(State.AT_TABLE)
 	_remove_visual()
 	finish_stage()
 	_reset_patience(0.0)
 	_create_visual(parent, table_position, true)
+	visual.rotation.y = table_yaw
 
 
 ## Depois de pedir, o grupo espera a comida com a paciência cheia, mais

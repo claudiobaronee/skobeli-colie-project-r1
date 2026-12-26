@@ -45,7 +45,7 @@ func _press_r() -> void:
 
 
 func _test_counter() -> void:
-	_game.player.global_position = _game.MUG_RACK_SPOT
+	_game.player.global_position = _game._counter_spot(_game.MUG_RACK_START) * Vector3(1.0, 0.0, 1.0)
 	for _index in range(6):
 		_game._add_ready_drink(Drink.BEER)
 	_check(_game.ready_cups.size() == 4, "o balcão tem quatro vagas")
@@ -60,7 +60,7 @@ func _test_counter() -> void:
 	_check(_game._drinks_in_hand() == 0 and _game.ready_cups.size() == 4, "R devolve a segunda")
 	table.reset()
 	_game._take_drink()
-	_game.player.global_position = Vector3(_game.COUNTER_RIGHT_X, 0.0, _game.MUG_RACK_SPOT.z)
+	_game.player.global_position = _game._role_spot("cozinha") + Vector3(1.7, 0.0, -1.2)
 	_game._update_hud()
 	var hud: Hud = _game.hud
 	_check(hud._prompt.visible and (hud._prompt_key.get_child(0) as Label).text == "R", "perto do balcão o aviso mostra a tecla R")
@@ -136,19 +136,19 @@ func _serve_food(table: Table) -> void:
 ## com a cerveja, e cada mesa só aceita a bebida que pediu.
 func _test_tea() -> void:
 	GameState.new_game()
-	_game._refresh_kettle()
-	_check(not _game.kettle.visible and _game._teas_to_offer() == 0, "sem a receita não há chaleira nem chá")
+	_game.planning = false
+	_game.player.global_position = _game._role_spot("chaleira")
+	_check(_game._get_available_action().get("kind") != "brew" and _game._teas_to_offer() == 0, "sem a receita a chaleira não faz chá")
 	GameState.known_recipes.append(Drink.TEA_RECIPE)
 	GameState.pantry["ervas_raras"] = 2
-	_game._refresh_kettle()
-	_check(_game.kettle.visible and _game._teas_to_offer() == 2, "com a receita, uma rodada por erva")
+	_check( _game._teas_to_offer() == 2, "com a receita, uma rodada por erva")
 	_check(not GameState.toggle_on_board(Drink.TEA_RECIPE), "o chá não ocupa vaga na lousa")
 	_check(Drink.choose_for(GuestGroup.PROFILE_RELAXED, true, 0.5) == Drink.TEA and Drink.choose_for(GuestGroup.PROFILE_HURRIED, true, 0.5) == Drink.BEER, "tranquilo pede mais chá; com pressa, mais cerveja")
 	_check(Drink.choose_for(GuestGroup.PROFILE_RELAXED, false, 0.0) == Drink.BEER, "sem erva, só cerveja")
 
 	_game.shift_finished = false
 	_game.planning = false
-	_game.player.global_position = _game.KETTLE_SPOT
+	_game.player.global_position = _game._role_spot("chaleira")
 	_check(_game._get_available_action().get("kind") == "brew", "na chaleira, E faz chá")
 	_game._perform_interaction()
 	_check(is_equal_approx(_game.task_time_left, 3.0), "o chá leva 3 segundos")
