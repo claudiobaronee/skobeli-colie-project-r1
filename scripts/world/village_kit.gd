@@ -29,8 +29,6 @@ const SURFACE_ROUGHNESS := 0.96
 ## Cada módulo de parede tem 2 m de largura e 3,12 m de altura.
 const MODULE := 2.0
 const STOREY := 3.12
-## O vidro das janelas, aceso por dentro no fim da tarde.
-const WINDOW_LIGHT := Color("ffb860")
 ## Tamanho dos blocos das MultiMesh espalhadas.
 const CHUNK := 16.0
 
@@ -122,7 +120,8 @@ static func _instance(path: String) -> Node3D:
 
 ## Ajusta, uma vez, os materiais das malhas de um modelo: folhas, grama e flores
 ## ganham o foliage.gdshader (pintadas, e a cor varia de uma planta para a outra), a
-## casca o bark.gdshader e o resto fica fosco e com menos relevo. As malhas são divididas por todas as cópias.
+## casca o bark.gdshader, as peças das casas o painted_kit.gdshader e o resto fica fosco e com menos relevo.
+## As malhas são divididas por todas as cópias.
 static func _stylize(scene: PackedScene) -> void:
 	if scene == null:
 		return
@@ -140,6 +139,8 @@ static func _stylize(scene: PackedScene) -> void:
 				mesh.surface_set_material(surface, _foliage_material(material, _surface_bounds(mesh, surface)))
 			elif kind.begins_with("Bark"):
 				mesh.surface_set_material(surface, _bark_material(material))
+			elif PaintedMaterials.house_part(material) != null:
+				mesh.surface_set_material(surface, PaintedMaterials.house_part(material))
 			elif not kind.begins_with("MI_Metal") and not kind.begins_with("MI_WindowGlass"):
 				material.normal_scale = SURFACE_RELIEF
 				material.roughness_texture = null
@@ -232,6 +233,8 @@ static func house(parent: Node3D, center: Vector3, yaw: float, modules: Vector2i
 	rng.seed = seed_value
 	var root := Node3D.new()
 	root.name = "House"
+	# As janelas largas (VillageDressing põe floreiras em algumas).
+	root.set_meta("windows", [])
 	root.position = center
 	root.rotation.y = yaw
 	parent.add_child(root)
@@ -271,6 +274,9 @@ static func house(parent: Node3D, center: Vector3, yaw: float, modules: Vector2i
 	var roof_y := top + lerpf(shape[0], shape[2], absf(chimney_x) / shape[1])
 	place(root, village("Prop_Chimney" if seed_value % 3 != 0 else "Prop_Chimney2"), Vector3(chimney_x, roof_y - 1.1, -half.y * 0.45))
 	glow_windows(root)
+	PaintedMaterials.paint_house(root, seed_value / 7)
+	VillageDressing.warm_inside(root, Vector3(half.x * 2.0 - 0.7, top - 0.1, half.y * 2.0 - 0.7))
+	VillageDressing.smoke(root, Vector3(chimney_x, roof_y + 2.0, -half.y * 0.45))
 	root.set_meta("door", Vector3(door_x, 0.0, half.y))
 	_collider(root, Vector3(half.x * 2.0 + 0.3, top + 1.0, half.y * 2.0 + 0.3), Vector3(0.0, (top + 1.0) * 0.5, 0.0))
 	return root
@@ -292,6 +298,8 @@ static func _wall_module(root: Node3D, spot: Vector3, yaw: float, ground_floor: 
 		var kind := "Thin_Round" if thin else ("Wide_Round" if round else "Wide_Flat")
 		place(root, village("Wall_%s_Window_%s" % [material, kind]), spot, yaw)
 		place(root, village("Window_%s1" % kind), spot, yaw)
+		if not thin:
+			(root.get_meta("windows") as Array).append(Transform3D(Basis(Vector3.UP, yaw), spot))
 		if rng.randf() < 0.45:
 			place(root, village("WindowShutters_%s_Open" % kind), spot, yaw)
 		return
@@ -313,16 +321,8 @@ static func glow_windows(root: Node) -> void:
 				instance.set_surface_override_material(surface, window_material())
 
 
-static func window_material() -> StandardMaterial3D:
-	if not _materials.has("window"):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = WINDOW_LIGHT.darkened(0.4)
-		material.roughness = 0.3
-		material.emission_enabled = true
-		material.emission = WINDOW_LIGHT
-		material.emission_energy_multiplier = 1.1
-		_materials["window"] = material
-	return _materials["window"]
+static func window_material() -> Material:
+	return PaintedMaterials.window()
 
 
 static func _collider(parent: Node3D, size: Vector3, spot: Vector3) -> void:

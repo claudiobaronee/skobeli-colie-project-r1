@@ -85,7 +85,8 @@ func _test_meadow() -> void:
 			_check(buffer[at + 3] <= 6.0, "a grama não nasce onde não pode")
 	_check(count > 200, "o tapete de grama nasce (%d plantas)" % count)
 	holder.free()
-	for path: String in ["grass", "bark", "painted_surface", "floating_motes", "drifting_leaves"]:
+	for path: String in ["grass", "bark", "painted_surface", "floating_motes", "drifting_leaves",
+			"painted_kit", "painted_cloth", "painted_flame", "window_glow", "chimney_smoke", "crystal", "glow_mushroom"]:
 		var shader := load("res://shaders/stylized/%s.gdshader" % path) as Shader
 		_check(not shader.get_shader_uniform_list().is_empty(), "o shader %s compila" % path)
 

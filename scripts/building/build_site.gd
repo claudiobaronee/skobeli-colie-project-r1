@@ -317,6 +317,9 @@ func _build_roof(cells: Array) -> void:
 		var spot := (Vector2(cell) + Vector2.ONE * 0.5) * BuildRules.MODULE
 		PieceModels._box(_roof, Vector3(2.0, 0.1, 2.0), Vector3(spot.x, top, spot.y), plank)
 		PieceModels._box(_roof, Vector3(2.0, 0.18, 0.16), Vector3(spot.x, top - 0.12, spot.y), beam)
+		# De duas em duas vigas, um maço de ervas; no meio da sala não, que é do lampião.
+		if PaintedMaterials.LOOK.trinkets and posmod(cell.x * 3 + cell.y * 5, 4) == 0 and spot.distance_to(center) > 1.2:
+			PropMesh.show(_roof, VillageDressing.hanging_herbs(cell.x + cell.y * 2), Vector3(spot.x + 0.45, top - 0.2, spot.y), float(cell.x), false, 25.0)
 	if cells.size() * 4 != size.x * size.y or not _kit_roof(center, size, top):
 		_shaped_roof(cells, top)
 	var count := Vector2i((Vector2(size) / LANTERN_STEP).ceil())
@@ -346,19 +349,10 @@ func _kit_roof(center: Vector2, size: Vector2i, top: float) -> bool:
 
 
 func _shaped_roof(cells: Array, top: float) -> void:
-	var tiles := StandardMaterial3D.new()
-	tiles.albedo_texture = load(VillageKit.VILLAGE_DIR + "T_RoundTiles_BaseColor.png")
-	tiles.normal_enabled = true
-	tiles.normal_texture = load(VillageKit.VILLAGE_DIR + "T_RoundTiles_Normal.png")
-	tiles.normal_scale = VillageKit.SURFACE_RELIEF
-	tiles.roughness = VillageKit.SURFACE_ROUGHNESS
-	tiles.metallic_specular = 0.2
-	tiles.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tiles.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var roof := MeshInstance3D.new()
 	roof.name = "Roof"
 	roof.mesh = RoofShape.mesh(cells)
-	roof.material_override = tiles
+	roof.material_override = PaintedMaterials.roof(0, true)
 	# O beiral desce um pouco abaixo do alto da parede; o forro fica por baixo.
 	roof.position.y = top + 0.12
 	_roof.add_child(roof)
@@ -372,16 +366,24 @@ func _shaped_roof(cells: Array, top: float) -> void:
 
 
 func _lantern(spot: Vector3, reach: float) -> void:
-	var iron := CaveDressing.plain(Color("2b2622"), 0.6)
-	var glass := CaveDressing.plain(Village.LAMP_COLOR, 0.4)
-	glass.emission_enabled = true
-	glass.emission = Village.LAMP_COLOR
-	glass.emission_energy_multiplier = 2.0
-	PieceModels._box(_roof, Vector3(0.02, 0.45, 0.02), spot + Vector3(0.0, 0.35, 0.0), iron)
-	PieceModels._box(_roof, Vector3(0.2, 0.24, 0.2), spot, glass)
-	PieceModels._box(_roof, Vector3(0.26, 0.05, 0.26), spot + Vector3(0.0, 0.14, 0.0), iron)
+	PieceModels._box(_roof, Vector3(0.02, 0.32, 0.02), spot + Vector3(0.0, 0.42, 0.0), PaintedMaterials.metal(VillageDressing.IRON))
+	PropMesh.show(_roof, VillageDressing.lantern_mesh(), spot, 0.0, false).scale = Vector3.ONE * 1.25
 	# A luz fica fora do telhado, para continuar acesa na vista de cima.
-	PieceModels._light(_trim, spot + Vector3(0.0, -0.3, 0.0), Village.LAMP_COLOR, 1.7, reach)
+	var look := PaintedMaterials.LOOK
+	var light := OmniLight3D.new()
+	light.position = spot + Vector3(0.0, -0.3, 0.0)
+	light.light_color = look.lamp_light
+	light.light_energy = look.lamp_energy
+	light.omni_range = reach
+	light.omni_attenuation = 1.2
+	light.shadow_enabled = look.lamp_shadows
+	light.shadow_blur = 2.0
+	light.shadow_opacity = 0.65
+	light.distance_fade_enabled = true
+	light.distance_fade_shadow = 12.0
+	light.distance_fade_begin = 60.0
+	_trim.add_child(light)
+	LightFlicker.add(light, 0.1, 0.0)
 
 
 # --- O terreno --------------------------------------------------------------------------

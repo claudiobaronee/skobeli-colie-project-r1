@@ -2438,7 +2438,7 @@ func _add_model(
 	model.rotation.y = yaw
 	model.scale = model_scale
 	parent.add_child(model)
-	Weathering.apply(model)
+	Weathering.apply(model, false)
 	return model
 
 

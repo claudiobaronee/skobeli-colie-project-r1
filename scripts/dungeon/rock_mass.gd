@@ -63,7 +63,6 @@ const FLOOR_BONUS := 2.5
 ## Fileiras que precisam estar livres para uma coluna contar como passagem
 ## (até 1,8 m).
 const CLEAR_ROWS := 5
-const SHADER := preload("res://scripts/world/rock_mass.gdshader")
 const COLLISION_LAYER := DungeonTavern.WALL_LAYER | 1
 const BEDROCK_THICKNESS := 8.0
 const NO_TILE := Vector2i(-99999, -99999)
@@ -102,12 +101,15 @@ var _grid := Vector2i.ZERO
 var _vein_colors: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _built := false
+var _look := ""
 
 
-func _init(p_layout: DungeonLayout, tall_rooms := {}) -> void:
+## `level_look` é a chave das cores do nível (DungeonFloor.level_look).
+func _init(p_layout: DungeonLayout, tall_rooms := {}, level_look := "") -> void:
 	name = "RockMass"
 	layout = p_layout
 	_tall_rooms = tall_rooms
+	_look = level_look
 	for mineral in Catalog.minerals():
 		if mineral.vein_color.a > 0.0:
 			_vein_colors[mineral.id] = Color(mineral.vein_color, 1.0)
@@ -123,11 +125,7 @@ func _init(p_layout: DungeonLayout, tall_rooms := {}) -> void:
 
 
 func _ready() -> void:
-	_material = ShaderMaterial.new()
-	_material.shader = SHADER
-	_material.set_shader_parameter("rock_albedo", VillageKit.texture("rock_face_03_diff"))
-	_material.set_shader_parameter("rock_normal", VillageKit.texture("rock_face_03_nor_gl"))
-	_material.set_shader_parameter("rock_tint", Vector3(0.82, 0.78, 0.74))
+	_material = PaintedMaterials.cave_rock(_look, DungeonFloor.CEILING_TINT, true)
 	_build_collision()
 	# A malha sai no quadro seguinte, depois que as salas registraram as
 	# paredes (add_cover), para não desenhar a rocha atrás delas.

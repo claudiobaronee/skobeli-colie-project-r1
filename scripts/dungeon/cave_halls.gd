@@ -21,14 +21,17 @@ func _init(p_floor: DungeonFloor) -> void:
 	_floor = p_floor
 	_layout = p_floor.layout
 	_rng.seed = _layout.seed_value * 23 + 13
-	_rock = VillageKit.rock_material(0.0, DungeonFloor.CEILING_TINT, BaseMaterial3D.CULL_BACK, false)
+	_rock = PaintedMaterials.cave_rock(_floor.level_look(), DungeonFloor.CEILING_TINT)
 
 
 func build() -> void:
 	_parent = Node3D.new()
 	_parent.name = "Caves"
 	_floor.add_child(_parent)
-	for cavern in _layout.caverns:
+	var life := CaveLife.new(_floor, _parent)
+	for index in range(_layout.caverns.size()):
+		var cavern: Dictionary = _layout.caverns[index]
+		life.fill(cavern, index)
 		_spikes(cavern)
 		match String(cavern["kind"]):
 			"crystals":
@@ -95,30 +98,16 @@ func _stalagmite(spot: Vector3, height: float) -> void:
 func _crystals(cavern: Dictionary) -> void:
 	var ore := _layout.newest_ore()
 	var color := ore.vein_color.lightened(0.1) if ore != null else Color("9fd0ff")
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color.darkened(0.45)
-	material.roughness = 0.12
-	material.metallic_specular = 0.9
-	material.rim_enabled = true
-	material.rim = 0.6
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 0.4
 	for i in range(_rng.randi_range(5, 7)):
 		var spot := _spot(cavern, true)
 		var tall := 0.0
+		var shards: Array[Dictionary] = []
 		for shard in range(_rng.randi_range(4, 7)):
-			var prism := CylinderMesh.new()
 			var height := _rng.randf_range(0.35, 1.3)
 			tall = maxf(tall, height)
-			prism.bottom_radius = height * 0.11 + 0.03
-			prism.top_radius = 0.0 if shard % 2 == 0 else prism.bottom_radius * 0.45
-			prism.height = height
-			prism.radial_segments = 6
-			prism.rings = 1
 			var lean := Vector3(_rng.randf_range(-0.55, 0.55), _rng.randf() * TAU, _rng.randf_range(-0.55, 0.55))
-			var piece := _mesh(prism, material, spot + Vector3(_rng.randf_range(-0.3, 0.3), height * 0.4, _rng.randf_range(-0.3, 0.3)))
-			piece.rotation = lean
+			shards.append({"spot": Vector3(_rng.randf_range(-0.3, 0.3), height * 0.4, _rng.randf_range(-0.3, 0.3)), "height": height, "turn": lean})
+		CaveLife.cluster(_parent, spot, shards, color)
 		if tall > 0.8:
 			_block(spot, 0.3, tall)
 		if i < 3:
@@ -139,43 +128,16 @@ func _lake(cavern: Dictionary) -> void:
 
 ## Cogumelos do tamanho de uma pessoa, com o chapéu que brilha.
 func _mushrooms(cavern: Dictionary) -> void:
-	var stem := CaveDressing.plain(Color("7d7a68"), 0.95)
-	var cap_material := StandardMaterial3D.new()
-	cap_material.albedo_color = Color("1f5a56")
-	cap_material.roughness = 0.6
-	cap_material.emission_enabled = true
-	cap_material.emission = Color("1f7a70")
-	cap_material.emission_energy_multiplier = 0.45
-	# As lamelas embaixo do chapéu, de onde sai a luz.
-	var gills := StandardMaterial3D.new()
-	gills.albedo_color = Color("2a6a60")
-	gills.emission_enabled = true
-	gills.emission = MUSHROOM_LIGHT
-	gills.emission_energy_multiplier = 0.45
+	var material := PaintedMaterials.mushroom(Color("2f7f8c"), MUSHROOM_LIGHT)
 	for i in range(_rng.randi_range(6, 9)):
 		var spot := _spot(cavern, i % 3 != 0)
 		var height := _rng.randf_range(0.7, 2.1)
-		var stalk := CylinderMesh.new()
-		stalk.bottom_radius = height * 0.09 + 0.03
-		stalk.top_radius = stalk.bottom_radius * 0.6
-		stalk.height = height
-		stalk.radial_segments = 8
-		_mesh(stalk, stem, spot + Vector3(0.0, height * 0.5, 0.0))
-		var cap := SphereMesh.new()
-		cap.radius = height * 0.34 + 0.1
-		cap.height = cap.radius * 1.1
-		cap.is_hemisphere = true
-		cap.radial_segments = 20
-		cap.rings = 7
-		_mesh(cap, cap_material, spot + Vector3(0.0, height - 0.05, 0.0))
-		var under := CylinderMesh.new()
-		under.top_radius = cap.radius * 0.97
-		under.bottom_radius = stalk.top_radius
-		under.height = cap.radius * 0.28
-		under.radial_segments = 20
-		under.rings = 1
-		_mesh(under, gills, spot + Vector3(0.0, height - 0.05 - under.height * 0.5, 0.0))
-		_block(spot, stalk.bottom_radius, height)
+		var foot := height * 0.09 + 0.03
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		CaveDressing.mushroom_shape(tool, Vector3.ZERO, height, foot, height * 0.34 + 0.1, float(i) * 0.17)
+		_mesh(tool.commit(), material, spot)
+		_block(spot, foot, height)
 		if i < 3:
 			_glow(spot + Vector3(0.0, height * 0.7, 0.0), MUSHROOM_LIGHT, 1.1, 5.5)
 		CaveDressing.glow_mushrooms(_parent, spot + Vector3(0.5, 0.0, 0.3), _rng, false)
@@ -185,7 +147,7 @@ func _mushrooms(cavern: Dictionary) -> void:
 ## ossos em volta.
 func _camp(cavern: Dictionary) -> void:
 	var center := DungeonLayout.tile_to_world(cavern["center"])
-	var wood := CaveDressing.plain(Color("4a2f1c"), 0.95)
+	var wood := VillageKit.surface_material("wood", Color("7a5038"))
 	for i in range(5):
 		var angle := TAU * i / 5.0
 		var stick := CylinderMesh.new()
@@ -199,6 +161,8 @@ func _camp(cavern: Dictionary) -> void:
 		var angle := TAU * i / 9.0
 		var stone := _mesh(CaveDressing.rock_blob(30 + i % 3, Color("3d3530"), Color("8a7c6c")), _rock, center + Vector3(cos(angle), 0.05, sin(angle)) * 0.62)
 		stone.scale = Vector3.ONE * _rng.randf_range(0.11, 0.17)
+	VillageDressing.flame(_parent, center + Vector3(0.0, 0.08, 0.0), Vector2(0.62, 0.85))
+	VillageDressing.flame(_parent, center + Vector3(0.14, 0.05, 0.1), Vector2(0.36, 0.5))
 	CaveDressing.embers(_parent, center + Vector3(0.0, 0.35, 0.0), 14)
 	_glow(center + Vector3(0.0, 0.9, 0.0), FIRE_LIGHT, 2.0, 8.0)
 	for piece: String in ["crates_stacked", "barrel_small_stack", "box_stacked"]:

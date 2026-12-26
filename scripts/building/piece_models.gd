@@ -34,10 +34,12 @@ static func make(piece: PieceData) -> Node3D:
 			_village(root, "Window_Wide_Flat1")
 			_village(root, "WindowShutters_Wide_Flat_Open")
 			VillageKit.glow_windows(root)
+			VillageDressing.curtains(root, 2.55, 1.5, -WALL_SHIFT)
 		"window_brick":
 			_village(root, "Wall_UnevenBrick_Window_Wide_Round")
 			_village(root, "Window_Wide_Round1")
 			VillageKit.glow_windows(root)
+			VillageDressing.curtains(root, 2.7, 1.65, -WALL_SHIFT)
 		"door_plaster":
 			_door(root, "Wall_Plaster_Door_Round")
 		"door_brick":
@@ -185,7 +187,7 @@ static func _counter(root: Node3D) -> void:
 	_box(root, Vector3(1.94, 0.09, 0.74), Vector3(0.0, 0.9, 0.0), wood)
 	for x in [-0.88, 0.0, 0.88]:
 		_box(root, Vector3(0.1, 0.86, 0.06), Vector3(x, 0.43, 0.26), wood)
-	var brass := CaveDressing.plain(Color("b98a3a"), 0.4, 0.7)
+	var brass := PaintedMaterials.metal(Color("d9a648"))
 	_box(root, Vector3(0.22, 0.04, 0.14), Vector3(0.55, 0.965, 0.0), brass)
 	_box(root, Vector3(0.03, 0.34, 0.03), Vector3(0.55, 1.13, 0.0), brass)
 	_box(root, Vector3(0.46, 0.025, 0.03), Vector3(0.55, 1.29, 0.0), brass)
@@ -223,7 +225,7 @@ static func _shelf(root: Node3D) -> void:
 
 
 static func _flowers(root: Node3D) -> void:
-	var clay := CaveDressing.plain(Color("a5583a"), 0.9)
+	var clay := VillageKit.surface_material("plaster", Color("d9774f"))
 	var pot := CylinderMesh.new()
 	pot.top_radius = 0.24
 	pot.bottom_radius = 0.16
@@ -259,10 +261,7 @@ static func _wash_tub(root: Node3D) -> void:
 	_box(root, Vector3(0.7, 0.55, 0.66), Vector3(0.52, 0.275, -0.05), VillageKit.surface_material("wood", TIMBER))
 	_dungeon(root, "plate_stack", Vector3(0.52, 0.55, -0.05), Vector3.ONE * 0.4)
 
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("9a6640")
-	wood.roughness = 0.9
-	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wood := VillageKit.surface_material("wood", Color("c08a60"))
 	var wall := MeshInstance3D.new()
 	var wall_mesh := CylinderMesh.new()
 	wall_mesh.top_radius = radius
@@ -274,10 +273,7 @@ static func _wash_tub(root: Node3D) -> void:
 	wall.mesh = wall_mesh
 	wall.position.y = height * 0.5
 	body.add_child(wall)
-	var iron := StandardMaterial3D.new()
-	iron.albedo_color = Color("5d6168")
-	iron.roughness = 0.5
-	iron.metallic = 0.6
+	var iron := PaintedMaterials.metal(Color("6d6a78"))
 	for hoop_height in [0.16, height - 0.12]:
 		var hoop := MeshInstance3D.new()
 		var ring := TorusMesh.new()
@@ -296,9 +292,7 @@ static func _wash_tub(root: Node3D) -> void:
 	rim_ring.outer_radius = radius + 0.03
 	rim_ring.rings = 12
 	rim_ring.ring_segments = 4
-	var rim_wood := wood.duplicate() as StandardMaterial3D
-	rim_wood.albedo_color = Color("7a4e30")
-	rim_ring.material = rim_wood
+	rim_ring.material = VillageKit.surface_material("wood", TIMBER)
 	rim.mesh = rim_ring
 	rim.position.y = height
 	body.add_child(rim)
@@ -364,8 +358,8 @@ static func _wash_tub(root: Node3D) -> void:
 
 ## O manequim: um boneco de madeira de braços abertos num poste.
 static func _mannequin(root: Node3D) -> void:
-	var wood := CaveDressing.plain(Color(0.62, 0.43, 0.26), 0.9)
-	var dark := CaveDressing.plain(Color(0.36, 0.22, 0.12), 0.9)
+	var wood := VillageKit.surface_material("wood", Color("d8a878"))
+	var dark := VillageKit.surface_material("wood", TIMBER)
 	var base := CylinderMesh.new()
 	base.top_radius = 0.32
 	base.bottom_radius = 0.38
@@ -407,14 +401,14 @@ static func _mannequin(root: Node3D) -> void:
 
 ## A lousa: um quadro escuro com moldura de madeira e riscos de giz.
 static func _menu_board(root: Node3D) -> void:
-	for part in [
-		[Vector3(1.5, 1.1, 0.06), Vector3(0.0, 1.55, 0.04), Color(0.42, 0.26, 0.15)],
-		[Vector3(1.3, 0.9, 0.02), Vector3(0.0, 1.55, 0.075), Color(0.12, 0.2, 0.16)],
-		[Vector3(0.9, 0.05, 0.01), Vector3(0.0, 1.77, 0.09), Color(0.9, 0.9, 0.85)],
-		[Vector3(0.75, 0.05, 0.01), Vector3(-0.05, 1.55, 0.09), Color(0.9, 0.9, 0.85)],
-		[Vector3(0.6, 0.05, 0.01), Vector3(-0.1, 1.33, 0.09), Color(0.9, 0.9, 0.85)],
-	]:
-		_box(root, part[0], part[1], CaveDressing.plain(part[2], 0.9))
+	var frame := VillageKit.surface_material("wood", Color("b98a62"))
+	_box(root, Vector3(1.36, 0.96, 0.05), Vector3(0.0, 1.55, 0.04), CaveDressing.plain(Color("2c4a40"), 0.95))
+	for side: float in [-1.0, 1.0]:
+		_box(root, Vector3(1.56, 0.1, 0.09), Vector3(0.0, 1.55 + side * 0.5, 0.045), frame)
+		_box(root, Vector3(0.1, 1.1, 0.08), Vector3(side * 0.72, 1.55, 0.045), frame)
+	var chalk := CaveDressing.plain(Color("efeada"), 1.0)
+	for line: Array in [[0.9, 0.0, 1.8], [0.75, -0.05, 1.62], [0.6, -0.1, 1.44], [0.8, 0.0, 1.26]]:
+		_box(root, Vector3(line[0], 0.035, 0.01), Vector3(line[1], line[2], 0.068), chalk)
 
 
 ## Uma mesa do salão, com vela, tapete e cadeiras: quadrada com toalha (quatro
@@ -475,23 +469,18 @@ static func _fence_gate(root: Node3D) -> void:
 
 ## Um poste de lampião, como os das ruas do vilarejo.
 static func _lamp(root: Node3D) -> void:
-	var iron := CaveDressing.plain(Color("2b2622"), 0.6)
-	var glass := CaveDressing.plain(Village.LAMP_COLOR, 0.4)
-	glass.emission_enabled = true
-	glass.emission = Village.LAMP_COLOR
-	glass.emission_energy_multiplier = 2.4
+	var iron := PaintedMaterials.metal(VillageDressing.IRON)
 	_box(root, Vector3(0.28, 0.26, 0.28), Vector3(0.0, 0.13, 0.0), VillageKit.surface_material("stone", Color("a8a098")))
-	_disc(root, 0.05, 2.2, Vector3(0.0, 1.3, 0.0), iron)
-	_box(root, Vector3(0.22, 0.28, 0.22), Vector3(0.0, 2.5, 0.0), glass)
-	_box(root, Vector3(0.3, 0.06, 0.3), Vector3(0.0, 2.67, 0.0), iron)
+	_disc(root, 0.05, 2.1, Vector3(0.0, 1.25, 0.0), iron)
+	PropMesh.show(root, VillageDressing.lantern_mesh(), Vector3(0.0, 2.5, 0.0), 0.0, false)
 	_light(root, Vector3(0.0, 2.35, 0.0), Village.LAMP_COLOR, 1.6, 7.0)
 
 
 ## Não há fogão nos modelos: um fogão de tijolos com a boca acesa, chapa de
 ## ferro, chaminé e um caldeirão em cima.
 static func _stove(root: Node3D) -> void:
-	var brick := CaveDressing.plain(Color("8a4a32"), 0.85)
-	var iron := CaveDressing.plain(Color("2b2b30"), 0.85)
+	var brick := VillageKit.surface_material("brick", Color("d98a68"))
+	var iron := PaintedMaterials.metal(Color("4a4652"))
 	var ember := CaveDressing.plain(Color("ff7a2a"), 0.85)
 	ember.emission_enabled = true
 	ember.emission = Color("ff6a1a")
@@ -500,6 +489,8 @@ static func _stove(root: Node3D) -> void:
 	_box(root, Vector3(1.5, 0.06, 1.0), Vector3(0.0, 0.83, 0.0), iron)
 	_box(root, Vector3(0.6, 0.32, 0.04), Vector3(-0.25, 0.32, 0.46), iron)
 	_box(root, Vector3(0.5, 0.22, 0.03), Vector3(-0.25, 0.3, 0.475), ember)
+	for spot: Array in [[-0.36, 0.17], [-0.24, 0.23], [-0.13, 0.17]]:
+		VillageDressing.flame(root, Vector3(spot[0], 0.18, 0.5), Vector2(0.17, spot[1]))
 	_box(root, Vector3(0.22, 2.3, 0.22), Vector3(0.5, 2.0, -0.25), iron)
 	var pot := MeshInstance3D.new()
 	var pot_mesh := CylinderMesh.new()

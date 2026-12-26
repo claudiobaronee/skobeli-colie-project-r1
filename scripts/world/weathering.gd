@@ -18,15 +18,16 @@ static var _grime: NoiseTexture2D
 
 
 ## Gasta todos os materiais debaixo de `root` (só cenário: nos bonecos a
-## sujeira fica estranha na pele).
-static func apply(root: Node) -> void:
+## sujeira fica estranha na pele). `painted` repinta os que têm textura com
+## PaintedMaterials.prop; os pratos e a comida ficam com a sujeira simples.
+static func apply(root: Node, painted := true) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false):
-		apply_mesh(node as MeshInstance3D)
+		apply_mesh(node as MeshInstance3D, painted)
 	if root is MeshInstance3D:
-		apply_mesh(root as MeshInstance3D)
+		apply_mesh(root as MeshInstance3D, painted)
 
 
-static func apply_mesh(mesh_instance: MeshInstance3D) -> void:
+static func apply_mesh(mesh_instance: MeshInstance3D, painted := true) -> void:
 	# Bonecos (malhas com pele) ficam como estão.
 	if mesh_instance.mesh == null or mesh_instance.skin != null or mesh_instance.get_parent() is Skeleton3D:
 		return
@@ -37,7 +38,8 @@ static func apply_mesh(mesh_instance: MeshInstance3D) -> void:
 		var material := mesh_instance.get_active_material(surface) as StandardMaterial3D
 		if material == null or material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
-		mesh_instance.set_surface_override_material(surface, worn(material))
+		var paint: bool = painted and material.albedo_texture != null and not material.emission_enabled
+		mesh_instance.set_surface_override_material(surface, PaintedMaterials.prop(material) if paint else worn(material))
 
 
 static func worn(material: StandardMaterial3D) -> StandardMaterial3D:
