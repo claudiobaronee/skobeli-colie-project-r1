@@ -171,24 +171,20 @@ func set_tool(tool: ToolData) -> void:
 		return
 	match tool.kind:
 		ToolData.Kind.PICKAXE:
-			model = ToolModels.pickaxe(tool.look, tool.color)
+			model = Crafted.tool(tool.id)
 			# A ponta da picareta para a frente.
 			model.rotation_degrees.y = 90.0
 		ToolData.Kind.TORCH:
 			model = Explorer.make_torch(false)
 		ToolData.Kind.AXE:
-			model = WildModels.axe(tool.look, tool.color)
+			model = Crafted.tool(tool.id)
 			model.rotation_degrees.y = 90.0
 		ToolData.Kind.BOW:
 			model = WildBow.new(tool)
-		ToolData.Kind.ROD:
-			model = WildModels.rod()
-		ToolData.Kind.CLUB:
-			model = ToolModels.club(tool.look, tool.color)
 		ToolData.Kind.STAFF:
-			model = ToolModels.staff(tool.spell, tool.color)
+			model = ToolModels.staff(tool)
 		_:
-			model = ToolModels.sword(tool.look, tool.color)
+			model = Crafted.tool(tool.id)
 	model.name = "FirstPersonSword"
 	model.scale = Vector3.ONE * MODEL_SCALE
 	add_child(model)

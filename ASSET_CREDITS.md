@@ -1,7 +1,8 @@
 # Asset credits
 
 - Tavern and dungeon (floor, walls, pillars, torches, candles, tables, chairs, barrels, banners and props): KayKit Dungeon Remastered by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_dungeon/License.txt`.
-- Food and plates: KayKit Restaurant Bits by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_restaurant/License.txt`.
+- Weapons, tools, dishes, mugs and dropped items (`assets/modelos/`): modeled for this project in Blender by the scripts in `tools/blender/`, with no outside models or textures. CC0 1.0, like the rest of the repository.
+- Plates: KayKit Restaurant Bits by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_restaurant/License.txt`.
 - Skeleton customers: KayKit Character Pack Skeletons by Kay Lousberg, with the built-in animations removed (the game uses the shared KayKit animation packs). CC0 1.0; license copy: `assets/kaykit_skeletons/License.txt`.
 - Customer characters: KayKit Adventurers by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Adventurers_2.0_FREE_License.txt`.
 - Customer animations: KayKit Character Animations by Kay Lousberg. CC0 1.0; license copy: `assets/kaykit_customers/KayKit_Character_Animations_1.1_License.txt`.

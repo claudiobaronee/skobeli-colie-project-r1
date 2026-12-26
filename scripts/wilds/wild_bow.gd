@@ -1,10 +1,8 @@
 class_name WildBow
 extends Node3D
 ## O arco na mão do jogador: a madeira curva, a corda que vem para trás ao puxar
-## (`pull`, de 0 a 1) e a flecha encaixada nela, que some ao soltar. Há um
-## desenho por ToolData.Look: o de caça é um galho com couro, o reforçado tem
-## placas de bronze, o de guerra dobra as pontas ao contrário e tem ferro, e o
-## da lua é claro, com lâminas em meia-lua e pedras azuis.
+## (`pull`, de 0 a 1) e a flecha encaixada nela, que some ao soltar. A madeira de
+## cada um vem do Blender (Crafted); a corda é feita aqui, para vergar.
 
 ## Até onde a corda vem.
 const REACH := 0.34
@@ -29,9 +27,8 @@ var _strings: Array[MeshInstance3D] = []
 func _init(tool: ToolData = null) -> void:
 	name = "Bow"
 	var look := tool.look if tool != null else ToolData.Look.OLD
-	var color := tool.color if tool != null else WildModels.WOOD
 	_tip = TIPS.get(look, TIPS[ToolData.Look.OLD])
-	add_child(LowPoly.model("Limbs", "arco%d%s" % [look, color.to_html()], _build.bind(look, color, _tip)))
+	add_child(Crafted.tool(tool.id if tool != null else "arco_de_caca"))
 	var cord := StandardMaterial3D.new()
 	cord.albedo_color = Color("efe3c8")
 	if look == ToolData.Look.SILVER:
@@ -80,43 +77,3 @@ func _place() -> void:
 		_strings[index].transform = Transform3D(Basis.looking_at(along.normalized(), Vector3.RIGHT) * Basis.from_scale(Vector3(1.0, 1.0, along.length())), end + along * 0.5)
 	if _arrow != null:
 		_arrow.position = at - Vector3(0.0, 0.0, 0.36)
-
-
-static func _build(metal: SurfaceTool, matte: SurfaceTool, rng: RandomNumberGenerator, look: ToolData.Look, color: Color, tip: Vector3) -> void:
-	var wood := WildModels.WOOD
-	var wrap := WildModels.LEATHER
-	match look:
-		ToolData.Look.IRON:
-			wood = Color("4a3630")
-			wrap = Color("7a2f2a")
-		ToolData.Look.SILVER:
-			wood = Color("e6e2d8")
-			wrap = Color("2a3560")
-	for side: float in [-1.0, 1.0]:
-		var end := Vector3(tip.x, side * tip.y, tip.z)
-		var points: Array[Vector3] = [Vector3(0, side * 0.05, 0), Vector3(0, side * 0.2, 0.005), Vector3(0, side * 0.38, 0.05), end, end + Vector3(0, side * 0.04, -0.01)]
-		if look == ToolData.Look.IRON or look == ToolData.Look.SILVER:
-			# As pontas dobram para a frente.
-			points = [Vector3(0, side * 0.05, 0), Vector3(0, side * 0.2, -0.015), Vector3(0, side * 0.38, 0.045), Vector3(0, side * (tip.y - 0.06), tip.z + 0.01), end, end + Vector3(0, side * 0.05, -0.06)]
-		var radii: Array[float] = []
-		for index in range(points.size()):
-			radii.append(lerpf(0.021, 0.007, float(index) / float(points.size() - 1)))
-		LowPoly.tube(matte, rng, points, radii, wood, 0.1)
-		match look:
-			ToolData.Look.BRONZE:
-				for height: float in [0.14, 0.3]:
-					LowPoly.tube(metal, rng, [Vector3(0, side * height, 0.004), Vector3(0, side * (height + 0.05), 0.014)], [0.026, 0.025], color)
-				LowPoly.tube(metal, rng, [end - Vector3(0, side * 0.03, 0.01), end + Vector3(0, side * 0.05, -0.012)], [0.016, 0.004], color)
-			ToolData.Look.IRON:
-				LowPoly.tube(metal, rng, [Vector3(0, side * 0.09, -0.012), Vector3(0, side * 0.2, -0.026), Vector3(0, side * 0.32, 0.008)], [0.014, 0.02, 0.006], color)
-				LowPoly.tube(metal, rng, [end, end + Vector3(0, side * 0.06, -0.07)], [0.015, 0.003], color)
-				LowPoly.knob(metal, rng, Vector3(0, side * 0.09, -0.018), 0.014, ToolModels.BRASS)
-			ToolData.Look.SILVER:
-				# A lâmina em meia-lua do lado de fora.
-				LowPoly.tube(metal, rng, [Vector3(0, side * 0.1, -0.02), Vector3(0, side * 0.2, -0.065), Vector3(0, side * 0.33, -0.05), Vector3(0, side * 0.43, 0.02)], [0.004, 0.016, 0.013, 0.003], color)
-				LowPoly.tube(metal, rng, [end, end + Vector3(0, side * 0.06, -0.07)], [0.013, 0.003], color)
-				LowPoly.knob(metal, rng, Vector3(0, side * 0.1, 0.0), 0.024, ToolModels.BLUE_GEM)
-			_:
-				for height: float in [0.24, 0.26, 0.28]:
-					LowPoly.tube(matte, rng, [Vector3(0, side * height, 0.014), Vector3(0, side * (height + 0.012), 0.016)], [0.021, 0.021], WildModels.CORD)
-	LowPoly.tube(matte, rng, [Vector3(0, -0.07, 0), Vector3(0, 0.0, 0), Vector3(0, 0.07, 0)], [0.024, 0.027, 0.024], wrap, 0.14)

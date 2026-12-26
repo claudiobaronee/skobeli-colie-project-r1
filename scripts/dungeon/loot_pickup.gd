@@ -4,8 +4,8 @@ extends Node3D
 ## o pergaminho de uma receita ou uma peça de armadura. Pula para fora de quem o deixou, cai, e fica girando com uma
 ## luzinha até o explorador passar por cima.
 ##
-## O cogumelo das cavernas é um cogumelo 3D de chapéu azul que brilha; os
-## outros itens aparecem com o ícone deles, sempre virado para a câmera.
+## Cada coisa tem o modelo dela, feito no Blender (Crafted.item); o que não tiver
+## um aparece com o ícone, sempre virado para a câmera.
 
 ## Ingrediente (id da despensa), "receita:<id da receita>" ou
 ## "armadura:<id da peça>".
@@ -61,82 +61,53 @@ func _ready() -> void:
 	name = "Loot_" + item.replace(":", "_")
 	_visual = Node3D.new()
 	add_child(_visual)
-	var glow := Color("8fb6ff")
-	if item == "cogumelo_das_cavernas":
-		_build_mushroom()
+	var glow := Color("ffb46b")
+	if is_recipe():
+		glow = Color("ffd27a")
+	elif is_torch():
+		glow = Color("ff9a4a")
 	elif is_armor():
-		_build_armor()
 		glow = Color("cfe0ff")
 	elif Catalog.mineral(item) != null:
-		_build_stone(Catalog.mineral(item))
 		glow = Color("d8d2c8")
-	else:
-		var sprite := Sprite3D.new()
-		sprite.texture = UiIcons.SCROLL if is_recipe() else (UiIcons.TORCH if is_torch() else UiIcons.ingredient(item))
-		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.pixel_size = 0.0045 if is_recipe() else 0.0034
-		sprite.position.y = 0.35
-		sprite.shaded = false
-		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		_visual.add_child(sprite)
-		glow = Color("ffd27a") if is_recipe() else (Color("ff9a4a") if is_torch() else Color("ffb46b"))
+	elif item == "cogumelo_das_cavernas" or item == "musgo_luminoso":
+		glow = Color("8fb6ff")
+	_build()
 	var light := OmniLight3D.new()
-	light.position.y = 0.5
+	light.position.y = 0.9
 	light.light_color = glow
 	light.light_energy = 1.2 if is_recipe() else 0.7
 	light.omni_range = 2.2
 	add_child(light)
 
 
-## Um pedaço de rocha (ou de minério, com as pintas do veio): duas pedras
-## de poucas faces, uma em cima da outra.
-func _build_stone(mineral: MineralData) -> void:
-	var color := Color("a39380")
-	for i in range(2):
-		var lump := SphereMesh.new()
-		lump.radius = 0.16 - i * 0.05
-		lump.height = lump.radius * 1.5
-		lump.radial_segments = 6
-		lump.rings = 3
-		var piece := MeshInstance3D.new()
-		piece.mesh = lump
-		piece.position = Vector3(i * 0.06, 0.1 + i * 0.14, 0.0)
-		piece.rotation = Vector3(0.4 * i, 0.9 * i, 0.3)
-		var material := StandardMaterial3D.new()
-		material.albedo_color = mineral.vein_color if i == 1 and mineral.vein_color.a > 0.0 else color.lightened(0.08 * i)
-		material.roughness = 0.95
-		piece.material_override = material
-		_visual.add_child(piece)
-
-
-## Um cogumelo de caverna: pé claro e chapéu azul que brilha um pouco.
-func _build_mushroom() -> void:
-	var stem := MeshInstance3D.new()
-	var stem_mesh := CylinderMesh.new()
-	stem_mesh.top_radius = 0.06
-	stem_mesh.bottom_radius = 0.08
-	stem_mesh.height = 0.22
-	stem.mesh = stem_mesh
-	stem.position.y = 0.11
-	var stem_material := StandardMaterial3D.new()
-	stem_material.albedo_color = Color("efe3c8")
-	stem.material_override = stem_material
-	_visual.add_child(stem)
-	var cap := MeshInstance3D.new()
-	var cap_mesh := SphereMesh.new()
-	cap_mesh.radius = 0.19
-	cap_mesh.height = 0.2
-	cap_mesh.is_hemisphere = true
-	cap.mesh = cap_mesh
-	cap.position.y = 0.2
-	var cap_material := StandardMaterial3D.new()
-	cap_material.albedo_color = Color("4f73d1")
-	cap_material.emission_enabled = true
-	cap_material.emission = Color("5f8dff")
-	cap_material.emission_energy_multiplier = 0.9
-	cap.material_override = cap_material
-	_visual.add_child(cap)
-	_visual.scale = Vector3.ONE * 0.8
+func _build() -> void:
+	var armor := Catalog.armor(armor_id()) if is_armor() else null
+	if armor != null and armor.slot == ArmorData.Slot.SHIELD:
+		var shield := ArmorLook.make_shield(armor)
+		shield.position.y = 0.4
+		shield.scale = Vector3.ONE * 0.9
+		_visual.add_child(shield)
+		return
+	if is_torch():
+		# Deitada de lado, para caber no giro.
+		var torch := Crafted.tool("tocha_de_carvao")
+		torch.position = Vector3(0.16, 0.06, 0.0)
+		torch.rotation_degrees.z = 35.0
+		_visual.add_child(torch)
+		return
+	var model_id := "receita" if is_recipe() else (armor_id() if is_armor() else item)
+	if Crafted.has_item(model_id):
+		_visual.add_child(Crafted.item(model_id))
+		return
+	var sprite := Sprite3D.new()
+	sprite.texture = UiIcons.armor_slot(armor.slot) if armor != null else UiIcons.ingredient(item)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.pixel_size = 0.0034
+	sprite.position.y = 0.35
+	sprite.shaded = false
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	_visual.add_child(sprite)
 
 
 func _process(delta: float) -> void:
@@ -150,23 +121,3 @@ func _process(delta: float) -> void:
 			landed = true
 		_visual.position.y = 0.08 + sin(_time * 3.0) * 0.06
 	_visual.rotation.y += delta * 1.6
-
-
-## A peça de armadura: o escudo de verdade, ou o ícone do espaço dela (maior
-## que os ingredientes, para chamar atenção).
-func _build_armor() -> void:
-	var piece := Catalog.armor(armor_id())
-	if piece != null and piece.slot == ArmorData.Slot.SHIELD:
-		var shield := ArmorLook.make_shield(piece)
-		shield.position.y = 0.4
-		shield.scale = Vector3.ONE * 0.9
-		_visual.add_child(shield)
-		return
-	var sprite := Sprite3D.new()
-	sprite.texture = UiIcons.armor_slot(piece.slot if piece != null else 0)
-	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sprite.pixel_size = 0.0042
-	sprite.position.y = 0.38
-	sprite.shaded = false
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	_visual.add_child(sprite)

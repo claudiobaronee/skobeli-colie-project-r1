@@ -139,7 +139,7 @@ func _ready() -> void:
 		hand.name = "SwordHand"
 		hand.bone_name = "handslot.r"
 		skeleton.add_child(hand)
-		var sword := ToolModels.sword(ToolData.Look.OLD, Color("cfd6db"))
+		var sword := Crafted.tool("espada_velha")
 		sword.scale = Vector3.ONE / MODEL_SCALE
 		hand.add_child(sword)
 	_animation = RigAnimations.attach(model, ANIMATIONS, LOOPING)
@@ -162,27 +162,10 @@ func _ready() -> void:
 ## Uma tocha de mão: cabo de madeira, a ponta enrolada e a chama que brilha.
 ## Fincada no chão (placed), é maior, fica de pé e acende uma luz quente.
 static func make_torch(placed: bool) -> Node3D:
-	var torch := Node3D.new()
+	var torch := Crafted.tool("tocha_fincada" if placed else "tocha_de_carvao")
 	torch.name = "Torch"
 	var stick := 1.1 if placed else 0.5
-	var thick := 0.05 if placed else 0.036
-	_box_part(torch, Vector3(thick, stick, thick), Vector3(0.0, stick * 0.5, 0.0), Vector3.ZERO, Color("7a4a2a"), 0.0)
-	_box_part(torch, Vector3(0.08, 0.1, 0.08), Vector3(0.0, stick, 0.0), Vector3.ZERO, Color("3a2a22"), 0.0)
-	var flame := MeshInstance3D.new()
-	var flame_mesh := SphereMesh.new()
-	flame_mesh.radius = 0.06
-	flame_mesh.height = 0.2
-	flame.mesh = flame_mesh
-	flame.position = Vector3(0.0, stick + 0.12, 0.0)
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color("ffb347")
-	glow.emission_enabled = true
-	glow.emission = Color("ff8a2a")
-	glow.emission_energy_multiplier = 4.0
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flame.material_override = glow
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	torch.add_child(flame)
+	VillageDressing.flame(torch, Vector3(0.0, stick + 0.17, 0.0), Vector2(0.2, 0.34))
 	if placed:
 		var light := OmniLight3D.new()
 		light.position = Vector3(0.0, stick + 0.3, 0.0)
@@ -194,21 +177,6 @@ static func make_torch(placed: bool) -> Node3D:
 		LightFlicker.add(light, 0.14)
 		CaveDressing.embers(torch, Vector3(0.0, stick + 0.15, 0.0), 4)
 	return torch
-
-
-static func _box_part(parent: Node3D, size: Vector3, spot: Vector3, rotation_deg: Vector3, color: Color, metal: float) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var piece := MeshInstance3D.new()
-	piece.mesh = mesh
-	piece.position = spot
-	piece.rotation_degrees = rotation_deg
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.metallic = metal * 0.3
-	material.roughness = 0.4 if metal > 0.0 else 0.85
-	piece.material_override = material
-	parent.add_child(piece)
 
 
 func _physics_process(delta: float) -> void:

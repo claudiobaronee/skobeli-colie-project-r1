@@ -9,7 +9,7 @@ extends Resource
 @export var prep_time := 5.0
 ## Preço por pessoa do grupo.
 @export var price := 10
-## Nome do modelo em assets/kaykit_restaurant, sem extensão.
+## Nome do modelo em assets/modelos/pratos (Crafted.dish), sem extensão.
 @export var model: String
 @export var model_scale := 0.22
 ## Ícone do prato nos balões das mesas e nas mãos do atendente.

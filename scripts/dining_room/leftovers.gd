@@ -46,6 +46,7 @@ static func _bitten_material(mesh_instance: MeshInstance3D) -> ShaderMaterial:
 	if original != null:
 		material.set_shader_parameter("albedo_texture", original.albedo_texture)
 		material.set_shader_parameter("albedo_color", original.albedo_color)
+		material.set_shader_parameter("vertex_paint", original.vertex_color_use_as_albedo)
 	material.set_shader_parameter("plate_top", PLATE_TOP)
 	material.set_shader_parameter("bites", _bite_spheres(mesh_instance.get_aabb()))
 	mesh_instance.material_override = material
@@ -57,7 +58,8 @@ static func _bitten_material(mesh_instance: MeshInstance3D) -> ShaderMaterial:
 ## quem come um sanduíche.
 static func _bite_spheres(bounds: AABB) -> Array[Vector4]:
 	var center := bounds.get_center()
-	var reach := minf(bounds.size.x, bounds.size.z) * 0.5
+	# A média dos lados, para a tábua comprida também ser comida até as pontas.
+	var reach := (bounds.size.x + bounds.size.z) * 0.25
 	var start := randf() * TAU
 	var spheres: Array[Vector4] = []
 	for index in range(8):

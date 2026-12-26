@@ -174,6 +174,6 @@ func _test_tea() -> void:
 	_check(not table.drink_served, "quem pediu chá não aceita cerveja")
 	_check(_game._pantry_for_dishes()["ervas_raras"] == 0 and GameState.stock("ervas_raras") == 1, "a erva do chá pedido fica guardada para ele")
 	table.reset()
-	var pie: Node3D = _game._add_model(_game, "herb_pie")
-	_check(pie is MeshInstance3D and (pie as MeshInstance3D).mesh.get_aabb().size.x > 0.8, "a torta tem modelo")
+	var pie: Node3D = _game._add_model(_game, "torta_de_ervas")
+	_check(pie.find_child("Mesh", true, false) != null and (pie.find_child("Mesh", true, false) as MeshInstance3D).mesh.get_aabb().size.x > 0.8, "a torta tem modelo")
 	pie.queue_free()

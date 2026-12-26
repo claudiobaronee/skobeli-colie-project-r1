@@ -286,7 +286,7 @@ func _dress_rig() -> void:
 		var hand := BoneAttachment3D.new()
 		hand.bone_name = "handslot.l" if arrow else "handslot.r"
 		(skeletons[0] as Skeleton3D).add_child(hand)
-		var held := make_bow() if arrow else ToolModels.sword(ToolData.Look.OLD, Color("8d8577"))
+		var held := make_bow() if arrow else Crafted.tool("espada_enferrujada")
 		held.scale = Vector3.ONE / model_scale * (SkeletonKing.SWORD_SIZE if kind == SkeletonKing.KIND else 0.85)
 		hand.add_child(held)
 	if kind == "ranger":
@@ -365,36 +365,14 @@ func _dress_cultist(skeleton: Skeleton3D) -> void:
 ## Um arco de caixas: o corpo curvo em três pedaços de madeira e a corda.
 ## Fica de pé, com o meio na origem (onde a mão segura).
 static func make_bow() -> Node3D:
-	var bow := Node3D.new()
-	bow.name = "Bow"
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("6b4423")
-	wood.roughness = 0.8
-	var string_material := StandardMaterial3D.new()
-	string_material.albedo_color = Color("e8dfc8")
-	# [tamanho, posição, inclinação em z]
-	var parts := [
-		[Vector3(0.045, 0.2, 0.045), Vector3(0.0, 0.0, 0.0), 0.0],
-		[Vector3(0.04, 0.28, 0.04), Vector3(-0.045, 0.22, 0.0), 0.35],
-		[Vector3(0.04, 0.28, 0.04), Vector3(-0.045, -0.22, 0.0), -0.35],
-	]
-	for part in parts:
-		var mesh := BoxMesh.new()
-		mesh.size = part[0]
-		var piece := MeshInstance3D.new()
-		piece.mesh = mesh
-		piece.position = part[1]
-		piece.rotation.z = part[2]
-		piece.material_override = wood
-		bow.add_child(piece)
-	var cord := BoxMesh.new()
-	cord.size = Vector3(0.01, 0.68, 0.01)
-	var string_piece := MeshInstance3D.new()
-	string_piece.mesh = cord
-	string_piece.position = Vector3(-0.1, 0.0, 0.0)
-	string_piece.material_override = string_material
-	bow.add_child(string_piece)
-	return bow
+	var root := Node3D.new()
+	root.name = "Bow"
+	var bow := WildBow.new()
+	# A corda para -x, como a mão do boneco segura.
+	bow.rotation_degrees.y = -90.0
+	bow.scale = Vector3.ONE * 0.75
+	root.add_child(bow)
+	return root
 
 
 ## A aranha: a textura brilha um pouco sozinha (senão some no escuro das
