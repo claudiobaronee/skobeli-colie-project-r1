@@ -31,8 +31,6 @@ const UNDERGROWTH_STEP := 0.6
 const MASK_RESOLUTION := 4.0
 
 const LAMP_COLOR := Color("ffaa55")
-## O vidro é mais laranja que a luz: aceso, o tonemap o puxa para o branco.
-const LAMP_GLASS := Color("ff8a2e")
 ## Quanto a lanterna acende a névoa em volta dela (o halo).
 const LAMP_FOG_ENERGY := 8.0
 const PINES: Array[String] = ["Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5"]
@@ -78,6 +76,7 @@ func _ready() -> void:
 	_build_forest()
 	_build_ground_cover()
 	_build_undergrowth()
+	_build_meadow()
 
 
 # --- Chão e caminhos -------------------------------------------------------------
@@ -256,21 +255,22 @@ func _mound(center: Vector2, radii: Vector2, height: float, seed_value: int) -> 
 func _build_houses() -> void:
 	var w := room_width
 	var d := room_size
-	# [centro (x, z), módulos (largura, fundo), giro, andares, tijolo]. A
+	# [centro (x, z), módulos (largura, fundo), giro, andares, tijolo, a loja de Town]. A
 	# frente da casa (com a porta) olha para o caminho.
 	var houses := [
-		[Vector2(-1.5, -15.5), Vector2i(2, 3), 0.0, 2, false],
-		[Vector2(w + 1.0, -16.0), Vector2i(3, 3), 0.0, 1, true],
-		[Vector2(w + 14.0, 3.0), Vector2i(2, 3), -PI * 0.5, 2, false],
-		[Vector2(w + 14.0, 13.0), Vector2i(3, 3), -PI * 0.5, 1, false],
-		[Vector2(0.0, d + 14.5), Vector2i(3, 3), PI, 2, false],
-		[Vector2(10.0, d + 14.5), Vector2i(2, 3), PI, 1, true],
+		[Vector2(-1.5, -15.5), Vector2i(2, 3), 0.0, 2, false, "hospedaria"],
+		[Vector2(w + 1.0, -16.0), Vector2i(3, 3), 0.0, 1, true, "ferraria"],
+		[Vector2(w + 14.0, 3.0), Vector2i(2, 3), -PI * 0.5, 2, false, "armazem"],
+		[Vector2(w + 14.0, 13.0), Vector2i(3, 3), -PI * 0.5, 1, false, "casa_da_ponte"],
+		[Vector2(0.0, d + 14.5), Vector2i(3, 3), PI, 2, false, "mansao"],
+		[Vector2(10.0, d + 14.5), Vector2i(2, 3), PI, 1, true, "casa_do_beco"],
 	]
 	for i in range(houses.size()):
 		var spec: Array = houses[i]
 		var house := VillageKit.house(self, Vector3(spec[0].x, 0.0, spec[0].y), spec[2], spec[1], spec[3], spec[4], 11 + i * 7)
 		var door: Vector3 = house.get_meta("door")
 		_lantern(house, door + Vector3(1.0, 2.35, 0.35), i < 4, true)
+		VillageDressing.doorstep(house, door, spec[5], 11 + i * 7)
 		_blocked.append([spec[0], 4.6])
 	_barn(Vector3(w + 14.0, 0.0, d + 13.0), -PI * 0.75)
 
@@ -422,7 +422,7 @@ func _stall(spot: Vector3, yaw: float) -> void:
 	for corner in [Vector2(-1.3, -0.1), Vector2(1.3, -0.1), Vector2(-1.3, 0.85), Vector2(1.3, 0.85)]:
 		var height := 2.4 if corner.y < 0.0 else 2.0
 		_box(stall, Vector3(0.1, height, 0.1), Vector3(corner.x, height * 0.5, corner.y), wood)
-	var stripes := [_plain("cloth_red", Color("a8382c"), 1.0), _plain("cloth_cream", Color("e6d8b8"), 1.0)]
+	var stripes := [PaintedMaterials.cloth(Color("b8443a")), PaintedMaterials.cloth(Color("efe0c0"))]
 	for i in range(6):
 		var cloth := _box(stall, Vector3(0.47, 0.04, 1.3), Vector3(-1.2 + i * 0.48, 2.22, 0.38), stripes[i % 2])
 		cloth.rotation.x = -0.32
@@ -440,6 +440,7 @@ func _stall(spot: Vector3, yaw: float) -> void:
 	var barrel := DungeonTavern._load("barrel_small")
 	barrel.position = Vector3(-1.9, 0.0, 0.0)
 	barrel.scale = Vector3.ONE * 0.5
+	Weathering.apply(barrel)
 	stall.add_child(barrel)
 	_collider(stall, Vector3(4.4, 1.2, 1.4), Vector3(0.0, 0.6, 0.35))
 	_blocked.append([Vector2(spot.x, spot.z), 2.6])
@@ -513,6 +514,10 @@ func _build_lamps() -> void:
 			Vector2(w * 0.5 - 4.2, -15.0), Vector2(w * 0.5 + 4.2, -4.6), Vector2(-5.6, entrance_z - 3.0)]:
 		_lamp_post(Vector3(spot.x, 0.0, spot.y))
 		_blocked.append([spot, 0.6])
+	# Bandeirolas do poço para os postes e a barraca da praça.
+	var well := Vector3(w * 0.5, 2.85, -10.5)
+	for end: Vector3 in [Vector3(w * 0.5 - 4.2, 2.75, -15.0), Vector3(w * 0.5 + 4.2, 2.75, -4.6), Vector3(w * 0.5 + 5.1, 2.4, -11.8)]:
+		VillageDressing.bunting(self, well, end)
 
 
 func _lamp_post(spot: Vector3) -> void:
@@ -520,7 +525,7 @@ func _lamp_post(spot: Vector3) -> void:
 	post.name = "LampPost"
 	post.position = spot
 	add_child(post)
-	var iron := _plain("iron", Color("2b2622"), 0.6)
+	var iron := PaintedMaterials.metal(VillageDressing.IRON)
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.06
 	pole.bottom_radius = 0.09
@@ -533,21 +538,11 @@ func _lamp_post(spot: Vector3) -> void:
 	_collider(post, Vector3(0.25, 2.8, 0.25), Vector3(0.0, 1.4, 0.0))
 
 
-## Um lampião: caixinha de vidro aceso com armação de ferro, e a luz. `shadows`
+## Um lampião de ferro com vidro aceso, e a luz. `shadows`
 ## faz a luz desenhar a sombra de quem está perto (só nas portas das casas, e só
 ## de perto, para não pesar).
 func _lantern(parent: Node3D, spot: Vector3, with_light: bool, shadows := false) -> void:
-	var iron := _plain("iron", Color("2b2622"), 0.6)
-	var parts: Array[MeshInstance3D] = [
-		_box(parent, Vector3(0.22, 0.3, 0.22), spot, _lamp_material()),
-		_box(parent, Vector3(0.3, 0.06, 0.3), spot + Vector3(0.0, 0.18, 0.0), iron),
-		_box(parent, Vector3(0.27, 0.04, 0.27), spot + Vector3(0.0, -0.15, 0.0), iron),
-	]
-	# A armação nos cantos parte o vidro aceso, que era um quadrado chapado.
-	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		parts.append(_box(parent, Vector3(0.035, 0.32, 0.035), spot + Vector3(corner.x * 0.115, 0.0, corner.y * 0.115), iron))
-	for part in parts:
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	PropMesh.show(parent, VillageDressing.lantern_mesh(), spot, 0.0, false).name = "Lantern"
 	if not with_light:
 		return
 	var light := OmniLight3D.new()
@@ -597,6 +592,7 @@ func _build_props() -> void:
 		model.position = prop[1]
 		model.rotation.y = prop[2]
 		model.scale = Vector3.ONE * prop[3]
+		Weathering.apply(model)
 		add_child(model)
 		var bounds := DungeonTavern.mesh_bounds(model)
 		_collider(self, bounds.size, prop[1] + bounds.get_center())
@@ -737,6 +733,32 @@ func _build_undergrowth() -> void:
 		VillageKit.scatter(self, piece, placed[piece], false, 28.0, stone if piece.begins_with("Pebble") else null)
 
 
+## O tapete de grama com as florzinhas e o que flutua no ar (Meadow), no vilarejo, no
+## lado de fora e na beira da floresta. O terreno do restaurante é do BuildSite.
+func _build_meadow() -> void:
+	var area := WildsMap.whole(room_width, room_size).grow(UNDERGROWTH_DEPTH)
+	var village := bounds(room_width, room_size)
+	var tavern := Rect2(Vector2.ZERO, Vector2(room_width, room_size))
+	var hill := Rect2(Vector2(cave.x - 24.0, cave.z - 13.0), Vector2(24.0, 26.0))
+	var gathered: Array[Vector2] = []
+	for spec: Dictionary in WildsMap.plants(GameState.world_seed, room_width):
+		gathered.append(Vector2(spec["spot"].x, spec["spot"].z))
+	var grows := func(spot: Vector2) -> float:
+		if tavern.has_point(spot) or hill.has_point(spot) or _is_blocked(spot) or WildsMap.river_distance(room_width, spot) < 0.5:
+			return 0.0
+		var paved := _paved(spot)
+		if paved > 0.35:
+			return 0.0
+		# Baixa na beira dos caminhos e em volta do que se colhe, para não esconder.
+		var tall := 1.0 - paved * 1.4
+		for plant in gathered:
+			if plant.distance_squared_to(spot) < 0.8:
+				return tall * 0.5
+		return tall
+	Meadow.carpet(self, area, village, 6301, grows)
+	Meadow.air(self, area, 88, func(spot: Vector2) -> float: return 0.0 if tavern.grow(1.6).has_point(spot) or _is_blocked(spot) else 1.0)
+
+
 func _is_blocked(point: Vector2) -> bool:
 	for entry in _blocked:
 		if point.distance_to(entry[0]) < entry[1]:
@@ -756,16 +778,6 @@ func _plain(key: String, color: Color, roughness: float) -> StandardMaterial3D:
 	if not _materials.has(key):
 		_materials[key] = CaveDressing.plain(color, roughness)
 	return _materials[key]
-
-
-func _lamp_material() -> StandardMaterial3D:
-	if not _materials.has("lamp"):
-		var material := CaveDressing.plain(LAMP_COLOR.darkened(0.7), 0.9)
-		material.emission_enabled = true
-		material.emission = LAMP_GLASS
-		material.emission_energy_multiplier = 1.5
-		_materials["lamp"] = material
-	return _materials["lamp"]
 
 
 func _box(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:

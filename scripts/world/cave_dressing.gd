@@ -432,11 +432,7 @@ static func rug(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, base: 
 					color.a = 0.0
 				image.set_pixel(x, y, color)
 		_textures[key] = ImageTexture.create_from_image(image)
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = _textures[key]
-	material.roughness = 1.0
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	var material := PaintedMaterials.rug(_textures[key])
 	var mesh := PlaneMesh.new()
 	mesh.size = size
 	return _piece(parent, mesh, material, spot + Vector3(0.0, 0.012, 0.0), Vector3(0.0, yaw, 0.0), false)
@@ -527,29 +523,13 @@ static func puddle(parent: Node3D, spot: Vector3, size: Vector2, yaw: float, var
 
 ## Um tufo de cogumelos que brilham fraquinho, com uma luz pequena sem sombra.
 static func glow_mushrooms(parent: Node3D, spot: Vector3, rng: RandomNumberGenerator, with_light := true) -> void:
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color("6fe0c8")
-	glow.emission_enabled = true
-	glow.emission = Color("4fd6b8")
-	glow.emission_energy_multiplier = 2.2
-	glow.roughness = 0.6
-	var stem := plain(Color("cfd8c4"), 0.9)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(rng.randi_range(3, 5)):
 		var height := rng.randf_range(0.06, 0.16)
 		var offset := Vector3(rng.randf_range(-0.16, 0.16), 0.0, rng.randf_range(-0.16, 0.16))
-		var stalk := CylinderMesh.new()
-		stalk.top_radius = 0.012
-		stalk.bottom_radius = 0.018
-		stalk.height = height
-		stalk.radial_segments = 6
-		_piece(parent, stalk, stem, spot + offset + Vector3(0.0, height * 0.5, 0.0), Vector3.ZERO, false)
-		var cap := SphereMesh.new()
-		cap.radius = rng.randf_range(0.03, 0.055)
-		cap.height = cap.radius * 1.1
-		cap.is_hemisphere = true
-		cap.radial_segments = 8
-		cap.rings = 3
-		_piece(parent, cap, glow, spot + offset + Vector3(0.0, height, 0.0), Vector3.ZERO, false)
+		mushroom_shape(tool, offset, height, 0.018, rng.randf_range(0.03, 0.055), float(i) * 0.23)
+	_piece(parent, tool.commit(), PaintedMaterials.mushroom(Color("4fa89a"), Color("5fe3c6"), 1.5), spot, Vector3.ZERO, false)
 	if with_light:
 		var light := OmniLight3D.new()
 		light.light_color = Color("5fe3c6")
@@ -557,6 +537,32 @@ static func glow_mushrooms(parent: Node3D, spot: Vector3, rng: RandomNumberGener
 		light.omni_range = 1.8
 		light.position = spot + Vector3(0.0, 0.25, 0.0)
 		parent.add_child(light)
+
+
+## Um cogumelo de `height` metros em `tool`, para o glow_mushroom.gdshader: o pé
+## curvo, as lamelas e o chapéu de raio `cap`. `own` (0 a 1) é o sorteio dele.
+static func mushroom_shape(tool: SurfaceTool, spot: Vector3, height: float, foot: float, cap: float, own: float) -> void:
+	# [raio, altura, parte do COLOR.r], do chão à ponta.
+	var rings: Array = [
+		[foot * 1.25, 0.0, 0.0], [foot * 0.8, height * 0.35, 0.0], [foot * 0.65, height, 0.0],
+		[foot * 0.65, height - cap * 0.05, 0.5], [cap * 0.96, height - cap * 0.16, 0.5],
+		[cap * 0.96, height - cap * 0.16, 1.0], [cap, height, 1.0], [cap * 0.86, height + cap * 0.3, 1.0], [cap * 0.55, height + cap * 0.56, 1.0], [0.0, height + cap * 0.68, 1.0],
+	]
+	var sides := 12
+	for part: Vector2i in [Vector2i(0, 2), Vector2i(3, 4), Vector2i(5, 9)]:
+		for ring in range(part.x, part.y):
+			var low: Array = rings[ring]
+			var high: Array = rings[ring + 1]
+			var slope := Vector2(high[1] - low[1], low[0] - high[0]).normalized()
+			for side in range(sides):
+				for corner: Array in [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]:
+					var level: Array = high if corner[0] == 1 else low
+					var way := Vector2.from_angle(TAU * (side + corner[1]) / sides)
+					var along := float(ring + corner[0] - part.x) / (part.y - part.x)
+					tool.set_color(Color(level[2], own, 0.0))
+					tool.set_uv(Vector2(float(side + corner[1]) / sides, 1.0 - along))
+					tool.set_normal(Vector3(way.x * slope.x, slope.y, way.y * slope.x))
+					tool.add_vertex(spot + Vector3(way.x * float(level[0]), level[1], way.y * float(level[0])))
 
 
 static var _blobs: Dictionary = {}

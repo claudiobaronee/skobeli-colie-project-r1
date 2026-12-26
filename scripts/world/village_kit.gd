@@ -14,6 +14,10 @@ const TEXTURE_DIR := "res://assets/polyhaven/"
 const TERRAIN_SHADER := preload("res://scripts/world/terrain.gdshader")
 const ROCK_SHADER := preload("res://scripts/world/triplanar_rock.gdshader")
 const FOLIAGE_SHADER := preload("res://scripts/world/foliage.gdshader")
+const BARK_SHADER := preload("res://shaders/stylized/bark.gdshader")
+const PAINTED_SHADER := preload("res://shaders/stylized/painted_surface.gdshader")
+## As cores, o vento e a grama do mundo pintado.
+const STYLE: WorldStyle = preload("res://data/world_style.tres")
 
 ## O relevo das texturas de madeira, pedra e reboco (1 = o do arquivo): baixo,
 ## para as casas combinarem com os bonecos lisos.
@@ -25,13 +29,12 @@ const SURFACE_ROUGHNESS := 0.96
 ## Cada módulo de parede tem 2 m de largura e 3,12 m de altura.
 const MODULE := 2.0
 const STOREY := 3.12
-## O vidro das janelas, aceso por dentro no fim da tarde.
-const WINDOW_LIGHT := Color("ffb860")
 ## Tamanho dos blocos das MultiMesh espalhadas.
 const CHUNK := 16.0
 
 ## Os telhados por largura (em metros): a altura da cumeeira e onde fica o
 ## beiral (x e y), para a chaminé sair do telhado na altura certa.
+const CROWN := "Crown"
 const ROOF_SHAPE := {4: [3.73, 2.76, -0.52], 6: [4.89, 4.12, -0.78], 8: [6.0, 4.98, -0.78]}
 
 static var _scenes := {}
@@ -46,7 +49,62 @@ static func village(piece: String) -> Node3D:
 
 ## Um modelo do kit da natureza.
 static func nature(piece: String) -> Node3D:
-	return _instance(NATURE_DIR + piece + ".gltf")
+	var model := _instance(NATURE_DIR + piece + ".gltf")
+	if piece.begins_with("CommonTree") and STYLE.crown_distance > 0.0:
+		_add_crown(model, piece)
+	return model
+
+
+## A segunda camada da copa: as mesmas folhas, giradas em volta do tronco, para a
+## copa ficar cheia. Só de perto, e sem sombra própria.
+static func _add_crown(model: Node3D, piece: String) -> void:
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var leaves := (node as MeshInstance3D).mesh
+		if leaves == null:
+			continue
+		for surface in range(leaves.get_surface_count()):
+			var material := leaves.surface_get_material(surface)
+			if material == null or not material.resource_name.begins_with("Leaves"):
+				continue
+			var key := "crown_%s" % piece
+			if not _parts.has(key):
+				var arrays := leaves.surface_get_arrays(surface)
+				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+				var middle := _surface_bounds(leaves, surface).get_center()
+				var turn := Basis(Vector3.UP, 1.9)
+				for index in range(points.size()):
+					points[index] = middle + turn * (points[index] - middle) * 0.96
+					normals[index] = turn * normals[index]
+				arrays[Mesh.ARRAY_VERTEX] = points
+				arrays[Mesh.ARRAY_NORMAL] = normals
+				arrays[Mesh.ARRAY_TANGENT] = null
+				var mesh := ArrayMesh.new()
+				mesh.resource_name = CROWN
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+				mesh.surface_set_material(0, material)
+				_parts[key] = mesh
+			var crown := MeshInstance3D.new()
+			crown.name = CROWN
+			crown.mesh = _parts[key]
+			_limit_crown(crown)
+			node.add_child(crown)
+			return
+
+
+static func _limit_crown(crown: GeometryInstance3D) -> void:
+	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crown.visibility_range_end = STYLE.crown_distance
+	crown.visibility_range_end_margin = 4.0
+	crown.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+static func _surface_bounds(mesh: Mesh, surface: int) -> AABB:
+	var points: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+	var bounds := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	return bounds
 
 
 static func _instance(path: String) -> Node3D:
@@ -61,8 +119,9 @@ static func _instance(path: String) -> Node3D:
 
 
 ## Ajusta, uma vez, os materiais das malhas de um modelo: folhas, grama e flores
-## ganham o foliage.gdshader (a cor varia de uma planta para a outra) e o resto
-## fica fosco e com menos relevo. As malhas são divididas por todas as cópias.
+## ganham o foliage.gdshader (pintadas, e a cor varia de uma planta para a outra), a
+## casca o bark.gdshader, as peças das casas o painted_kit.gdshader e o resto fica fosco e com menos relevo.
+## As malhas são divididas por todas as cópias.
 static func _stylize(scene: PackedScene) -> void:
 	if scene == null:
 		return
@@ -77,7 +136,11 @@ static func _stylize(scene: PackedScene) -> void:
 				continue
 			var kind := material.resource_name
 			if kind.begins_with("Leaves") or kind.begins_with("Grass") or kind.begins_with("Flowers"):
-				mesh.surface_set_material(surface, _foliage_material(material))
+				mesh.surface_set_material(surface, _foliage_material(material, _surface_bounds(mesh, surface)))
+			elif kind.begins_with("Bark"):
+				mesh.surface_set_material(surface, _bark_material(material))
+			elif PaintedMaterials.house_part(material) != null:
+				mesh.surface_set_material(surface, PaintedMaterials.house_part(material))
 			elif not kind.begins_with("MI_Metal") and not kind.begins_with("MI_WindowGlass"):
 				material.normal_scale = SURFACE_RELIEF
 				material.roughness_texture = null
@@ -87,8 +150,9 @@ static func _stylize(scene: PackedScene) -> void:
 	model.free()
 
 
-static func _foliage_material(source: StandardMaterial3D) -> ShaderMaterial:
-	var key := "foliage_%s_%d" % [source.resource_name, source.albedo_texture.get_rid().get_id() if source.albedo_texture != null else 0]
+## `bounds` é onde estas folhas ficam no modelo: o gradiente vai do pé ao alto dele.
+static func _foliage_material(source: StandardMaterial3D, bounds: AABB) -> ShaderMaterial:
+	var key := "foliage_%s_%s" % [source.resource_name, bounds]
 	if not _materials.has(key):
 		var material := ShaderMaterial.new()
 		material.resource_name = source.resource_name
@@ -97,6 +161,47 @@ static func _foliage_material(source: StandardMaterial3D) -> ShaderMaterial:
 		material.set_shader_parameter("albedo_color", source.albedo_color)
 		material.set_shader_parameter("use_vertex_color", source.vertex_color_use_as_albedo)
 		material.set_shader_parameter("scissor", source.alpha_scissor_threshold if source.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.0)
+		_paint_foliage(material, source.resource_name, bounds)
+		_materials[key] = material
+	return _materials[key]
+
+
+## As cores pintadas e o vento de cada tipo de folha, pelo nome do material do kit.
+static func _paint_foliage(material: ShaderMaterial, kind: String, bounds: AABB) -> void:
+	STYLE.apply(material)
+	var tree := bounds.position.y > 1.0 and not kind.begins_with("Flowers")
+	var colors := [STYLE.meadow_deep, STYLE.meadow_fresh]
+	if kind.begins_with("Leaves_Pine"):
+		colors = [STYLE.pine_shade, STYLE.pine_light]
+	elif kind.begins_with("Leaves_Twisted"):
+		colors = [STYLE.blossom_shade, STYLE.blossom_light]
+	elif kind.begins_with("Leaves"):
+		colors = [STYLE.tree_shade, STYLE.tree_light]
+	var paint := STYLE.leaf_paint
+	if kind.begins_with("Flowers"):
+		paint = 0.0
+	elif kind.begins_with("Grass"):
+		paint *= 0.75
+	var puffy := kind.begins_with("Leaves_") and not kind.begins_with("Leaves_Pine")
+	for entry: Array in [
+		["shade_color", colors[0]], ["light_color", colors[1]], ["paint", paint],
+		["accent_color", STYLE.accent_light], ["accent_chance", STYLE.accent_chance if tree and kind.begins_with("Leaves_NormalTree") else 0.0],
+		["span", Vector2(bounds.position.y, bounds.end.y)], ["middle", bounds.get_center() - Vector3(0.0, bounds.size.y * 0.2, 0.0)],
+		["puff", STYLE.leaf_puff if puffy else (STYLE.leaf_puff * 0.4 if tree else 0.0)], ["is_tree", tree],
+		["flutter", 0.02 if tree else 0.01],
+	]:
+		material.set_shader_parameter(entry[0], entry[1])
+
+
+static func _bark_material(source: StandardMaterial3D) -> ShaderMaterial:
+	var key := "bark_%s" % source.resource_name
+	if not _materials.has(key):
+		var material := STYLE.apply(ShaderMaterial.new())
+		material.resource_name = source.resource_name
+		material.shader = BARK_SHADER
+		material.set_shader_parameter("albedo_texture", source.albedo_texture)
+		material.set_shader_parameter("normal_texture", source.normal_texture)
+		material.set_shader_parameter("detail", 0.2 + STYLE.photo_detail * 0.8)
 		_materials[key] = material
 	return _materials[key]
 
@@ -128,6 +233,8 @@ static func house(parent: Node3D, center: Vector3, yaw: float, modules: Vector2i
 	rng.seed = seed_value
 	var root := Node3D.new()
 	root.name = "House"
+	# As janelas largas (VillageDressing põe floreiras em algumas).
+	root.set_meta("windows", [])
 	root.position = center
 	root.rotation.y = yaw
 	parent.add_child(root)
@@ -167,6 +274,9 @@ static func house(parent: Node3D, center: Vector3, yaw: float, modules: Vector2i
 	var roof_y := top + lerpf(shape[0], shape[2], absf(chimney_x) / shape[1])
 	place(root, village("Prop_Chimney" if seed_value % 3 != 0 else "Prop_Chimney2"), Vector3(chimney_x, roof_y - 1.1, -half.y * 0.45))
 	glow_windows(root)
+	PaintedMaterials.paint_house(root, seed_value / 7)
+	VillageDressing.warm_inside(root, Vector3(half.x * 2.0 - 0.7, top - 0.1, half.y * 2.0 - 0.7))
+	VillageDressing.smoke(root, Vector3(chimney_x, roof_y + 2.0, -half.y * 0.45))
 	root.set_meta("door", Vector3(door_x, 0.0, half.y))
 	_collider(root, Vector3(half.x * 2.0 + 0.3, top + 1.0, half.y * 2.0 + 0.3), Vector3(0.0, (top + 1.0) * 0.5, 0.0))
 	return root
@@ -188,6 +298,8 @@ static func _wall_module(root: Node3D, spot: Vector3, yaw: float, ground_floor: 
 		var kind := "Thin_Round" if thin else ("Wide_Round" if round else "Wide_Flat")
 		place(root, village("Wall_%s_Window_%s" % [material, kind]), spot, yaw)
 		place(root, village("Window_%s1" % kind), spot, yaw)
+		if not thin:
+			(root.get_meta("windows") as Array).append(Transform3D(Basis(Vector3.UP, yaw), spot))
 		if rng.randf() < 0.45:
 			place(root, village("WindowShutters_%s_Open" % kind), spot, yaw)
 		return
@@ -209,16 +321,8 @@ static func glow_windows(root: Node) -> void:
 				instance.set_surface_override_material(surface, window_material())
 
 
-static func window_material() -> StandardMaterial3D:
-	if not _materials.has("window"):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = WINDOW_LIGHT.darkened(0.4)
-		material.roughness = 0.3
-		material.emission_enabled = true
-		material.emission = WINDOW_LIGHT
-		material.emission_energy_multiplier = 1.1
-		_materials["window"] = material
-	return _materials["window"]
+static func window_material() -> Material:
+	return PaintedMaterials.window()
 
 
 static func _collider(parent: Node3D, size: Vector3, spot: Vector3) -> void:
@@ -293,7 +397,9 @@ static func scatter(parent: Node3D, piece: String, transforms: Array[Transform3D
 			instance.multimesh = multi
 			instance.material_override = material
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if fade_end > 0.0:
+			if (part[0] as Mesh).resource_name == CROWN:
+				_limit_crown(instance)
+			elif fade_end > 0.0:
 				instance.visibility_range_end = fade_end
 				instance.visibility_range_end_margin = 4.0
 				instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -319,8 +425,9 @@ static func texture(name: String) -> Texture2D:
 ## O chão do vilarejo (ver terrain.gdshader). `mask` pinta caminhos, praça e
 ## horta no retângulo `mask_rect`; fora de `village_rect` vira chão de floresta.
 static func terrain_material(mask: Texture2D, mask_rect: Rect2, village_rect: Rect2) -> ShaderMaterial:
-	var material := ShaderMaterial.new()
+	var material := STYLE.apply(ShaderMaterial.new())
 	material.shader = TERRAIN_SHADER
+	material.set_shader_parameter("photo_detail", STYLE.photo_detail)
 	material.set_shader_parameter("grass_albedo", texture("leafy_grass_diff"))
 	material.set_shader_parameter("grass_normal", texture("leafy_grass_nor_gl"))
 	material.set_shader_parameter("soil_albedo", texture("forest_floor_diff"))
@@ -337,9 +444,10 @@ static func terrain_material(mask: Texture2D, mask_rect: Rect2, village_rect: Re
 
 
 ## Rocha texturizada (ver triplanar_rock.gdshader), com grama por cima quando
-## `grass` > 0. `tint` escurece ou esquenta a pedra.
-static func rock_material(grass := 0.0, tint := Color.WHITE, cull := BaseMaterial3D.CULL_BACK) -> ShaderMaterial:
-	var key := "rock_%s_%s_%d" % [grass, tint.to_html(), cull]
+## `grass` > 0. `tint` escurece ou esquenta a pedra; `painted` a deixa pintada à mão,
+## como o vilarejo (a masmorra fica com a rocha da foto).
+static func rock_material(grass := 0.0, tint := Color.WHITE, cull := BaseMaterial3D.CULL_BACK, painted := true) -> ShaderMaterial:
+	var key := "rock_%s_%s_%d_%s" % [grass, tint.to_html(), cull, painted]
 	if _materials.has(key):
 		return _materials[key]
 	var material := ShaderMaterial.new()
@@ -351,6 +459,9 @@ static func rock_material(grass := 0.0, tint := Color.WHITE, cull := BaseMateria
 	material.set_shader_parameter("grass_albedo", texture("leafy_grass_diff"))
 	material.set_shader_parameter("grass_amount", grass)
 	material.set_shader_parameter("rock_tint", Vector3(tint.r, tint.g, tint.b))
+	if painted:
+		STYLE.apply(material)
+		material.set_shader_parameter("painted", 1.0 - STYLE.photo_detail * 0.7)
 	_materials[key] = material
 	return material
 
@@ -364,12 +475,14 @@ static func _double_sided_rock() -> Shader:
 
 
 ## Madeira ou pedra para as peças feitas no código (caixas e cilindros sem
-## UV boa): a textura é projetada pelos três eixos, no espaço do mundo.
-static func surface_material(kind: String, tint := Color.WHITE) -> StandardMaterial3D:
+## UV boa), pintada (painted_surface.gdshader): a textura é projetada pelos três
+## eixos, no espaço do mundo.
+static func surface_material(kind: String, tint := Color.WHITE) -> ShaderMaterial:
 	var key := "surface_%s_%s" % [kind, tint.to_html()]
 	if _materials.has(key):
 		return _materials[key]
-	var material := StandardMaterial3D.new()
+	var material := STYLE.apply(ShaderMaterial.new())
+	material.shader = PAINTED_SHADER
 	var maps := {
 		"wood": [VILLAGE_DIR + "T_WoodTrim_BaseColor.png", VILLAGE_DIR + "T_WoodTrim_Normal.png", 0.5],
 		"stone": [TEXTURE_DIR + "cobblestone_floor_001_diff.jpg", TEXTURE_DIR + "cobblestone_floor_001_nor_gl.jpg", 0.6],
@@ -378,32 +491,18 @@ static func surface_material(kind: String, tint := Color.WHITE) -> StandardMater
 		"roof": [VILLAGE_DIR + "T_RoundTiles_BaseColor.png", VILLAGE_DIR + "T_RoundTiles_Normal.png", 0.5],
 	}
 	var map: Array = maps[kind]
-	material.albedo_texture = load(map[0])
-	material.albedo_color = tint
-	material.normal_enabled = true
-	material.normal_texture = load(map[1])
-	material.normal_scale = SURFACE_RELIEF
-	material.uv1_triplanar = true
-	material.uv1_world_triplanar = true
-	material.uv1_scale = Vector3.ONE * float(map[2])
-	material.roughness = SURFACE_ROUGHNESS
-	material.metallic_specular = 0.2
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	material.set_shader_parameter("albedo_texture", load(map[0]))
+	material.set_shader_parameter("normal_texture", load(map[1]))
+	material.set_shader_parameter("tint", tint)
+	material.set_shader_parameter("gain", 1.7 if kind == "wood" else 1.15)
+	material.set_shader_parameter("wash", 0.35 if kind == "wood" else 0.1)
+	material.set_shader_parameter("tile", float(map[2]))
+	material.set_shader_parameter("relief", SURFACE_RELIEF)
+	# As texturas do kit já são pintadas: perdem menos que as fotos.
+	material.set_shader_parameter("detail", 0.45 + STYLE.photo_detail * 0.55)
 	_materials[key] = material
 	return material
 
 
 static func noise_texture() -> Texture2D:
-	if not _materials.has("noise"):
-		var noise := FastNoiseLite.new()
-		noise.seed = 77
-		noise.frequency = 0.012
-		noise.fractal_octaves = 4
-		var texture := NoiseTexture2D.new()
-		texture.width = 256
-		texture.height = 256
-		texture.seamless = true
-		texture.generate_mipmaps = true
-		texture.noise = noise
-		_materials["noise"] = texture
-	return _materials["noise"]
+	return WorldStyle.noise()

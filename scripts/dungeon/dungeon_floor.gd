@@ -89,11 +89,16 @@ func _init(p_layout: DungeonLayout, floor_kind := "") -> void:
 	royal = floor_kind == "throne"
 
 
+## O chão especial do nível, a chave das cores dele em AmbienceStyle.level_tints.
+func level_look() -> String:
+	return "water" if flooded else ("webs" if webbed else ("library" if library else ("throne" if royal else "")))
+
+
 func _ready() -> void:
 	_build_environment()
 	_build_ground()
 	_build_tiles()
-	rock_mass = RockMass.new(layout, {layout.treasure: THRONE_CEILING} if royal else {})
+	rock_mass = RockMass.new(layout, {layout.treasure: THRONE_CEILING} if royal else {}, level_look())
 	add_child(rock_mass)
 	_build_walls()
 	if royal:
@@ -158,6 +163,7 @@ func _build_environment() -> void:
 	if royal:
 		environment.ambient_light_color = Color("8a3a3c")
 		environment.fog_light_color = Color("1e0c0f")
+	environment.ambient_light_energy *= PaintedMaterials.LOOK.cave_ambient
 	# A câmera só vê até onde a névoa fecha (DungeonRun): o fundo é da cor dela.
 	environment.background_color = environment.fog_light_color
 	world.environment = environment
@@ -191,7 +197,7 @@ func _build_ground() -> void:
 	floor_mesh.name = "CaveGround"
 	floor_mesh.mesh = plane
 	floor_mesh.position = Vector3(span.x * 0.5, 0.0, span.y * 0.5)
-	floor_mesh.material_override = VillageKit.rock_material(0.0, Color(0.58, 0.53, 0.5))
+	floor_mesh.material_override = PaintedMaterials.cave_rock(level_look(), Color(0.72, 0.68, 0.68))
 	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor_mesh)
 
@@ -438,9 +444,7 @@ func _build_stairs() -> void:
 	ladder.position = Vector3(wall_x + 0.62, 0.0, stairs_spot.z)
 	ladder.rotation.z = deg_to_rad(12.0)
 	add_child(ladder)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("7a4a2a")
-	wood.roughness = 0.9
+	var wood := VillageKit.surface_material("wood", Color("b07c50"))
 	for side in [-0.32, 0.32]:
 		_box(ladder, Vector3(0.09, 4.2, 0.09), Vector3(0.0, 2.1, side), wood)
 	var rung := 0.3
@@ -516,7 +520,7 @@ func _build_exit_hole(center: Vector3) -> void:
 	glow.omni_range = 3.2
 	hole.add_child(glow)
 	# A borda de rocha quebrada.
-	var rock := VillageKit.rock_material(0.0, CEILING_TINT, BaseMaterial3D.CULL_BACK)
+	var rock := PaintedMaterials.cave_rock(level_look(), CEILING_TINT)
 	for i in range(points):
 		if rng.randf() < 0.35:
 			continue
